@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest"
+import { addDays, formatDue, isOverdue, todayIn, zonedToUtc } from "./dates"
+import { parseQuickAdd } from "./quick-add"
+
+const today = "2026-12-08" // a Tuesday
+
+describe("parseQuickAdd", () => {
+  it.each([
+    ["meeting tomorrow 2pm #work", { title: "meeting", dueDate: "2026-12-09", dueTime: "14:00", listName: "work", priority: null }],
+    ["Revise chapter 3 !3", { title: "Revise chapter 3", dueDate: null, dueTime: null, listName: null, priority: 3 }],
+    ["call mom 19:30", { title: "call mom", dueDate: today, dueTime: "19:30", listName: null, priority: null }],
+    ["pay rent friday", { title: "pay rent", dueDate: "2026-12-11", dueTime: null, listName: null, priority: null }],
+    ["gym tuesday 7am", { title: "gym", dueDate: today, dueTime: "07:00", listName: null, priority: null }],
+    ["standup at 9:15 am today", { title: "standup", dueDate: today, dueTime: "09:15", listName: null, priority: null }],
+    ["exam dec 20", { title: "exam", dueDate: "2026-12-20", dueTime: null, listName: null, priority: null }],
+    ["renew passport 3 jan", { title: "renew passport", dueDate: "2027-01-03", dueTime: null, listName: null, priority: null }],
+    ["groceries", { title: "groceries", dueDate: null, dueTime: null, listName: null, priority: null }],
+  ])("%s", (input, expected) => expect(parseQuickAdd(input, today)).toEqual(expected))
+
+  it("leaves impossible dates and times in the title", () => {
+    expect(parseQuickAdd("party feb 31 13pm", today)).toMatchObject({ title: "party feb 31 13pm", dueDate: null, dueTime: null })
+  })
+
+  it("12am and 12pm", () => {
+    expect(parseQuickAdd("a 12am", today).dueTime).toBe("00:00")
+    expect(parseQuickAdd("a 12pm", today).dueTime).toBe("12:00")
+  })
+})
+
+describe("dates", () => {
+  it("todayIn uses the time zone", () => {
+    const t = new Date("2026-12-08T18:30:00Z") // 01:30 next day in Jakarta
+    expect(todayIn("Asia/Jakarta", t)).toBe("2026-12-09")
+    expect(todayIn("America/New_York", t)).toBe("2026-12-08")
+  })
+  it("addDays crosses months and years", () => expect(addDays("2026-12-31", 1)).toBe("2027-01-01"))
+  it("zonedToUtc", () => {
+    expect(zonedToUtc("2026-12-08", "14:00", "Asia/Jakarta").toISOString()).toBe("2026-12-08T07:00:00.000Z")
+    expect(zonedToUtc("2026-07-01", "09:00", "America/New_York").toISOString()).toBe("2026-07-01T13:00:00.000Z")
+  })
+  it("formatDue", () => {
+    expect(formatDue(today, "14:00:00", today)).toBe("Today, 2:00 PM")
+    expect(formatDue("2026-12-09", null, today)).toBe("Tomorrow")
+    expect(formatDue("2026-12-07", null, today)).toBe("Yesterday")
+    expect(formatDue("2026-12-20", "09:05", today)).toBe("Dec 20, 9:05 AM")
+    expect(formatDue("2027-01-03", null, today)).toBe("Jan 3, 2027")
+  })
+  it("isOverdue", () => {
+    expect(isOverdue("2026-12-07", null, today, "08:00")).toBe(true)
+    expect(isOverdue(today, null, today, "23:00")).toBe(false)
+    expect(isOverdue(today, "09:00:00", today, "09:30")).toBe(true)
+    expect(isOverdue(today, "10:00:00", today, "09:30")).toBe(false)
+    expect(isOverdue(null, null, today, "09:30")).toBe(false)
+  })
+})

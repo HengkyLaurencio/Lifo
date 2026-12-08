@@ -19,10 +19,10 @@ export function UnlockForm({ name, biometric }: { name: string; biometric: boole
 
   const open = () => router.replace("/")
 
-  const tryBiometric = () =>
-    start(async () => {
-      if (await unlockWithBiometric()) open()
-    })
+  // not a transition: the PIN keypad stays usable while the biometric prompt is open
+  const tryBiometric = async () => {
+    if (await unlockWithBiometric()) open()
+  }
 
   // Biometrics on → prompt right away; cancel/fail → the PIN keypad stays.
   useEffect(() => {

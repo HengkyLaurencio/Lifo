@@ -1,22 +1,33 @@
 "use client"
 
 import { CalendarPlusIcon, CheckSquareIcon, NotebookPenIcon, PlusIcon, ReceiptIcon } from "lucide-react"
+import { useState } from "react"
+import { toast } from "sonner"
+import { QuickAddTask } from "@/app/(app)/todo/todo-client"
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { cn } from "@/lib/utils"
 
 // TY-09: Add task, Log transaction, Add event, Write note.
 // Each module's form is built in its phase; until then the button is disabled.
 const ACTIONS = [
-  { label: "Add task", icon: CheckSquareIcon, tone: "brand" },
-  { label: "Log transaction", icon: ReceiptIcon, tone: "peach" },
-  { label: "Add event", icon: CalendarPlusIcon, tone: "brand" },
-  { label: "Write note", icon: NotebookPenIcon, tone: "peach" },
+  { id: "task", label: "Add task", icon: CheckSquareIcon, tone: "brand" },
+  { id: null, label: "Log transaction", icon: ReceiptIcon, tone: "peach" },
+  { id: null, label: "Add event", icon: CalendarPlusIcon, tone: "brand" },
+  { id: null, label: "Write note", icon: NotebookPenIcon, tone: "peach" },
 ] as const
 
 /** "Add" FAB: orange in the bottom nav (mobile), teal in the bottom-right corner (desktop). */
 export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
+  const [open, setOpen] = useState(false)
+  const [form, setForm] = useState<"task" | null>(null)
   return (
-    <Sheet>
+    <Sheet
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o)
+        if (!o) setForm(null)
+      }}
+    >
       <SheetTrigger
         aria-label="Add"
         className={cn(
@@ -30,14 +41,28 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
       </SheetTrigger>
       <SheetContent side="bottom" className="mx-auto max-w-lg gap-4 px-5 pt-3">
         <span aria-hidden="true" className="mx-auto h-1 w-10 rounded-full bg-line-strong" />
-        <SheetTitle className="text-xl leading-7 font-bold text-ink">Add</SheetTitle>
+        <SheetTitle className="text-xl leading-7 font-bold text-ink">{form === "task" ? "Add task" : "Add"}</SheetTitle>
         <SheetDescription className="sr-only">Choose what to add</SheetDescription>
+        {form === "task" ? (
+          <QuickAddTask
+            listId={null}
+            defaultDay="today"
+            autoFocus
+            onAdded={() => {
+              setOpen(false)
+              setForm(null)
+              toast.success("Task added")
+            }}
+          />
+        ) : (
         <div className="grid grid-cols-2 gap-2">
-          {ACTIONS.map(({ label, icon: Icon, tone }) => (
+          {ACTIONS.map(({ id, label, icon: Icon, tone }) => (
             <button
               key={label}
-              disabled
-              title="Coming soon"
+              type="button"
+              disabled={!id}
+              title={id ? undefined : "Coming soon"}
+              onClick={() => id && setForm(id)}
               className={cn(
                 "flex h-[52px] items-center gap-2 rounded-md px-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-45",
                 tone === "brand" ? "bg-brand-soft text-brand-ink" : "bg-peach-soft text-peach-ink",
@@ -50,7 +75,7 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
             </button>
           ))}
         </div>
-        <p className="text-xs text-ink-muted">Quick-add forms arrive with their modules.</p>
+        )}
       </SheetContent>
     </Sheet>
   )
