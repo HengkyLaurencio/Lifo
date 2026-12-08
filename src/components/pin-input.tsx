@@ -3,7 +3,7 @@
 import { REGEXP_ONLY_DIGITS } from "input-otp"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp"
 
-/** 6 kotak PIN tersamar; keyboard angka di HP. onComplete dipanggil saat 6 digit terisi. */
+/** 6 masked PIN boxes; numeric keyboard on phones. onComplete fires once 6 digits are entered. */
 export function PinInput({
   value,
   onChange,

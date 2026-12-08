@@ -1,5 +1,5 @@
-// Tabel auth standar Better Auth (adapter Drizzle, usePlural) + kolom Lifo.
-// Kolom tambahan tidak didaftarkan ke Better Auth, jadi tidak pernah dikirim ke client.
+// Standard Better Auth tables (Drizzle adapter, usePlural) + Lifo columns.
+// Extra columns are not registered with Better Auth, so they are never sent to the client.
 import { bigint, boolean, index, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core"
 import { id, timestamps } from "./_common"
 
@@ -16,11 +16,11 @@ export const users = pgTable("users", {
   nickname: text(),
   pinHash: text(),
   pinSetAt: ts(),
-  /** PIN terakhir diketik benar; biometrik ditolak bila > 7 hari */
+  /** PIN last typed correctly; biometrics are refused after > 7 days */
   pinVerifiedAt: ts(),
   pinFailedCount: smallint().notNull().default(0),
   pinLockedUntil: ts(),
-  /** "Lupa PIN" diminta; berlaku 10 menit untuk login Google berikutnya */
+  /** "Forgot PIN" requested; valid for 10 minutes for the next Google sign-in */
   pinResetRequestedAt: ts(),
   onboardedAt: ts(),
   deletedAt: ts(),
@@ -38,7 +38,7 @@ export const sessions = pgTable(
     userId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    // Lifo: kunci aplikasi
+    // Lifo: app lock
     unlockedAt: ts(),
     lastSeenAt: ts(),
     unlockChallenge: text(),
@@ -65,7 +65,7 @@ export const accounts = pgTable(
     ...timestamps,
   },
   (t) => [
-    // satu akun Google = satu pengguna Lifo (klaim `sub`)
+    // one Google account = one Lifo user (`sub` claim)
     uniqueIndex("accounts_provider_account_uq").on(t.providerId, t.accountId),
     index("accounts_user_idx").on(t.userId),
   ],
@@ -99,7 +99,7 @@ export const passkeys = pgTable(
     transports: text(),
     createdAt: ts().defaultNow(),
     aaguid: text(),
-    // Lifo: passkey terikat ke perangkat/sesi tempat dibuat
+    // Lifo: a passkey is bound to the device/session that created it
     sessionId: uuid().references(() => sessions.id, { onDelete: "cascade" }),
     lastUsedAt: ts(),
   },

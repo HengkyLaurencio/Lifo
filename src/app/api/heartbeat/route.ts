@@ -1,10 +1,10 @@
 import { getAuthState, touch } from "@/lib/session"
 
-/** Dipanggil client tiap 30 dtk saat tab terlihat; menjaga sesi tetap terbuka selama dipakai. */
+/** Called by the client every 30s while the tab is visible; keeps the session unlocked while in use. */
 export async function POST() {
   const a = await getAuthState()
   if (!a) return Response.json({ state: "signed-out" })
-  // Hanya sesi yang masih terbuka yang diperpanjang; yang sudah terkunci tetap terkunci.
+  // Only unlocked sessions are extended; locked ones stay locked.
   if (a.state === "unlocked") await touch(a)
   return Response.json({ state: a.state })
 }

@@ -14,13 +14,13 @@ const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:3000"
 export const rpID = new URL(baseURL).hostname
 export const origin = new URL(baseURL).origin
 
-/** Endpoint yang boleh dipakai sebelum PIN dibuka. Selain ini wajib sesi terbuka. */
+/** Endpoints usable before the PIN unlock. Everything else needs an unlocked session. */
 const OPEN_PATHS = ["/sign-in/social", "/callback/", "/get-session", "/sign-out", "/error", "/ok"]
 
 export const auth = betterAuth({
   baseURL,
   database: drizzleAdapter(db, { provider: "pg", usePlural: true, schema }),
-  advanced: { database: { generateId: false } }, // uuidv7() dari PostgreSQL
+  advanced: { database: { generateId: false } }, // uuidv7() from PostgreSQL
   socialProviders: {
     google: {
       clientId: process.env.GOOGLE_CLIENT_ID!,
@@ -29,12 +29,12 @@ export const auth = betterAuth({
     },
   },
   session: {
-    expiresIn: 60 * 60 * 24 * 30, // 30 hari
-    updateAge: 60 * 60 * 24, // diperpanjang saat dipakai
-    // Kesegaran sesi untuk aksi sensitif dijamin oleh PIN/biometrik, bukan umur sesi.
+    expiresIn: 60 * 60 * 24 * 30, // 30 days
+    updateAge: 60 * 60 * 24, // extended while in use
+    // Freshness for sensitive actions comes from the PIN/biometrics, not session age.
     freshAge: 0,
   },
-  // AK-01: hanya Google. Masuk dengan passkey dimatikan: passkey hanya membuka kunci.
+  // AK-01: Google only. Passkey sign-in is disabled: passkeys only unlock.
   disabledPaths: [
     "/sign-in/email",
     "/sign-up/email",
@@ -76,13 +76,13 @@ export const auth = betterAuth({
         .from(schema.sessions)
         .where(eq(schema.sessions.id, s.session.id))
       const state = lockState({ hasPin: true, now: new Date(), ...row })
-      if (state !== "unlocked") throw new APIError("FORBIDDEN", { message: "Aplikasi terkunci" })
+      if (state !== "unlocked") throw new APIError("FORBIDDEN", { message: "App is locked" })
     }),
     after: createAuthMiddleware(async (ctx) => {
       if (ctx.path !== "/passkey/verify-registration") return
       const s = ctx.context.session
       if (!s) return
-      // AK-18: satu passkey per perangkat (sesi). Ikat passkey baru ke sesi ini, ganti yang lama.
+      // AK-18: one passkey per device (session). Bind the new passkey to this session, replace the old one.
       const [created] = await db
         .update(schema.passkeys)
         .set({ sessionId: s.session.id })
@@ -100,8 +100,8 @@ export const auth = betterAuth({
     },
     session: {
       create: {
-        // AK-03 Lupa PIN: login Google ≤ 10 menit setelah meminta reset → PIN lama, sesi lain,
-        // dan semua biometrik dicabut; pengguna diarahkan membuat PIN baru.
+        // AK-03 Forgot PIN: a Google sign-in ≤ 10 minutes after requesting a reset revokes the old
+        // PIN, other sessions and all biometrics; the user is sent to create a new PIN.
         after: async (session) => {
           const tenMinAgo = new Date(Date.now() - 10 * 60_000)
           const [reset] = await db

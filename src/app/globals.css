@@ -1,17 +1,17 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-/* Satu sumber token: design-system/tokens.json → build.py → tokens.css */
+/* Single token source: design-system/tokens.json → build.py → tokens.css */
 @import "../../design-system/tokens.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* Font dari next/font (layout.tsx) menggantikan nama keluarga di tokens.css */
+/* Fonts from next/font (layout.tsx) replace the family names in tokens.css */
 :root {
   --font-sans: var(--font-jakarta), system-ui, sans-serif;
   --font-display: var(--font-bricolage), var(--font-jakarta), system-ui, sans-serif;
 
-  /* shadcn/ui → token Lifo; tema ikut [data-theme] karena semua berupa var() */
+  /* shadcn/ui → Lifo tokens; themes follow [data-theme] because everything is a var() */
   --background: var(--canvas);
   --foreground: var(--ink);
   --card: var(--surface);
@@ -50,7 +50,7 @@
   --font-display: var(--font-bricolage), var(--font-jakarta), system-ui, sans-serif;
   --font-heading: var(--font-display);
 
-  /* Token Lifo sebagai utilitas: bg-canvas, text-ink, bg-brand-soft, text-peach-ink, … */
+  /* Lifo tokens as utilities: bg-canvas, text-ink, bg-brand-soft, text-peach-ink, … */
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
   --color-sunken: var(--surface-sunken);
@@ -111,7 +111,7 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  /* Radius token: sm 12 (input), md 18 (baris list), lg 28 (kartu/sheet); xl+ = kartu */
+  /* Radius tokens: sm 12 (input), md 18 (list row), lg 28 (card/sheet); xl+ = card */
   --radius-sm: var(--radius-sm);
   --radius-md: var(--radius-md);
   --radius-lg: var(--radius-lg);

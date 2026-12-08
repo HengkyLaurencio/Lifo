@@ -3,7 +3,7 @@ import { defineConfig } from "drizzle-kit"
 
 config({ path: ".env.local", quiet: true })
 
-// Migrasi memakai role pemilik (bukan lifo_app); koneksi langsung, bukan pooler.
+// Migrations use the owner role (not lifo_app); direct connection, not the pooler.
 export default defineConfig({
   dialect: "postgresql",
   schema: "./src/db/schema/index.ts",

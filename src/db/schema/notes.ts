@@ -19,7 +19,7 @@ export const notes = pgTable(
     isPinned: boolean().notNull().default(false),
     tone: text().$type<"none" | "brand" | "peach">().notNull().default("none"),
     eventId: uuid().references(() => events.id, { onDelete: "set null" }),
-    // 'simple': PostgreSQL tidak punya kamus bahasa Indonesia
+    // 'simple': language-neutral config, since notes may be written in any language
     searchVector: tsvector().generatedAlwaysAs(
       sql`to_tsvector('simple', coalesce(title, '') || ' ' || body)`,
     ),

@@ -4,21 +4,21 @@ import { CalendarPlusIcon, CheckSquareIcon, NotebookPenIcon, PlusIcon, ReceiptIc
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { cn } from "@/lib/utils"
 
-// HI-09: Tambah tugas, Catat transaksi, Tambah event, Tulis catatan.
-// Form tiap modul dibangun di fasenya; sampai saat itu tombolnya nonaktif.
+// HI-09: Add task, Log transaction, Add event, Write note.
+// Each module's form is built in its phase; until then the button is disabled.
 const ACTIONS = [
-  { label: "Tambah tugas", icon: CheckSquareIcon, tone: "brand" },
-  { label: "Catat transaksi", icon: ReceiptIcon, tone: "peach" },
-  { label: "Tambah event", icon: CalendarPlusIcon, tone: "brand" },
-  { label: "Tulis catatan", icon: NotebookPenIcon, tone: "peach" },
+  { label: "Add task", icon: CheckSquareIcon, tone: "brand" },
+  { label: "Log transaction", icon: ReceiptIcon, tone: "peach" },
+  { label: "Add event", icon: CalendarPlusIcon, tone: "brand" },
+  { label: "Write note", icon: NotebookPenIcon, tone: "peach" },
 ] as const
 
-/** FAB "Tambah": oranye di bottom nav (mobile), teal di pojok kanan bawah (desktop). */
+/** "Add" FAB: orange in the bottom nav (mobile), teal in the bottom-right corner (desktop). */
 export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
   return (
     <Sheet>
       <SheetTrigger
-        aria-label="Tambah"
+        aria-label="Add"
         className={cn(
           "grid place-items-center rounded-full transition-colors duration-150",
           variant === "nav"
@@ -30,14 +30,14 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
       </SheetTrigger>
       <SheetContent side="bottom" className="mx-auto max-w-lg gap-4 px-5 pt-3">
         <span aria-hidden="true" className="mx-auto h-1 w-10 rounded-full bg-line-strong" />
-        <SheetTitle className="text-xl leading-7 font-bold text-ink">Tambah</SheetTitle>
-        <SheetDescription className="sr-only">Pilih jenis catatan baru</SheetDescription>
+        <SheetTitle className="text-xl leading-7 font-bold text-ink">Add</SheetTitle>
+        <SheetDescription className="sr-only">Choose what to add</SheetDescription>
         <div className="grid grid-cols-2 gap-2">
           {ACTIONS.map(({ label, icon: Icon, tone }) => (
             <button
               key={label}
               disabled
-              title="Segera hadir"
+              title="Coming soon"
               className={cn(
                 "flex h-[52px] items-center gap-2 rounded-md px-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-45",
                 tone === "brand" ? "bg-brand-soft text-brand-ink" : "bg-peach-soft text-peach-ink",
@@ -50,7 +50,7 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
             </button>
           ))}
         </div>
-        <p className="text-xs text-ink-muted">Form tambah cepat hadir bersama modulnya.</p>
+        <p className="text-xs text-ink-muted">Quick-add forms arrive with their modules.</p>
       </SheetContent>
     </Sheet>
   )

@@ -30,7 +30,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       }}
       style={
         {
-          // Lifo Toast: slate inverse, ikon oranye (design-system/components/Toast)
+          // Lifo Toast: slate inverse, orange icon (design-system/components/Toast)
           "--normal-bg": "var(--inverse)",
           "--normal-text": "var(--on-inverse)",
           "--normal-border": "transparent",

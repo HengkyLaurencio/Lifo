@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils"
 
-/** Simbol Lifo (design-system/components/Logo): kotak teal, L putih, titik oranye. */
+/** Lifo mark (design-system/components/Logo): teal square, white L, orange dot. */
 export function LogoMark({ size = 30, className }: { size?: number; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true" className={cn("block flex-none", className)}>
@@ -11,7 +11,7 @@ export function LogoMark({ size = 30, className }: { size?: number; className?: 
   )
 }
 
-/** Lockup simbol + wordmark "lifo" dengan titik i oranye. */
+/** Mark + "lifo" wordmark lockup with an orange dot on the i. */
 export function Logo({ className, markSize = 30 }: { className?: string; markSize?: number }) {
   return (
     <span aria-label="Lifo" role="img" className={cn("flex items-center gap-2 text-ink", className)}>

@@ -46,7 +46,7 @@ function InputOTPSlot({
   ...props
 }: React.ComponentProps<"div"> & {
   index: number
-  /** Tampilkan titik, bukan angka (PIN) */
+  /** Show dots, not digits (PIN) */
   masked?: boolean
 }) {
   const inputOTPContext = React.useContext(OTPInputContext)
@@ -57,7 +57,7 @@ function InputOTPSlot({
       data-slot="input-otp-slot"
       data-active={isActive}
       className={cn(
-        // Lifo: kotak terpisah 48px, radius-sm, angka display
+        // Lifo: separate 48px boxes, radius-sm, display digits
         "relative flex size-12 items-center justify-center rounded-sm border border-line-strong bg-surface font-display text-2xl font-bold text-ink transition-colors aria-invalid:border-negative data-[active=true]:z-10 data-[active=true]:border-ring data-[active=true]:outline-2 data-[active=true]:outline-ring",
         className
       )}

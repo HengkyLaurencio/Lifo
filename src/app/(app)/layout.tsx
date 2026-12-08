@@ -8,7 +8,7 @@ import { ThemeSync } from "@/components/shell/theme-sync"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 
-/** Tidak ada data pengguna yang dirender sebelum sesi terbuka (PIN/biometrik). */
+/** No user data renders before the session is unlocked (PIN/biometrics). */
 async function Gate({ children }: { children: React.ReactNode }) {
   const { userId } = await requireUnlocked()
   const settings = await getSettings(userId)
@@ -42,7 +42,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         }
       />
       <main className="flex min-w-0 flex-1 flex-col gap-4 pb-28 md:gap-6 md:pb-0">
-        <Suspense fallback={<p className="sr-only">Memuat…</p>}>
+        <Suspense fallback={<p className="sr-only">Loading…</p>}>
           <Gate>{children}</Gate>
         </Suspense>
       </main>

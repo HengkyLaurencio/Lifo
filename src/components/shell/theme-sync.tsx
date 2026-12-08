@@ -3,12 +3,12 @@
 import { useTheme } from "next-themes"
 import { useEffect } from "react"
 
-/** Tema tersimpan di akun (user_settings.theme) menang atas pilihan lokal perangkat. */
+/** The theme saved on the account (user_settings.theme) wins over the device's local choice. */
 export function ThemeSync({ theme }: { theme: string }) {
   const { theme: local, setTheme } = useTheme()
   useEffect(() => {
     if (local !== theme) setTheme(theme)
-    // hanya saat tema akun berubah
+    // only when the account theme changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [theme])
   return null

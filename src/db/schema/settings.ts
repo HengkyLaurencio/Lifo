@@ -72,7 +72,7 @@ export const notifications = pgTable(
   },
   (t) => [
     check("notifications_type_ck", sql`${t.type} in ('task', 'event', 'subscription', 'budget', 'summary')`),
-    // satu notifikasi per sumber per waktu jadwal
+    // one notification per source per scheduled time
     uniqueIndex("notifications_source_uq").on(t.userId, t.sourceType, t.sourceId, t.scheduledFor),
     index("notifications_pending_idx").on(t.scheduledFor).where(sql`${t.sentAt} is null`),
     index("notifications_user_idx").on(t.userId, t.scheduledFor),

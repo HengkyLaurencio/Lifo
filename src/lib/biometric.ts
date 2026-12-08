@@ -4,7 +4,7 @@ import { startAuthentication } from "@simplewebauthn/browser"
 import { authClient } from "@/lib/auth-client"
 import { deviceLabel } from "@/lib/device"
 
-/** Perangkat punya sidik jari/wajah/Windows Hello? Tanpa dukungan, pilihan tidak ditampilkan. */
+/** Does the device have fingerprint/face/Windows Hello? Without support the option is hidden. */
 export async function biometricSupported() {
   return (
     typeof window !== "undefined" &&
@@ -13,13 +13,13 @@ export async function biometricSupported() {
   )
 }
 
-/** Daftarkan passkey untuk perangkat (sesi) ini. */
+/** Register a passkey for this device (session). */
 export async function enableBiometric() {
   const { error } = await authClient.passkey.addPasskey({ name: deviceLabel(navigator.userAgent) })
   return !error
 }
 
-/** Buka kunci dengan biometrik. false = tidak tersedia/dibatalkan → pakai PIN. */
+/** Unlock with biometrics. false = unavailable/cancelled → use the PIN. */
 export async function unlockWithBiometric() {
   const res = await fetch("/api/unlock/passkey")
   if (!res.ok) return false
@@ -28,6 +28,6 @@ export async function unlockWithBiometric() {
     const verify = await fetch("/api/unlock/passkey", { method: "POST", body: JSON.stringify(response) })
     return verify.ok
   } catch {
-    return false // dibatalkan pengguna atau gagal
+    return false // cancelled by the user or failed
   }
 }

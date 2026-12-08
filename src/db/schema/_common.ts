@@ -1,10 +1,10 @@
 import { sql } from "drizzle-orm"
 import { pgPolicy, pgRole, timestamp, uuid } from "drizzle-orm/pg-core"
 
-/** Role runtime aplikasi (dibuat di Neon console, tanpa BYPASSRLS). */
+/** The app's runtime role (created in the Neon console, without BYPASSRLS). */
 export const appRole = pgRole("lifo_app").existing()
 
-/** user_id milik request, di-set oleh withUser() lewat set_config(..., true). */
+/** The request's user_id, set by withUser() via set_config(..., true). */
 export const currentUserId = sql`nullif(current_setting('app.user_id', true), '')::uuid`
 
 export const id = () => uuid().primaryKey().default(sql`uuidv7()`)
@@ -19,7 +19,7 @@ export const timestamps = {
 
 export const deletedAt = () => timestamp({ withTimezone: true })
 
-/** RLS: baris hanya terlihat/bisa ditulis oleh pemiliknya. */
+/** RLS: rows are only visible/writable by their owner. */
 export const ownerPolicy = (table: string) =>
   pgPolicy(`${table}_owner`, {
     for: "all",
@@ -28,7 +28,7 @@ export const ownerPolicy = (table: string) =>
     withCheck: sql`user_id = ${currentUserId}`,
   })
 
-/** RLS untuk tabel penghubung: ikut RLS tabel induk lewat EXISTS. */
+/** RLS for join tables: follows the parent table's RLS via EXISTS. */
 export const parentPolicy = (table: string, parent: string, fk: string) =>
   pgPolicy(`${table}_owner`, {
     for: "all",

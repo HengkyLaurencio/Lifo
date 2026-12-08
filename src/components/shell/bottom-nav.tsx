@@ -5,13 +5,13 @@ import { usePathname } from "next/navigation"
 import { isActive, MOBILE_NAV } from "./nav-items"
 import { QuickAdd } from "./quick-add"
 
-/** BottomNav slate melayang (<768px): Hari ini, Agenda, FAB, Keuangan, Catatan. */
+/** Floating slate BottomNav (<768px): Today, Agenda, FAB, Finance, Notes. */
 export function BottomNav() {
   const pathname = usePathname()
   const [a, b, c, d] = MOBILE_NAV
   return (
     <nav
-      aria-label="Navigasi utama"
+      aria-label="Main navigation"
       className="fixed inset-x-4 bottom-[calc(var(--space-4)+env(safe-area-inset-bottom))] z-40 flex h-[72px] items-center justify-around rounded-lg bg-inverse px-2 shadow-pop md:hidden"
     >
       {[a, b].map((n) => (

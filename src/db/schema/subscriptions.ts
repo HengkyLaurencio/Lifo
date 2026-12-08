@@ -44,7 +44,7 @@ export const subscriptions = pgTable(
   ],
 )
 
-/** Satu baris per tanggal tagihan. */
+/** One row per billing date. */
 export const subscriptionCharges = pgTable(
   "subscription_charges",
   {

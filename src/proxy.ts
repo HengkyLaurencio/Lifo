@@ -1,12 +1,12 @@
 import { getSessionCookie } from "better-auth/cookies"
 import { type NextRequest, NextResponse } from "next/server"
 
-// Cek cepat: tanpa cookie sesi langsung ke /masuk. Pemeriksaan sebenarnya (sesi valid,
-// PIN, kunci) ada di requireUnlocked() di server.
+// Quick check: no session cookie → straight to /sign-in. The real checks (valid session,
+// PIN, lock) happen in requireUnlocked() on the server.
 export function proxy(request: NextRequest) {
-  if (!getSessionCookie(request)) return NextResponse.redirect(new URL("/masuk", request.url))
+  if (!getSessionCookie(request)) return NextResponse.redirect(new URL("/sign-in", request.url))
 }
 
 export const config = {
-  matcher: ["/((?!masuk|api|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|ico|webmanifest)$).*)"],
+  matcher: ["/((?!sign-in|api|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|ico|webmanifest)$).*)"],
 }

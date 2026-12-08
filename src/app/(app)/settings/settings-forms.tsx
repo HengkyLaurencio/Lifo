@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { authClient } from "@/lib/auth-client"
 import { biometricSupported, enableBiometric } from "@/lib/biometric"
+import { formatDateTime } from "@/lib/format"
 import { pinSchema } from "@/lib/pin"
 import { changePin } from "../../(auth)/actions"
 import { disableBiometric, revokeSession, saveRegional, saveTheme, updateNickname } from "./actions"
@@ -33,20 +34,20 @@ export function NicknameForm({ nickname }: { nickname: string }) {
         start(async () => {
           const r = await updateNickname(value)
           setError(r.ok ? undefined : r.error)
-          if (r.ok) toast.success("Nama panggilan disimpan")
+          if (r.ok) toast.success("Nickname saved")
         })
       }}
     >
       <label htmlFor="nickname" className={fieldLabel}>
-        Nama panggilan
+        Nickname
       </label>
       <div className="flex gap-2">
         <Input id="nickname" value={value} maxLength={40} onChange={(e) => setValue(e.target.value)} aria-invalid={!!error} />
         <Button type="submit" disabled={pending || value === nickname}>
-          Simpan
+          Save
         </Button>
       </div>
-      <p className={error ? "text-xs text-negative" : hint}>{error ?? "Dipakai di sapaan: \"Selamat pagi, …\""}</p>
+      <p className={error ? "text-xs text-negative" : hint}>{error ?? "Used in the greeting: \"Good morning, …\""}</p>
     </form>
   )
 }
@@ -54,14 +55,14 @@ export function NicknameForm({ nickname }: { nickname: string }) {
 export function ThemeForm() {
   return (
     <div className="flex flex-col gap-1.5">
-      <span className={fieldLabel}>Tema</span>
+      <span className={fieldLabel}>Theme</span>
       <ThemeToggle onChange={(t) => void saveTheme(t)} />
-      <p className={hint}>Berlaku seketika di semua layar dan tersimpan di akunmu.</p>
+      <p className={hint}>Applies instantly on every screen and is saved to your account.</p>
     </div>
   )
 }
 
-const DAYS = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 export function RegionalForm({ timezone, weekStart, zones }: { timezone: string; weekStart: number; zones: string[] }) {
   const [tz, setTz] = useState(timezone)
@@ -74,13 +75,13 @@ export function RegionalForm({ timezone, weekStart, zones }: { timezone: string;
         e.preventDefault()
         start(async () => {
           const r = await saveRegional(tz, ws)
-          if (r.ok) toast.success("Pengaturan regional disimpan")
+          if (r.ok) toast.success("Regional settings saved")
           else toast.error(r.error)
         })
       }}
     >
       <label className="flex flex-col gap-1.5">
-        <span className={fieldLabel}>Zona waktu</span>
+        <span className={fieldLabel}>Time zone</span>
         <select className={select} value={tz} onChange={(e) => setTz(e.target.value)}>
           {zones.map((z) => (
             <option key={z}>{z}</option>
@@ -88,7 +89,7 @@ export function RegionalForm({ timezone, weekStart, zones }: { timezone: string;
         </select>
       </label>
       <label className="flex flex-col gap-1.5">
-        <span className={fieldLabel}>Awal minggu</span>
+        <span className={fieldLabel}>Week starts on</span>
         <select className={select} value={ws} onChange={(e) => setWs(Number(e.target.value))}>
           {DAYS.map((d, i) => (
             <option key={d} value={i + 1}>
@@ -97,15 +98,15 @@ export function RegionalForm({ timezone, weekStart, zones }: { timezone: string;
           ))}
         </select>
       </label>
-      <p className={hint}>Mata uang: Rupiah (IDR).</p>
+      <p className={hint}>Currency: Indonesian Rupiah (IDR).</p>
       <Button type="submit" className="self-start" disabled={pending || (tz === timezone && ws === weekStart)}>
-        Simpan
+        Save
       </Button>
     </form>
   )
 }
 
-/** AK-04: PIN lama → PIN baru → ulangi PIN baru. */
+/** AK-04: old PIN → new PIN → confirm new PIN. */
 export function ChangePin() {
   const [open, setOpen] = useState(false)
   const [step, setStep] = useState<"old" | "new" | "confirm">("old")
@@ -125,14 +126,14 @@ export function ChangePin() {
       if (!r.success) return setError(r.error.issues[0].message)
       return (setPins({ ...pins, new: pin }), setError(undefined), setStep("confirm"))
     }
-    if (pin !== pins.new) return (setError("PIN baru tidak sama. Ulangi."), setStep("new"))
+    if (pin !== pins.new) return (setError("New PINs don't match. Try again."), setStep("new"))
     start(async () => {
       const r = await changePin(pins.old, pin)
       if (r.ok) {
         setOpen(false)
         reset()
-        toast.success("PIN diganti")
-      } else if (r.signedOut) router.replace("/masuk")
+        toast.success("PIN changed")
+      } else if (r.signedOut) router.replace("/sign-in")
       else {
         setError(r.error)
         setStep("old")
@@ -140,13 +141,13 @@ export function ChangePin() {
     })
   }
 
-  const title = { old: "Masukkan PIN lama", new: "PIN baru", confirm: "Ulangi PIN baru" }[step]
+  const title = { old: "Enter your current PIN", new: "New PIN", confirm: "Confirm new PIN" }[step]
   return (
     <Dialog open={open} onOpenChange={(o) => (setOpen(o), o || reset())}>
-      <DialogTrigger render={<Button className="self-start" />}>Ganti PIN</DialogTrigger>
+      <DialogTrigger render={<Button className="self-start" />}>Change PIN</DialogTrigger>
       <DialogContent className="flex flex-col items-center gap-5 text-center">
         <DialogTitle className="font-display text-2xl font-bold tracking-[-0.02em]">{title}</DialogTitle>
-        <DialogDescription className="text-sm text-ink-muted">PIN harus diketik; biometrik tidak diterima di sini.</DialogDescription>
+        <DialogDescription className="text-sm text-ink-muted">The PIN must be typed; biometrics are not accepted here.</DialogDescription>
         <PinInput key={step} label={title} value={value} onChange={setValue} onComplete={submit} error={error} disabled={pending} />
       </DialogContent>
     </Dialog>
@@ -158,7 +159,7 @@ export function BiometricSwitch({ enabled }: { enabled: boolean }) {
   const [pending, start] = useTransition()
   const router = useRouter()
   useEffect(() => void biometricSupported().then(setSupported), [])
-  if (supported === false && !enabled) return null // perangkat tanpa dukungan: pilihan tidak ditampilkan
+  if (supported === false && !enabled) return null // unsupported device: hide the option
   return (
     <div className="flex items-center gap-3">
       <span className="grid size-10 flex-none place-items-center rounded-md bg-brand-soft text-brand-ink">
@@ -166,9 +167,9 @@ export function BiometricSwitch({ enabled }: { enabled: boolean }) {
       </span>
       <div className="min-w-0 flex-1">
         <p id="bio-label" className="text-sm font-semibold">
-          Buka dengan sidik jari atau wajah
+          Unlock with fingerprint or face
         </p>
-        <p className={hint}>Hanya di perangkat ini. PIN tetap jadi cadangan.</p>
+        <p className={hint}>This device only. Your PIN stays as a backup.</p>
       </div>
       <Switch
         aria-labelledby="bio-label"
@@ -177,12 +178,12 @@ export function BiometricSwitch({ enabled }: { enabled: boolean }) {
         onCheckedChange={(on) =>
           start(async () => {
             if (on) {
-              if (await enableBiometric()) toast.success("Biometrik aktif di perangkat ini")
-              else toast.error("Belum berhasil mengaktifkan biometrik")
+              if (await enableBiometric()) toast.success("Biometrics on for this device")
+              else toast.error("Couldn't turn on biometrics")
               router.refresh()
             } else {
               await disableBiometric()
-              toast.success("Biometrik dimatikan di perangkat ini")
+              toast.success("Biometrics off for this device")
             }
           })
         }
@@ -195,7 +196,6 @@ type Device = { id: string; label: string; current: boolean; biometric: boolean;
 
 export function DeviceList({ devices, timezone }: { devices: Device[]; timezone: string }) {
   const [pending, start] = useTransition()
-  const fmt = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: timezone })
   return (
     <ul className="flex flex-col">
       {devices.map((d) => (
@@ -206,10 +206,10 @@ export function DeviceList({ devices, timezone }: { devices: Device[]; timezone:
           <div className="min-w-0 flex-1">
             <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">
               {d.label}
-              {d.current && <Chip>Perangkat ini</Chip>}
-              {d.biometric && <Chip>Biometrik</Chip>}
+              {d.current && <Chip>This device</Chip>}
+              {d.biometric && <Chip>Biometrics</Chip>}
             </p>
-            <p className={hint}>Aktif {fmt.format(new Date(d.lastSeen))}</p>
+            <p className={hint}>Active {formatDateTime(new Date(d.lastSeen), timezone)}</p>
           </div>
           {!d.current && (
             <Button
@@ -218,12 +218,12 @@ export function DeviceList({ devices, timezone }: { devices: Device[]; timezone:
               onClick={() =>
                 start(async () => {
                   const r = await revokeSession(d.id)
-                  if (r.ok) toast.success(`${d.label} dikeluarkan`)
+                  if (r.ok) toast.success(`${d.label} signed out`)
                   else toast.error(r.error)
                 })
               }
             >
-              Keluarkan
+              Sign out
             </Button>
           )}
         </li>
@@ -248,11 +248,11 @@ export function SignOutButton() {
       onClick={() =>
         start(async () => {
           await authClient.signOut()
-          router.replace("/masuk")
+          router.replace("/sign-in")
         })
       }
     >
-      <LogOutIcon /> Keluar
+      <LogOutIcon /> Sign out
     </Button>
   )
 }

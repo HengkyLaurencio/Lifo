@@ -8,9 +8,9 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        // netral
+        // neutral
         default: "border-line bg-surface text-ink hover:bg-sunken",
-        // satu per layar
+        // one per screen
         primary: "border-action bg-action text-on-action hover:border-action-hover hover:bg-action-hover",
         soft: "border-transparent bg-brand-soft text-brand-ink hover:bg-brand hover:text-on-brand",
         ghost: "border-transparent hover:bg-sunken",

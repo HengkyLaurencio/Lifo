@@ -6,10 +6,10 @@ import { formatLongDate, greeting, hourIn } from "@/lib/format"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 
-export const metadata: Metadata = { title: "Hari ini · Lifo" }
+export const metadata: Metadata = { title: "Today · Lifo" }
 
-// Ringkasan (stat tile, target, saldo, agenda, jatuh tempo) dibangun di fase Hari ini.
-export default async function HariIniPage() {
+// The summary (stat tiles, goal, balance, agenda, due bills) is built in the Today phase.
+export default async function TodayPage() {
   const { user, userId } = await requireUnlocked()
   const { timezone } = await getSettings(userId)
   const now = new Date()
@@ -25,8 +25,8 @@ export default async function HariIniPage() {
       <section className="rounded-lg bg-surface p-5 shadow-card">
         <EmptyState
           icon={ListChecksIcon}
-          title="Belum ada tugas hari ini"
-          text="Tambah satu tugas kecil supaya tetap jalan. Ringkasan harian hadir bersama modul-modulnya."
+          title="No tasks for today"
+          text="Add one small task to keep moving. The daily summary arrives with the modules."
         />
       </section>
     </>

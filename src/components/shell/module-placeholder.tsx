@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react"
 import { EmptyState } from "@/components/empty-state"
 import { PageHeader, PageTitle } from "@/components/shell/page-header"
 
-/** Halaman modul sebelum fasenya dibangun. */
+/** Module page before its phase is built. */
 export function ModulePlaceholder({ title, icon, empty, text }: { title: string; icon: LucideIcon; empty: string; text: string }) {
   return (
     <>

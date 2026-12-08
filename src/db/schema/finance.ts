@@ -7,10 +7,10 @@ const userId = () =>
   uuid()
     .notNull()
     .references(() => users.id, { onDelete: "cascade" })
-/** Rupiah utuh, selalu positif; aman di Number sampai 9 kuadriliun. */
+/** Whole rupiah, always positive; safe in a Number up to 9 quadrillion. */
 const money = () => bigint({ mode: "number" })
 
-/** Dompet/akun keuangan (ERD awal: `accounts`, diganti karena dipakai Better Auth). */
+/** Wallets/finance accounts (original ERD: `accounts`, renamed because Better Auth uses it). */
 export const wallets = pgTable(
   "wallets",
   {
@@ -63,7 +63,7 @@ export const transactions = pgTable(
     amount: money().notNull(),
     categoryId: uuid().references(() => categories.id, { onDelete: "restrict" }),
     toWalletId: uuid().references(() => wallets.id, { onDelete: "restrict" }),
-    // tanpa default: "hari ini" bergantung zona waktu pengguna, diisi aplikasi
+    // no default: "today" depends on the user's time zone, set by the app
     occurredOn: date().notNull(),
     occurredAt: timestamp({ withTimezone: true }),
     note: text(),
@@ -90,7 +90,7 @@ export const budgets = pgTable(
   {
     id: id(),
     userId: userId(),
-    // kategori kind = expense dicek aplikasi
+    // category kind = expense is checked by the app
     categoryId: uuid()
       .notNull()
       .references(() => categories.id, { onDelete: "restrict" }),

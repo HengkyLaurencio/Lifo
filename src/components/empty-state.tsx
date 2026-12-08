@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 
-/** EmptyState: ikon bertone, judul, satu kalimat, satu aksi (tombol soft). */
+/** EmptyState: toned icon, title, one sentence, one action (soft button). */
 export function EmptyState({
   icon: Icon,
   title,

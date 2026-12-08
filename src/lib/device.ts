@@ -1,6 +1,6 @@
-/** Label perangkat dari user agent: "Chrome di Android". Cukup untuk daftar perangkat. */
+/** Device label from the user agent: "Chrome on Android". Good enough for the device list. */
 export function deviceLabel(ua: string | null | undefined) {
-  if (!ua) return "Perangkat tidak dikenal"
+  if (!ua) return "Unknown device"
   const browser = /Edg\//.test(ua)
     ? "Edge"
     : /Firefox\//.test(ua)
@@ -20,6 +20,6 @@ export function deviceLabel(ua: string | null | undefined) {
           ? "macOS"
           : /Linux/.test(ua)
             ? "Linux"
-            : "perangkat lain"
-  return `${browser} di ${os}`
+            : "another device"
+  return `${browser} on ${os}`
 }

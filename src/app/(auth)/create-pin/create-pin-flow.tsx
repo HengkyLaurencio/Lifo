@@ -9,7 +9,7 @@ import { biometricSupported, enableBiometric } from "@/lib/biometric"
 import { pinSchema } from "@/lib/pin"
 import { createPin } from "../actions"
 
-/** AK-05 langkah 1: PIN dua kali → tawarkan biometrik bila perangkat mendukung → Hari ini. */
+/** AK-05 step 1: PIN twice → offer biometrics if the device supports it → Today. */
 export function CreatePinFlow() {
   const router = useRouter()
   const [step, setStep] = useState<"first" | "confirm" | "biometric">("first")
@@ -26,7 +26,7 @@ export function CreatePinFlow() {
         <span className="grid size-14 place-items-center rounded-full bg-brand-soft text-brand-ink">
           <FingerprintIcon className="size-[26px]" />
         </span>
-        <Heading title="Aktifkan buka dengan sidik jari?" text="Buka Lifo dengan sidik jari, wajah, atau Windows Hello. PIN tetap jadi cadangan." />
+        <Heading title="Unlock with your fingerprint?" text="Open Lifo with your fingerprint, face or Windows Hello. Your PIN stays as a backup." />
         <p role="alert" className="min-h-5 text-sm text-negative">{error}</p>
         <div className="flex w-full flex-col gap-2">
           <Button
@@ -35,14 +35,14 @@ export function CreatePinFlow() {
             onClick={() =>
               start(async () => {
                 if (await enableBiometric()) done()
-                else setError("Belum berhasil. Coba lagi, atau lewati dulu.")
+                else setError("That didn't work. Try again, or skip for now.")
               })
             }
           >
-            Aktifkan
+            Turn on
           </Button>
           <Button variant="ghost" onClick={done}>
-            Nanti saja
+            Not now
           </Button>
         </div>
       </>
@@ -58,7 +58,7 @@ export function CreatePinFlow() {
       return setStep("confirm")
     }
     if (pin !== first) {
-      setError("PIN tidak sama. Ulangi dari awal.")
+      setError("PINs don't match. Start over.")
       setValue("")
       return setStep("first")
     }
@@ -73,12 +73,12 @@ export function CreatePinFlow() {
   return (
     <>
       <Heading
-        title={step === "first" ? "Buat PIN" : "Ketik ulang PIN"}
-        text={step === "first" ? "6 angka untuk membuka Lifo setiap kali." : "Pastikan sama dengan sebelumnya."}
+        title={step === "first" ? "Create a PIN" : "Re-enter your PIN"}
+        text={step === "first" ? "6 digits to open Lifo every time." : "Make sure it matches."}
       />
       <PinInput
         key={step}
-        label={step === "first" ? "PIN baru" : "Ulangi PIN"}
+        label={step === "first" ? "New PIN" : "Confirm PIN"}
         value={value}
         onChange={setValue}
         onComplete={submit}

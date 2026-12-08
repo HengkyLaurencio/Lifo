@@ -27,7 +27,7 @@ export const calendars = pgTable(
   ],
 )
 
-/** Satu baris per event atau per seri berulang (RRULE). */
+/** One row per event or per recurring series (RRULE). */
 export const events = pgTable(
   "events",
   {
@@ -56,7 +56,7 @@ export const events = pgTable(
   ],
 )
 
-/** Satu kejadian dari seri yang diubah atau dibatalkan. */
+/** One occurrence of a series that was changed or cancelled. */
 export const eventExceptions = pgTable(
   "event_exceptions",
   {

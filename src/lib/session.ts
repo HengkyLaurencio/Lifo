@@ -8,7 +8,7 @@ import { passkeys, sessions, users } from "@/db/schema"
 import { lockState, PIN_REQUIRED_EVERY_MS } from "@/lib/pin"
 import { auth } from "@/lib/auth"
 
-/** Sesi Better Auth + status kunci Lifo. null = belum masuk. Di-cache per request. */
+/** Better Auth session + Lifo lock state. null = signed out. Cached per request. */
 export const getAuthState = cache(async () => {
   const s = await auth.api.getSession({ headers: await headers() })
   if (!s) return null
@@ -29,7 +29,7 @@ export const getAuthState = cache(async () => {
 
 export type AuthState = NonNullable<Awaited<ReturnType<typeof getAuthState>>>
 
-/** Catat aktivitas (throttle 15 dtk) agar sesi tetap terbuka selama dipakai. */
+/** Record activity (throttled to 15s) so the session stays unlocked while in use. */
 export async function touch(a: AuthState) {
   if (a.lastSeenAt && Date.now() - a.lastSeenAt.getTime() < 15_000) return
   await db.update(sessions).set({ lastSeenAt: new Date() }).where(eq(sessions.id, a.session.id))
@@ -45,19 +45,19 @@ export async function markLocked(sessionId: string) {
 }
 
 /**
- * Wajib di setiap layout/halaman/aksi yang membaca atau menulis data pengguna.
- * Belum masuk → /masuk, belum ada PIN → /buat-pin, terkunci → /kunci.
+ * Required in every layout/page/action that reads or writes user data.
+ * Signed out → /sign-in, no PIN yet → /create-pin, locked → /unlock.
  */
 export async function requireUnlocked() {
   const a = await getAuthState()
-  if (!a) redirect("/masuk")
-  if (a.state === "no-pin") redirect("/buat-pin")
-  if (a.state === "locked") redirect("/kunci")
+  if (!a) redirect("/sign-in")
+  if (a.state === "no-pin") redirect("/create-pin")
+  if (a.state === "locked") redirect("/unlock")
   await touch(a)
   return { userId: a.user.id, sessionId: a.session.id, user: a.user }
 }
 
-/** Perangkat (sesi) ini punya biometrik aktif dan PIN diketik ≤ 7 hari lalu. */
+/** This device (session) has biometrics enabled and the PIN was typed ≤ 7 days ago. */
 export async function biometricAvailable(sessionId: string) {
   const [row] = await db
     .select({ pinVerifiedAt: users.pinVerifiedAt })
@@ -68,9 +68,9 @@ export async function biometricAvailable(sessionId: string) {
   return !!row?.pinVerifiedAt && Date.now() - row.pinVerifiedAt.getTime() <= PIN_REQUIRED_EVERY_MS
 }
 
-/** Untuk layar kunci/buat PIN: cukup sudah masuk Google. */
+/** For the unlock/create-PIN screens: a Google sign-in is enough. */
 export async function requireSignedIn() {
   const a = await getAuthState()
-  if (!a) redirect("/masuk")
+  if (!a) redirect("/sign-in")
   return a
 }

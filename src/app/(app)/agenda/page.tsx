@@ -5,5 +5,5 @@ import { ModulePlaceholder } from "@/components/shell/module-placeholder"
 export const metadata: Metadata = { title: "Agenda · Lifo" }
 
 export default function Page() {
-  return <ModulePlaceholder title="Agenda" icon={CalendarDaysIcon} empty="Belum ada event minggu ini" text="Jadwal kuliah dan rapat akan tampil di sini." />
+  return <ModulePlaceholder title="Agenda" icon={CalendarDaysIcon} empty="No events this week" text="Classes and meetings will show up here." />
 }

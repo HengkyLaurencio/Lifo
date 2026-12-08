@@ -9,9 +9,9 @@ import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { BiometricSwitch, ChangePin, DeviceList, NicknameForm, RegionalForm, SignOutButton, ThemeForm } from "./settings-forms"
 
-export const metadata: Metadata = { title: "Pengaturan · Lifo" }
+export const metadata: Metadata = { title: "Settings · Lifo" }
 
-export default async function PengaturanPage() {
+export default async function SettingsPage() {
   const { user, userId, sessionId } = await requireUnlocked()
   const settings = await getSettings(userId)
   const devices = await db
@@ -23,11 +23,11 @@ export default async function PengaturanPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Akun">
-        <PageTitle>Pengaturan</PageTitle>
+      <PageHeader eyebrow="Account">
+        <PageTitle>Settings</PageTitle>
       </PageHeader>
       <div className="grid gap-3 lg:grid-cols-2">
-        <Card title="Profil">
+        <Card title="Profile">
           <div className="flex items-center gap-3">
             <Avatar name={user.name} image={user.image} size={56} />
             <div className="min-w-0">
@@ -37,17 +37,17 @@ export default async function PengaturanPage() {
           </div>
           <NicknameForm nickname={user.nickname ?? ""} />
         </Card>
-        <Card title="Tampilan">
+        <Card title="Appearance">
           <ThemeForm />
         </Card>
         <Card title="Regional">
           <RegionalForm timezone={settings.timezone} weekStart={settings.weekStart} zones={Intl.supportedValuesOf("timeZone")} />
         </Card>
-        <Card title="Keamanan">
+        <Card title="Security">
           <ChangePin />
           <BiometricSwitch enabled={devices.some((d) => d.id === sessionId && d.passkeyId)} />
         </Card>
-        <Card title="Perangkat & sesi" className="lg:col-span-2">
+        <Card title="Devices & sessions" className="lg:col-span-2">
           <DeviceList
             devices={devices.map((d) => ({
               id: d.id,

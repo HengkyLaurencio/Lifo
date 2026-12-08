@@ -1,9 +1,9 @@
--- Role runtime lifo_app dibuat di Neon console (tanpa BYPASSRLS); di sini hanya hak aksesnya.
+-- The runtime role lifo_app is created in the Neon console (without BYPASSRLS); only its grants live here.
 GRANT USAGE ON SCHEMA public TO lifo_app;--> statement-breakpoint
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO lifo_app;--> statement-breakpoint
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO lifo_app;--> statement-breakpoint
 
--- Transaksi hasil tagihan dihapus (hard atau soft) → tagihannya kembali pending.
+-- A charge's transaction is deleted (hard or soft) → the charge goes back to pending.
 CREATE FUNCTION reset_subscription_charge() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   UPDATE subscription_charges

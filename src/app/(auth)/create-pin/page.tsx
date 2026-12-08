@@ -4,7 +4,7 @@ import { Suspense } from "react"
 import { requireSignedIn } from "@/lib/session"
 import { CreatePinFlow } from "./create-pin-flow"
 
-export const metadata: Metadata = { title: "Buat PIN · Lifo" }
+export const metadata: Metadata = { title: "Create PIN · Lifo" }
 
 async function Gate() {
   const a = await requireSignedIn()
@@ -12,9 +12,9 @@ async function Gate() {
   return <CreatePinFlow />
 }
 
-export default function BuatPinPage() {
+export default function CreatePinPage() {
   return (
-    <Suspense fallback={<p className="text-sm text-ink-muted">Memuat…</p>}>
+    <Suspense fallback={<p className="text-sm text-ink-muted">Loading…</p>}>
       <Gate />
     </Suspense>
   )

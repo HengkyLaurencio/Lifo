@@ -18,7 +18,7 @@ const bricolage = Bricolage_Grotesque({
 
 export const metadata: Metadata = {
   title: "Lifo",
-  description: "Tugas, agenda, uang, langganan, dan catatan dalam satu layar.",
+  description: "Tasks, agenda, money, subscriptions and notes on one screen.",
 };
 
 export const viewport: Viewport = {
@@ -30,7 +30,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="id" suppressHydrationWarning className={`${jakarta.variable} ${bricolage.variable} h-full`}>
+    <html lang="en" suppressHydrationWarning className={`${jakarta.variable} ${bricolage.variable} h-full`}>
       <body className="min-h-full">
         <ThemeProvider attribute="data-theme" defaultTheme="system" enableSystem disableTransitionOnChange>
           {children}

@@ -27,7 +27,7 @@ const userId = () =>
 export const TONES = ["brand", "peach"] as const
 export type Tone = (typeof TONES)[number]
 
-/** Dipakai bersama Todo dan Catatan. */
+/** Shared by Todo and Notes. */
 export const labels = pgTable(
   "labels",
   {
@@ -68,7 +68,7 @@ export const tasks = pgTable(
   {
     id: id(),
     userId: userId(),
-    // hapus daftar: aplikasi memindahkan tugas ke Kotak masuk lebih dulu
+    // deleting a list: the app moves its tasks to Inbox first
     listId: uuid()
       .notNull()
       .references(() => taskLists.id, { onDelete: "restrict" }),

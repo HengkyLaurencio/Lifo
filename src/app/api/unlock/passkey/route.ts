@@ -1,5 +1,5 @@
-// AK-18: buka kunci dengan biometrik (passkey yang terikat ke sesi/perangkat ini).
-// Passkey tidak bisa dipakai untuk masuk; hanya membuka sesi Google yang sudah ada.
+// AK-18: unlock with biometrics (the passkey bound to this session/device).
+// A passkey cannot sign in; it only unlocks an existing Google session.
 import {
   type AuthenticationResponseJSON,
   type AuthenticatorTransportFuture,
@@ -23,12 +23,12 @@ async function deviceKey() {
     .innerJoin(sessions, eq(sessions.id, passkeys.sessionId))
     .where(and(eq(passkeys.sessionId, a.session.id), eq(passkeys.userId, a.user.id)))
   if (!row) return null
-  // PIN wajib diketik sekali setiap 7 hari agar tidak terlupa
+  // the PIN must be typed once every 7 days so it isn't forgotten
   const pinStale = !row.pinVerifiedAt || Date.now() - row.pinVerifiedAt.getTime() > PIN_REQUIRED_EVERY_MS
   return { a, ...row, pinStale }
 }
 
-/** Opsi tantangan. 404 = perangkat ini tidak punya biometrik aktif → tampilkan PIN. */
+/** Challenge options. 404 = no biometrics on this device → show the PIN. */
 export async function GET() {
   const d = await deviceKey()
   if (!d || d.pinStale) return Response.json({ available: false }, { status: 404 })
@@ -46,7 +46,7 @@ export async function GET() {
 export async function POST(req: Request) {
   const d = await deviceKey()
   if (!d || d.pinStale || !d.challenge) return Response.json({ ok: false }, { status: 400 })
-  // tantangan sekali pakai
+  // single-use challenge
   await db.update(sessions).set({ unlockChallenge: null }).where(eq(sessions.id, d.a.session.id))
   const response = (await req.json()) as AuthenticationResponseJSON
   if (response.id !== d.key.credentialID) return Response.json({ ok: false }, { status: 400 })
