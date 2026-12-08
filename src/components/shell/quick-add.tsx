@@ -9,12 +9,11 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from 
 import { cn } from "@/lib/utils"
 
 // TY-09: Add task, Log transaction, Add event, Write note.
-// Each module's form is built in its phase; until then the button is disabled.
 const ACTIONS = [
   { id: "task", label: "Add task", icon: CheckSquareIcon, tone: "brand" },
   { id: "transaction", label: "Log transaction", icon: ReceiptIcon, tone: "peach" },
   { id: "event", label: "Add event", icon: CalendarPlusIcon, tone: "brand" },
-  { id: null, label: "Write note", icon: NotebookPenIcon, tone: "peach" },
+  { id: "note", label: "Write note", icon: NotebookPenIcon, tone: "peach" },
 ] as const
 
 /** "Add" FAB: orange in the bottom nav (mobile), teal in the bottom-right corner (desktop). */
@@ -65,11 +64,11 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
               disabled={!id}
               title={id ? undefined : "Coming soon"}
               onClick={() => {
-                // event and transaction forms need the user's calendars/accounts; they open on their module page
-                if (id === "event" || id === "transaction") {
+                // these forms live on their module page (they need the user's calendars/accounts, or a full screen)
+                if (id !== "task") {
                   setOpen(false)
-                  router.push(id === "event" ? "/agenda?new=1" : "/finance?new=1")
-                } else if (id) setForm(id)
+                  router.push({ event: "/agenda?new=1", transaction: "/finance?new=1", note: "/notes/new" }[id])
+                } else setForm(id)
               }}
               className={cn(
                 "flex h-[52px] items-center gap-2 rounded-md px-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-45",

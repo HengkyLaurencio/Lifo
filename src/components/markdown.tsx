@@ -1,0 +1,51 @@
+import { Fragment } from "react"
+import { parseMarkdown, type Inline } from "@/lib/notes"
+
+function Inlines({ parts }: { parts: Inline[] }) {
+  return parts.map((p, i) =>
+    p.t === "b" ? (
+      <strong key={i}>{p.text}</strong>
+    ) : p.t === "i" ? (
+      <em key={i}>{p.text}</em>
+    ) : p.t === "link" ? (
+      <a key={i} href={p.href} target="_blank" rel="noopener noreferrer nofollow" className="underline decoration-orange decoration-2 underline-offset-2">
+        {p.text}
+      </a>
+    ) : (
+      <Fragment key={i}>{p.text}</Fragment>
+    ),
+  )
+}
+
+/** NT-02: renders the note's Markdown subset as React elements (never as raw HTML). */
+export function Markdown({ source }: { source: string }) {
+  return (
+    <div className="flex flex-col gap-3 text-[15px] leading-6 break-words">
+      {parseMarkdown(source).map((b, i) =>
+        b.t === "p" ? (
+          <p key={i}>
+            {b.lines.map((l, j) => (
+              <Fragment key={j}>
+                {j > 0 && <br />}
+                <Inlines parts={l} />
+              </Fragment>
+            ))}
+          </p>
+        ) : (
+          (() => {
+            const List = b.t
+            return (
+              <List key={i} className={b.t === "ul" ? "list-disc pl-6" : "list-decimal pl-6"}>
+                {b.items.map((item, j) => (
+                  <li key={j}>
+                    <Inlines parts={item} />
+                  </li>
+                ))}
+              </List>
+            )
+          })()
+        ),
+      )}
+    </div>
+  )
+}

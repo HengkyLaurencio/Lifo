@@ -1,0 +1,68 @@
+"use server"
+
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm"
+import { refresh } from "next/cache"
+import { z } from "zod"
+import { withUser } from "@/db"
+import { notes } from "@/db/schema"
+import { MAX_BODY } from "@/lib/notes"
+import { requireUnlocked } from "@/lib/session"
+
+type Result = { ok: true } | { ok: false; error: string }
+
+const noteInput = z.object({
+  title: z.string().max(500, "Title is too long"),
+  body: z.string().max(MAX_BODY, "A note holds at most 100,000 characters"),
+})
+
+/**
+ * NT-01 autosave. A new note is created on its first non-empty save (an empty note is never stored);
+ * an existing note that is emptied goes to Trash, so nothing is lost.
+ */
+export async function saveNote(id: string | null, input: z.input<typeof noteInput>): Promise<Result & { id?: string; savedAt?: string }> {
+  const { userId } = await requireUnlocked()
+  const v = noteInput.safeParse(input)
+  if (!v.success) return { ok: false, error: v.error.issues[0].message }
+  if (id && !z.uuid().safeParse(id).success) return { ok: false, error: "Note not found" }
+  const title = v.data.title.trim() || null
+  const body = v.data.body
+  const empty = !title && !body.trim()
+  return withUser(userId, async (tx) => {
+    if (!id) {
+      if (empty) return { ok: true }
+      const [n] = await tx.insert(notes).values({ userId, title, body }).returning({ id: notes.id, updatedAt: notes.updatedAt })
+      return { ok: true, id: n.id, savedAt: n.updatedAt.toISOString() }
+    }
+    const [n] = await tx
+      .update(notes)
+      .set(empty ? { deletedAt: new Date() } : { title, body, updatedAt: new Date() })
+      .where(and(eq(notes.id, id), isNull(notes.deletedAt)))
+      .returning({ id: notes.id, updatedAt: notes.updatedAt })
+    if (!n) return { ok: false, error: "This note was deleted" }
+    return { ok: true, id: n.id, savedAt: n.updatedAt.toISOString() }
+  })
+}
+
+/** NT-04 */
+export async function setNotePinned(id: string, pinned: boolean): Promise<Result> {
+  const { userId } = await requireUnlocked()
+  // pinning is not an edit: keep the "last edited" order
+  await withUser(userId, (tx) => tx.update(notes).set({ isPinned: pinned, updatedAt: sql`${notes.updatedAt}` }).where(eq(notes.id, id)))
+  refresh()
+  return { ok: true }
+}
+
+/** NT-06: Trash keeps the note (with its labels and event link) for 30 days; the cleanup job purges it. */
+export async function setNoteDeleted(id: string, deleted: boolean): Promise<Result> {
+  const { userId } = await requireUnlocked()
+  const [n] = await withUser(userId, (tx) =>
+    tx
+      .update(notes)
+      .set({ deletedAt: deleted ? new Date() : null, updatedAt: sql`${notes.updatedAt}` })
+      .where(and(eq(notes.id, id), deleted ? isNull(notes.deletedAt) : isNotNull(notes.deletedAt)))
+      .returning({ id: notes.id }),
+  )
+  if (!n) return { ok: false, error: "Note not found" }
+  refresh()
+  return { ok: true }
+}

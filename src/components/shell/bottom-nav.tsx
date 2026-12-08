@@ -2,12 +2,24 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
+import { Suspense } from "react"
 import { isActive, MOBILE_NAV } from "./nav-items"
 import { QuickAdd } from "./quick-add"
 
-/** Floating slate BottomNav (<768px): Today, Agenda, FAB, Finance, Notes. */
+/** Floating slate BottomNav (<768px): Today, Agenda, FAB, Finance, Notes. Suspense: see Sidebar. */
 export function BottomNav() {
-  const pathname = usePathname()
+  return (
+    <Suspense fallback={<BottomNavBar pathname="" />}>
+      <ActiveBottomNav />
+    </Suspense>
+  )
+}
+
+function ActiveBottomNav() {
+  return <BottomNavBar pathname={usePathname()} />
+}
+
+function BottomNavBar({ pathname }: { pathname: string }) {
   const [a, b, c, d] = MOBILE_NAV
   return (
     <nav

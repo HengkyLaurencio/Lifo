@@ -3,6 +3,7 @@
 import { SettingsIcon } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
+import { Suspense } from "react"
 import { Logo, LogoMark } from "@/components/logo"
 import { cn } from "@/lib/utils"
 import { isActive, NAV } from "./nav-items"
@@ -10,9 +11,24 @@ import { isActive, NAV } from "./nav-items"
 const item =
   "flex h-11 items-center gap-3 rounded-md px-3 text-sm font-semibold text-on-inverse-muted transition-colors duration-150 hover:text-on-inverse aria-[current=page]:bg-on-inverse aria-[current=page]:text-inverse max-lg:justify-center max-lg:px-0"
 
-/** Slate sidebar: 220px on desktop (≥1024), 72px icons only on tablet (768–1023). */
+/**
+ * Slate sidebar: 220px on desktop (≥1024), 72px icons only on tablet (768–1023).
+ * The pathname is request data on dynamic routes (/notes/[id]), so it sits behind Suspense;
+ * the fallback is the same nav with nothing highlighted.
+ */
 export function Sidebar({ profile }: { profile: React.ReactNode }) {
-  const pathname = usePathname()
+  return (
+    <Suspense fallback={<SidebarNav profile={profile} pathname="" />}>
+      <ActiveSidebar profile={profile} />
+    </Suspense>
+  )
+}
+
+function ActiveSidebar({ profile }: { profile: React.ReactNode }) {
+  return <SidebarNav profile={profile} pathname={usePathname()} />
+}
+
+function SidebarNav({ profile, pathname }: { profile: React.ReactNode; pathname: string }) {
   return (
     <nav
       aria-label="Main navigation"
