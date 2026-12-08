@@ -5,7 +5,7 @@ Personal dashboard "all in one" (Hari ini, Todo, Agenda, Keuangan, Langganan, Ca
 ## Baca sebelum membangun fitur
 
 - `docs/` — PRD dan ERD (sumber kebenaran fitur dan skema). Mulai dari `docs/README.md`.
-  - Spesifikasi per modul: `docs/modules/`. Skema database (22 tabel): `docs/ERD.md`.
+  - Spesifikasi per modul: `docs/modules/`. Skema database (24 tabel): `docs/ERD.md`; kode skema di `src/db/schema/`.
 - `design-system/` — design system Lifo. Mulai dari `design-system/README.md`.
   - `tokens.json`: warna (tema terang/gelap), tipografi, spacing, radius, shadow.
   - `components/bundle.css` dan `components/<Nama>/` (README + preview.html) untuk tiap komponen.

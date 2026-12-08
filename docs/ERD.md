@@ -1,23 +1,40 @@
 # ERD Lifo
 
-Basis data Lifo terdiri dari 22 tabel PostgreSQL dalam 6 kelompok modul. Semua tabel data berpusat pada `users`: setiap baris punya `user_id`, sehingga data satu pengguna tidak pernah tercampur dengan pengguna lain.
+Basis data Lifo terdiri dari 24 tabel PostgreSQL dalam 6 kelompok modul. Semua tabel data berpusat pada `users`: setiap baris punya `user_id`, sehingga data satu pengguna tidak pernah tercampur dengan pengguna lain.
+
+Sumber kebenaran skema: `src/db/schema/*.ts` (Drizzle) dan migrasi di `drizzle/`.
+
+## Perubahan dari versi awal (8 Des 2026)
+
+Disesuaikan agar memakai skema auth standar Better Auth dan isolasi data yang didukung Neon + Drizzle.
+
+- **Auth standar Better Auth:** `users`, `sessions`, `accounts` (data OAuth Google), `verifications` (tantangan sementara), `passkeys`. Dua tabel baru → 24 tabel.
+- **`accounts` Keuangan → `wallets`.** Nama `accounts` dipakai Better Auth. Kolom ikut berganti: `transactions.wallet_id`, `transactions.to_wallet_id`, `subscriptions.wallet_id`. UI tetap menyebutnya "Akun".
+- **`users`:** `full_name` → `name`, `avatar_url` → `image`, tambah `email_verified`; `google_sub` dihapus (diganti `accounts(provider_id = 'google', account_id = sub)` unik); `email` `text` (Better Auth menormalkan huruf kecil). Tambah `pin_verified_at` (PIN wajib diketik tiap 7 hari) dan `pin_reset_requested_at` (alur Lupa PIN).
+- **`sessions`:** kolom standar Better Auth (`token`, `expires_at`, `ip_address`, `user_agent`); `token_hash`, `device_label`, `revoked_at` dihapus (sesi yang dicabut dihapus barisnya; label perangkat dari `user_agent`). `last_unlocked_at` → `unlocked_at` + `last_seen_at` + `unlock_challenge`.
+- **`passkeys`:** kolom plugin passkey Better Auth (`credential_id`, `public_key` base64 `text`, `counter`, `device_type`, `backed_up`, `transports`, `aaguid`, `name`) + `session_id`, `last_used_at`. `revoked_at` dihapus (dicabut = dihapus).
+- **RLS:** `auth.uid()` adalah fungsi Supabase. Diganti `current_setting('app.user_id')` yang di-set per transaksi oleh `withUser()`; aplikasi memakai role `lifo_app` tanpa BYPASSRLS.
+- **ID:** `uuidv7()` bawaan PostgreSQL 18.
+- `event_exceptions` dan `event_reminders` punya `id` + `user_id` sesuai konvensi; `task_labels`/`note_labels` mengikuti RLS induknya.
+- `transactions.occurred_on` tanpa default (tanggal "hari ini" bergantung zona waktu pengguna, diisi aplikasi).
+- `notifications` unik per (`user_id`, `source_type`, `source_id`, `scheduled_for`).
 
 ## Ringkasan dan konvensi
 
 | Kelompok | Tabel | Jumlah |
 | --- | --- | --- |
-| Akun & Pengaturan | `users`, `sessions`, `passkeys`, `user_settings`, `push_devices`, `notifications` | 6 |
+| Akun & Pengaturan | `users`, `sessions`, `accounts`, `verifications`, `passkeys`, `user_settings`, `push_devices`, `notifications` | 8 |
 | Bersama | `labels` | 1 |
 | Todo | `task_lists`, `tasks`, `task_labels` | 3 |
 | Agenda | `calendars`, `events`, `event_exceptions`, `event_reminders` | 4 |
-| Keuangan | `accounts`, `categories`, `transactions`, `budgets` | 4 |
+| Keuangan | `wallets`, `categories`, `transactions`, `budgets` | 4 |
 | Langganan | `subscriptions`, `subscription_charges` | 2 |
 | Catatan | `notes`, `note_labels` | 2 |
 
 **Konvensi**
 
-- Kunci utama `id uuid` (UUID v7, urut waktu) kecuali tabel penghubung dan `user_settings`.
-- Setiap tabel data punya `user_id uuid not null` → `users.id` (`on delete cascade`) dan dilindungi row-level security `user_id = auth.uid()`.
+- Kunci utama `id uuid` (UUID v7, urut waktu, `default uuidv7()`) kecuali tabel penghubung dan `user_settings`.
+- Setiap tabel data punya `user_id uuid not null` → `users.id` (`on delete cascade`) dan dilindungi row-level security `user_id = current_setting('app.user_id')::uuid` untuk role `lifo_app`. Tabel auth tidak memakai RLS (dibaca Better Auth sebelum pengguna diketahui).
 - Kolom waktu `created_at`, `updated_at timestamptz not null default now()`; tabel yang bisa dipulihkan punya `deleted_at timestamptz null`.
 - Uang disimpan sebagai `bigint` rupiah (tanpa desimal), selalu positif; arah ditentukan kolom `type`.
 - Nilai pilihan memakai `text` + `check` (mudah ditambah) daripada enum PostgreSQL.
@@ -40,42 +57,54 @@ Kolom `id`, `user_id`, `created_at`, `updated_at` ada di setiap tabel data sesua
 | Kolom | Tipe | Constraint | Keterangan |
 | --- | --- | --- | --- |
 | id | uuid | PK |  |
-| google\_sub | text | UQ, not null | ID akun Google (klaim `sub`); satu-satunya cara masuk |
-| email | citext | not null | Dari Google, hanya untuk tampilan dan kontak |
-| full\_name | text | not null | Dari Google |
+| name | text | not null | Dari Google |
+| email | text | UQ, not null | Dari Google, hanya untuk tampilan dan kontak |
+| email\_verified | boolean | default false | Dari Google |
+| image | text | null | Foto Google; kosong → inisial |
 | nickname | text | null | Dipakai di sapaan "Selamat pagi, Rina" |
-| avatar\_url | text | null | Foto Google; kosong → inisial |
 | pin\_hash | text | null | Hash argon2id PIN 6 digit; null = belum membuat PIN |
 | pin\_set\_at | timestamptz | null | Terakhir PIN dibuat/diganti |
+| pin\_verified\_at | timestamptz | null | PIN terakhir diketik benar; biometrik ditolak bila > 7 hari |
 | pin\_failed\_count | smallint | default 0 | Kembali 0 setelah PIN benar |
 | pin\_locked\_until | timestamptz | null | Terisi setelah 5 kali salah (5 menit) |
+| pin\_reset\_requested\_at | timestamptz | null | "Lupa PIN"; berlaku 10 menit untuk masuk Google berikutnya |
 | onboarded\_at | timestamptz | null |  |
 | deleted\_at | timestamptz | null | Permintaan hapus akun; dihapus permanen setelah 30 hari |
+
+**accounts** (Better Auth) — identitas OAuth. `provider_id = 'google'`, `account_id` = klaim `sub`; UQ (`provider_id`, `account_id`) menjamin satu akun Google = satu pengguna. Kolom token OAuth standar Better Auth.
+
+**verifications** (Better Auth) — nilai sementara (state OAuth, tantangan WebAuthn pendaftaran): `identifier`, `value`, `expires_at`.
 
 **sessions** — satu baris per perangkat yang masuk dengan Google; tetap terkunci sampai PIN benar.
 
 | Kolom | Tipe | Constraint | Keterangan |
 | --- | --- | --- | --- |
 | user\_id | uuid | FK users |  |
-| token\_hash | text | UQ, not null | Hash token sesi (cookie) |
-| device\_label | text | null | "Chrome di Android" |
-| last\_unlocked\_at | timestamptz | null | PIN benar terakhir; PIN diminta lagi setelah ≥ 1 menit di latar belakang |
+| token | text | UQ, not null | Token sesi (cookie bertanda tangan), standar Better Auth |
+| ip\_address, user\_agent | text | null | Label perangkat diturunkan dari user agent |
 | expires\_at | timestamptz | not null | 30 hari, diperpanjang saat dipakai |
-| revoked\_at | timestamptz | null | Diisi saat keluar, lupa PIN, atau 10 kali salah PIN |
+| unlocked\_at | timestamptz | null | PIN/biometrik benar terakhir; null = terkunci |
+| last\_seen\_at | timestamptz | null | Aktivitas terakhir; terkunci lagi bila ≥ 1 menit tanpa aktivitas (latar belakang/ditutup) |
+| unlock\_challenge | text | null | Tantangan WebAuthn untuk buka kunci, sekali pakai |
 
-**passkeys** — kredensial WebAuthn untuk membuka aplikasi dengan sidik jari/wajah; satu per perangkat.
+Keluar, lupa PIN, atau 10 kali salah PIN menghapus baris sesi.
+
+**passkeys** — kredensial WebAuthn untuk membuka aplikasi dengan sidik jari/wajah; satu per perangkat. Kolom standar plugin passkey Better Auth.
 
 | Kolom | Tipe | Constraint | Keterangan |
 | --- | --- | --- | --- |
 | user\_id | uuid | FK users |  |
-| session\_id | uuid | FK sessions, on delete cascade | Perangkat tempat passkey dibuat; ikut dicabut saat sesi berakhir |
-| credential\_id | bytea | UQ, not null | ID kredensial dari authenticator |
-| public\_key | bytea | not null | Kunci publik COSE; data biometrik tidak pernah disimpan |
-| sign\_count | bigint | default 0 | Penghitung dari authenticator, deteksi kloning |
-| transports | text\[\] | null | internal, hybrid |
-| device\_label | text | null | "Sidik jari · Samsung A54" |
+| session\_id | uuid | FK sessions, on delete cascade | Perangkat tempat passkey dibuat; ikut terhapus saat sesi berakhir |
+| credential\_id | text | UQ, not null | ID kredensial (base64url) |
+| public\_key | text | not null | Kunci publik COSE (base64); data biometrik tidak pernah disimpan |
+| counter | bigint | not null | Penghitung dari authenticator, deteksi kloning |
+| device\_type, backed\_up | text, boolean | not null | Jenis authenticator, tersinkron atau tidak |
+| transports | text | null | internal, hybrid (dipisah koma) |
+| name | text | null | "Windows Hello · Chrome" |
+| aaguid | text | null | Model authenticator |
 | last\_used\_at | timestamptz | null |  |
-| revoked\_at | timestamptz | null | Dicabut dari Pengaturan atau saat lupa PIN |
+
+Dicabut dari Pengaturan atau saat lupa PIN = baris dihapus.
 
 **user\_settings** — 1:1 dengan users.
 
@@ -212,7 +241,7 @@ Kolom `id`, `user_id`, `created_at`, `updated_at` ada di setiap tabel data sesua
 
 ### Keuangan
 
-**accounts** — dompet tempat uang berada.
+**wallets** — dompet tempat uang berada (ERD awal: `accounts`).
 
 | Kolom | Tipe | Constraint | Keterangan |
 | --- | --- | --- | --- |
@@ -223,7 +252,7 @@ Kolom `id`, `user_id`, `created_at`, `updated_at` ada di setiap tabel data sesua
 | position | integer |  |  |
 | archived\_at | timestamptz | null |  |
 
-Saldo tidak disimpan; dihitung = `opening_balance` + Σ income − Σ expense ± transfer (atau view `account_balances`).
+Saldo tidak disimpan; dihitung = `opening_balance` + Σ income − Σ expense ± transfer (atau view `wallet_balances`).
 
 **categories**
 
@@ -242,12 +271,12 @@ Saldo tidak disimpan; dihitung = `opening_balance` + Σ income − Σ expense ±
 | Kolom | Tipe | Constraint | Keterangan |
 | --- | --- | --- | --- |
 | user\_id | uuid | FK users |  |
-| account\_id | uuid | FK accounts, not null | Akun asal |
+| wallet\_id | uuid | FK wallets, not null | Akun asal |
 | type | text | check in (income, expense, transfer) |  |
 | amount | bigint | not null; check amount > 0 | Rupiah |
 | category\_id | uuid | FK categories; wajib kecuali transfer |  |
-| to\_account\_id | uuid | FK accounts; wajib hanya untuk transfer, ≠ account\_id |  |
-| occurred\_on | date | not null, default hari ini | Tanggal yang dilaporkan |
+| to\_wallet\_id | uuid | FK wallets; wajib hanya untuk transfer, ≠ wallet\_id |  |
+| occurred\_on | date | not null | Tanggal yang dilaporkan (hari ini menurut zona waktu pengguna) |
 | occurred\_at | timestamptz | null | Jam bila dicatat |
 | note | text | null | "Belanja mingguan" |
 | receipt\_url | text | null | Foto struk (P1) |
@@ -275,7 +304,7 @@ Saldo tidak disimpan; dihitung = `opening_balance` + Σ income − Σ expense ±
 | cycle\_count | smallint | default 1; check > 0 | Tiap x minggu/bulan/tahun |
 | billing\_anchor\_day | smallint | 1–31 | Tanggal asli, untuk bulan pendek |
 | next\_billing\_date | date | not null |  |
-| account\_id | uuid | FK accounts, null | Akun pembayar bawaan |
+| wallet\_id | uuid | FK wallets, null | Akun pembayar bawaan |
 | category\_id | uuid | FK categories | Bawaan kategori Langganan |
 | status | text | check in (active, paused, cancelled), default active |  |
 | reminder\_days\_before | smallint | default 1 | H-x |
@@ -340,7 +369,7 @@ Saldo tidak disimpan; dihitung = `opening_balance` + Σ income − Σ expense ±
 - Hapus kalender → event, pengecualian, dan pengingatnya terhapus; catatan dan tugas yang tertaut tetap ada (`set null`).
 - Akun atau kategori yang sudah dipakai transaksi tidak dihapus, hanya diarsipkan (`on delete restrict`).
 - Hapus transaksi hasil tagihan → `subscription_charges.transaction_id` menjadi null dan status kembali `pending` (trigger).
-- Transfer: `to_account_id` wajib dan `category_id` kosong; selain transfer sebaliknya (check constraint).
+- Transfer: `to_wallet_id` wajib dan `category_id` kosong; selain transfer sebaliknya (check constraint).
 
 **Job terjadwal**
 
@@ -350,6 +379,6 @@ Saldo tidak disimpan; dihitung = `opening_balance` + Σ income − Σ expense ±
 
 **Catatan implementasi**
 
-- ORM yang disarankan: Prisma atau Drizzle; row-level security bila memakai Supabase.
+- ORM: Drizzle (`drizzle-orm/neon-serverless`); RLS lewat `pgPolicy` + `withUser()` (`src/db/index.ts`). Job lintas pengguna memakai role pemilik.
 - Kejadian event berulang dihitung di server dengan pustaka RRULE (`rrule` di Node), lalu digabung dengan `event_exceptions`.
 - Ekspor data = satu file JSON per tabel milik pengguna + CSV untuk tugas, transaksi, langganan, dan catatan.

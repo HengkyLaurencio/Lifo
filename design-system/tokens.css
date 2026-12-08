@@ -1,5 +1,5 @@
 :root {
-  --focus: {action};
+  --focus: var(--action);
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;

@@ -15,6 +15,7 @@ for group in ("color", "spacing", "radius", "shadow"):
             light.append(f"  --{tok['name']}: {v['light']};")
             dark.append(f"  --{tok['name']}: {v['dark']};")
         else:
+            v = re.sub(r"^\{([\w-]+)\}$", r"var(--\1)", v)  # referensi token, mis. {action}
             fixed.append(f"  --{tok['name']}: {v};")
 for k, v in t["type"]["families"].items():
     fixed.append(f"  --font-{k}: {v};")
