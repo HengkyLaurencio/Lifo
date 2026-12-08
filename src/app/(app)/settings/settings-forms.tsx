@@ -106,7 +106,7 @@ export function RegionalForm({ timezone, weekStart, zones }: { timezone: string;
   )
 }
 
-/** AK-04: old PIN → new PIN → confirm new PIN. */
+/** AC-04: old PIN → new PIN → confirm new PIN. */
 export function ChangePin() {
   const [open, setOpen] = useState(false)
   const [step, setStep] = useState<"old" | "new" | "confirm">("old")

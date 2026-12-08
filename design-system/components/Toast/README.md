@@ -1,6 +1,6 @@
 # Toast
 
-Pesan singkat berlatar `ink` di bawah layar setelah sebuah aksi, dengan tombol Urungkan bila aksinya bisa dibatalkan.
+A short message on an `ink` background at the bottom of the screen after an action, with an Undo button when the action can be reversed.
 
-- `role="status"`, tampil 4 detik, satu toast sekaligus. Di mobile posisinya 16px di atas bottom nav.
-- Kalimat lampau dan spesifik: "Transaksi Rp18.000 dihapus". Error yang perlu tindakan tidak memakai toast.
+- `role="status"`, shown for 4 seconds, one toast at a time. On mobile it sits 16px above the bottom nav.
+- A specific past-tense sentence: "IDR 18,000 transaction deleted". Errors that need action don't use a toast.

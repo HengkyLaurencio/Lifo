@@ -13,7 +13,7 @@ export type PinResult = { ok: true } | { ok: false; error: string; signedOut?: b
 
 const hashPin = (pin: string) => hash(pin) // argon2id is the @node-rs/argon2 default
 
-/** AK-02/05: first PIN (or after Forgot PIN). */
+/** AC-02/05: first PIN (or after Forgot PIN). */
 export async function createPin(pin: string): Promise<PinResult> {
   const a = await requireSignedIn()
   const parsed = pinSchema.safeParse(pin)
@@ -74,7 +74,7 @@ export async function unlockWithPin(pin: string): Promise<PinResult> {
   return r
 }
 
-/** AK-04: old PIN, then new PIN (confirmed on the client). */
+/** AC-04: old PIN, then new PIN (confirmed on the client). */
 export async function changePin(oldPin: string, newPin: string): Promise<PinResult> {
   const { userId, sessionId } = await requireUnlocked()
   const parsed = pinSchema.safeParse(newPin)
@@ -85,7 +85,7 @@ export async function changePin(oldPin: string, newPin: string): Promise<PinResu
   return { ok: true }
 }
 
-/** AK-03: mark the reset and sign out; the next Google sign-in (≤ 10 min) revokes everything. */
+/** AC-03: mark the reset and sign out; the next Google sign-in (≤ 10 min) revokes everything. */
 export async function forgotPin() {
   const a = await requireSignedIn()
   await db.update(users).set({ pinResetRequestedAt: new Date() }).where(eq(users.id, a.user.id))

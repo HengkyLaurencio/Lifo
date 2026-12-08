@@ -9,7 +9,7 @@ import { biometricSupported, enableBiometric } from "@/lib/biometric"
 import { pinSchema } from "@/lib/pin"
 import { createPin } from "../actions"
 
-/** AK-05 step 1: PIN twice → offer biometrics if the device supports it → Today. */
+/** AC-05 step 1: PIN twice → offer biometrics if the device supports it → Today. */
 export function CreatePinFlow() {
   const router = useRouter()
   const [step, setStep] = useState<"first" | "confirm" | "biometric">("first")

@@ -1,7 +1,7 @@
 # Button
 
-Tombol pill 40px; default netral; `hr-btn-primary` (fill `action`: teal di tema terang, teal muda di tema gelap) paling banyak satu per layar; `hr-btn-soft` (teal lembut) untuk aksi sekunder yang tetap perlu menonjol.
+A 40px pill button; neutral by default; `hr-btn-primary` (`action` fill: teal in the light theme, light teal in the dark theme) at most once per screen; `hr-btn-soft` (soft teal) for secondary actions that still need to stand out.
 
-- Kelas: `hr-btn` + `hr-btn-primary` | `hr-btn-soft` | (tanpa = netral). Ikon saja: tambah `hr-btn-icon` dan `aria-label`.
-- FAB: `hr-fab` (56px) hanya untuk "Tambah" di bottom nav atau pojok kanan bawah.
-- Label diawali kata kerja, sentence case: "Tambah tugas".
+- Classes: `hr-btn` + `hr-btn-primary` | `hr-btn-soft` | (none = neutral). Icon only: add `hr-btn-icon` and an `aria-label`.
+- FAB: `hr-fab` (56px) only for "Add" in the bottom nav or the bottom-right corner.
+- Labels start with a verb, sentence case: "Add task".

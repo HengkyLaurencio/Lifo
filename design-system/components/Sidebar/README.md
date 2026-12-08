@@ -1,7 +1,7 @@
 # Sidebar
 
-Navigasi desktop 220px dengan latar slate `inverse` (seperti bingkai referensi Circle); teks `on-inverse-muted`, item aktif menjadi pill putih `on-inverse` dengan teks slate.
+The 220px desktop navigation on a slate `inverse` background (like the frame in the Circle reference); `on-inverse-muted` text, the active item becomes a white `on-inverse` pill with slate text.
 
-- Urutan: Hari ini, Todo, Agenda, Keuangan, Langganan, Catatan. Pengaturan dan profil di paling bawah (`margin-top:auto`).
-- Tablet: sembunyikan label, lebar 72px, beri `aria-label` pada tiap tautan.
-- Mobile tidak memakai sidebar: Todo dibuka dari Hari ini, Langganan dari tab Keuangan.
+- Order: Today, Todo, Agenda, Finance, Subscriptions, Notes. Settings and the profile at the very bottom (`margin-top:auto`).
+- Tablet: hide the labels, 72px wide, give every link an `aria-label`.
+- Mobile has no sidebar: Todo opens from Today, Subscriptions from the Finance tab.

@@ -9,7 +9,7 @@ import { requireUnlocked } from "@/lib/session"
 
 type Result = { ok: true } | { ok: false; error: string }
 
-/** AK-06 */
+/** AC-06 */
 export async function updateNickname(nickname: string): Promise<Result> {
   const { userId } = await requireUnlocked()
   const v = z.string().trim().max(40, "At most 40 characters").safeParse(nickname)
@@ -19,7 +19,7 @@ export async function updateNickname(nickname: string): Promise<Result> {
   return { ok: true }
 }
 
-/** AK-07 */
+/** AC-07 */
 export async function saveTheme(theme: string): Promise<Result> {
   const { userId } = await requireUnlocked()
   const v = z.enum(["light", "dark", "system"]).safeParse(theme)
@@ -28,7 +28,7 @@ export async function saveTheme(theme: string): Promise<Result> {
   return { ok: true }
 }
 
-/** AK-08 (currency stays IDR in the MVP) */
+/** AC-08 (currency stays IDR in the MVP) */
 export async function saveRegional(timezone: string, weekStart: number): Promise<Result> {
   const { userId } = await requireUnlocked()
   const v = z
@@ -43,7 +43,7 @@ export async function saveRegional(timezone: string, weekStart: number): Promise
   return { ok: true }
 }
 
-/** AK-12: sign out another device; its passkey is deleted too (FK cascade). */
+/** AC-12: sign out another device; its passkey is deleted too (FK cascade). */
 export async function revokeSession(sessionId: string): Promise<Result> {
   const { userId, sessionId: current } = await requireUnlocked()
   if (sessionId === current) return { ok: false, error: "Use Sign out for this device." }
@@ -52,7 +52,7 @@ export async function revokeSession(sessionId: string): Promise<Result> {
   return { ok: true }
 }
 
-/** AK-18: turn off biometrics on this device. */
+/** AC-18: turn off biometrics on this device. */
 export async function disableBiometric(): Promise<Result> {
   const { userId, sessionId } = await requireUnlocked()
   await db.delete(passkeys).where(and(eq(passkeys.sessionId, sessionId), eq(passkeys.userId, userId)))

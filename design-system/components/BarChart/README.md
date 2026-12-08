@@ -1,6 +1,6 @@
 # BarChart
 
-Bar vertikal pill untuk tren bulanan; bulan berjalan `action` dengan label nilai, bulan lain `line-strong`.
+Vertical pill bars for the monthly trend; the current month is `action` with a value label, other months `line-strong`.
 
-- Struktur: `.hr-bars` (tinggi lewat `--h`) > `.hr-bar` (`i` dengan `height:%` + label bulan). Bulan berjalan: `is-current` + `.hr-bar-tip`.
-- 6 bulan di mobile, 12 di desktop. Tanpa garis grid dan sumbu Y; nilai muncul di tooltip saat disentuh.
+- Structure: `.hr-bars` (height via `--h`) > `.hr-bar` (`i` with `height:%` + month label). Current month: `is-current` + `.hr-bar-tip`.
+- 6 months on mobile, 12 on desktop. No grid lines or Y axis; values show in a tooltip on touch.

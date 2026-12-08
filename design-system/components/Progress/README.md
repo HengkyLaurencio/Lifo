@@ -1,7 +1,7 @@
 # Progress
 
-Bar pill 8px dan cincin (ring) untuk target mingguan dan budget per kategori.
+An 8px pill bar and a ring for the weekly goal and budget per category.
 
-- Bar: `.hr-progress > span` dengan `style="width:70%"`. Warna lewat `--bar` (default `action`); budget >100% pakai `--bar: var(--negative)`.
-- Ring: `.hr-ring` berisi SVG dua lingkaran (`.hr-ring-track`, `.hr-ring-fill` dengan `stroke-dasharray`) dan angka di tengah.
-- Selalu tulis angkanya ("70%", "Rp640rb / Rp800rb") di dekatnya; beri `role="progressbar"` dan `aria-valuenow`.
+- Bar: `.hr-progress > span` with `style="width:70%"`. Color via `--bar` (default `action`); a budget >100% uses `--bar: var(--negative)`.
+- Ring: `.hr-ring` holding an SVG with two circles (`.hr-ring-track`, `.hr-ring-fill` with `stroke-dasharray`) and the number in the middle.
+- Always write the number ("70%", "IDR 640K / IDR 800K") next to it; add `role="progressbar"` and `aria-valuenow`.

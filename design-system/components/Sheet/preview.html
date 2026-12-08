@@ -1,17 +1,17 @@
 <!-- @dsCard group="Overlay" height=520 -->
 <!doctype html>
-<html lang="id">
+<html lang="en">
 <head><link rel="stylesheet" href="../../tokens.css"><link rel="stylesheet" href="../bundle.css"><script>(onhashchange=()=>document.documentElement.dataset.theme=location.hash.slice(1)||"light")()</script><meta charset="utf-8"><title>Sheet</title>
 </head>
 <body>
 <div class="hr-scrim" style="height:520px;display:flex;align-items:flex-end;justify-content:center">
 <div class="hr-sheet" role="dialog" aria-modal="true" aria-labelledby="t" style="width:375px;box-sizing:border-box">
-<div class="hr-sheet-handle"></div><h2 class="hr-sheet-title" id="t">Tambah baru</h2>
-<div class="hr-seg is-full" role="group" aria-label="Jenis"><button aria-pressed="false">Tugas</button><button aria-pressed="true">Transaksi</button><button aria-pressed="false">Event</button></div>
-<div class="hr-field"><label class="hr-field-label" for="n">Nominal</label><input id="n" class="hr-input" inputmode="numeric" value="Rp18.000"></div>
-<div class="hr-field"><label class="hr-field-label" for="k">Keterangan</label><input id="k" class="hr-input" value="Ojek ke kampus"></div>
-<div style="display:flex;gap:8px;flex-wrap:wrap"><span class="hr-chip hr-tone-brand"><svg class="hr-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="9" rx="3"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg>Transport</span><span class="hr-chip hr-tone-peach">Makan</span><span class="hr-chip hr-tone-peach">Belanja</span></div>
-<button class="hr-btn hr-btn-primary" style="justify-content:center;height:48px">Simpan transaksi</button>
+<div class="hr-sheet-handle"></div><h2 class="hr-sheet-title" id="t">Add new</h2>
+<div class="hr-seg is-full" role="group" aria-label="Type"><button aria-pressed="false">Tasks</button><button aria-pressed="true">Transactions</button><button aria-pressed="false">Event</button></div>
+<div class="hr-field"><label class="hr-field-label" for="n">Amount</label><input id="n" class="hr-input" inputmode="numeric" value="IDR 18,000"></div>
+<div class="hr-field"><label class="hr-field-label" for="k">Description</label><input id="k" class="hr-input" value="Ride to campus"></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><span class="hr-chip hr-tone-brand"><svg class="hr-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="9" rx="3"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg>Transport</span><span class="hr-chip hr-tone-peach">Food</span><span class="hr-chip hr-tone-peach">Shopping</span></div>
+<button class="hr-btn hr-btn-primary" style="justify-content:center;height:48px">Save transaction</button>
 </div></div>
 <script>var g=document.querySelector('.hr-seg');g.addEventListener('click',function(e){if(e.target.tagName!=='BUTTON')return;g.querySelectorAll('button').forEach(function(b){b.setAttribute('aria-pressed',b===e.target)})});</script>
 </body>

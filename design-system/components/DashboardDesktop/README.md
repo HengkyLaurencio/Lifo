@@ -1,9 +1,9 @@
 # DashboardDesktop
 
-Mockup halaman Hari ini di desktop (1280×800): sidebar 220px, konten utama, dan rail kanan 320px, disusun hanya dari komponen sistem ini.
+Mockup of the Today page on desktop (1280×800): a 220px sidebar, main content and a 320px right rail, built only from this system's components.
 
-- **Kolom kiri:** `Sidebar` slate dengan logo Lifo, enam modul, Pengaturan, dan profil di bawah.
-- **Konten utama:** `PageHeader` (sapaan dengan nama disorot peach + pencarian + notifikasi) → 4 `StatTile` putih → `HighlightCard` target (teal) → `TaskItem` dalam kartu + `DonutChart` pengeluaran.
-- **Rail kanan:** `HighlightCard` saldo (inverse, slate) → `Agenda` (week strip + timeline) → `SubscriptionList` ringkas yang jatuh tempo.
-- Satu kartu teal, satu kartu slate; sisanya putih dengan ikon bertone teal atau peach. Oranye hanya titik kecil (notifikasi, FAB).
-- Jarak antar blok `space-6`, antar tile `space-3`. Jangan menambah blok baru di atas sapaan; kalau perlu lebih banyak konten, tambah ke bawah dan biarkan halaman scroll.
+- **Left column:** slate `Sidebar` with the Lifo logo, six modules, Settings and the profile at the bottom.
+- **Main content:** `PageHeader` (greeting with the name highlighted in peach + search + notifications) → 4 white `StatTile`s → goal `HighlightCard` (teal) → `TaskItem`s in a card + spending `DonutChart`.
+- **Right rail:** balance `HighlightCard` (inverse, slate) → `Agenda` (week strip + timeline) → compact `SubscriptionList` of bills due.
+- One teal card, one slate card; the rest is white with teal- or peach-toned icons. Orange is only small dots (notifications, FAB).
+- Gap between blocks `space-6`, between tiles `space-3`. Don't add new blocks above the greeting; if more content is needed, add it below and let the page scroll.

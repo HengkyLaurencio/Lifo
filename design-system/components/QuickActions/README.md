@@ -1,6 +1,6 @@
 # QuickActions
 
-Grid 2×2 tombol bertone untuk membuat item baru di tiap modul; isi yang sama dengan sheet dari FAB.
+A 2×2 grid of toned buttons for creating new items in each module; the same contents as the FAB sheet.
 
-- Struktur: `.hr-quick` > `button.hr-tone-*` > `.hr-quick-ico` + label kata kerja.
-- Dipakai di rail desktop atau empty state Hari ini. Di mobile, FAB sudah menggantikannya.
+- Structure: `.hr-quick` > `button.hr-tone-*` > `.hr-quick-ico` + a verb label.
+- Used in the desktop rail or the Today empty state. On mobile the FAB replaces it.

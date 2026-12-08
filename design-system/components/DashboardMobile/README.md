@@ -1,9 +1,9 @@
 # DashboardMobile
 
-Mockup empat layar mobile (375×812): Hari ini, Keuangan, Langganan, dan Agenda, dengan `BottomNav` slate melayang dan FAB oranye di tengah.
+Mockup of four mobile screens (375×812): Today, Finance, Subscriptions and Agenda, with a floating slate `BottomNav` and an orange FAB in the middle.
 
-- **Hari ini:** avatar + sapaan → 3 `StatTile` → `HighlightCard` target (teal) → 3 tugas.
-- **Keuangan:** judul halaman → `HighlightCard` saldo (inverse) → `BarChart` 6 bulan → `TransactionRow`.
-- **Langganan:** dibuka dari tab Keuangan. `HighlightCard` total per bulan (peach) → jatuh tempo minggu ini → sisanya.
-- **Agenda:** judul + tombol soft "Event" → week strip → timeline hari ini → `NoteCard` terkait.
-- Padding layar `space-4`, jarak antar blok `space-4`. Sisakan 112px di bawah konten agar tidak tertutup bottom nav.
+- **Today:** avatar + greeting → 3 `StatTile`s → goal `HighlightCard` (teal) → 3 tasks.
+- **Finance:** page title → balance `HighlightCard` (inverse) → 6-month `BarChart` → `TransactionRow`s.
+- **Subscriptions:** opened from the Finance tab. Monthly total `HighlightCard` (peach) → due this week → the rest.
+- **Agenda:** title + soft "Event" button → week strip → today's timeline → related `NoteCard`.
+- Screen padding `space-4`, gap between blocks `space-4`. Leave 112px below the content so the bottom nav doesn't cover it.

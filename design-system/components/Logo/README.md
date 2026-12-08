@@ -1,10 +1,10 @@
 # Logo
 
-Logo Lifo: simbol kotak teal berisi huruf L yang berbelok lembut dan titik oranye, ditambah wordmark "lifo" huruf kecil dengan titik i oranye.
+The Lifo logo: a teal square mark holding a softly bending L and an orange dot, plus the lowercase "lifo" wordmark with an orange dot on the i.
 
-- Simbol: `mark()` di `build.py` / SVG 48×48 — kotak `brand` rx 14, L putih stroke 6.5 ujung bulat, titik `orange` r 5 di (32, 15.5). L = jalur hari; titik = "sekarang".
-- Wordmark: Bricolage Grotesque 800, tracking −0.04em, huruf kecil. Tulis `l<span class="hr-logo-i">ı</span>fo` (i tanpa titik + bulatan oranye dari CSS). Beri `aria-label="Lifo"` pada pembungkusnya.
-- Lockup horizontal: simbol setinggi ~1× tinggi huruf besar wordmark, jarak 0.25× simbol. Di sidebar: simbol 30px + wordmark 24px (`hr-wordmark`).
-- Varian: teal di surface (utama, kedua tema); di slate tetap teal; di atas teal simbol putih dengan L teal; mono satu warna `ink`.
-- Ukuran minimum: simbol 16px (favicon), lockup 64px lebar. Ruang kosong minimal setengah lebar simbol.
-- Jangan: memutar, meregangkan, memberi bayangan atau gradien, mengganti oranye titik dengan warna lain (kecuali mono).
+- Mark: `mark()` in `build.py` / 48×48 SVG — `brand` square rx 14, white L stroke 6.5 with round caps, `orange` dot r 5 at (32, 15.5). The L = the path of a day; the dot = "now".
+- Wordmark: Bricolage Grotesque 800, tracking −0.04em, lowercase. Write `l<span class="hr-logo-i">ı</span>fo` (dotless i + an orange circle from CSS). Put `aria-label="Lifo"` on the wrapper.
+- Horizontal lockup: the mark is ~1× the wordmark's cap height, gap 0.25× the mark. In the sidebar: 30px mark + 24px wordmark (`hr-wordmark`).
+- Variants: teal on surface (primary, both themes); still teal on slate; on teal, a white mark with a teal L; mono in a single `ink` color.
+- Minimum size: mark 16px (favicon), lockup 64px wide. Clear space at least half the mark's width.
+- Don't: rotate, stretch, add shadows or gradients, or change the orange dot to another color (except mono).

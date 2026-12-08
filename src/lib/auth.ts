@@ -34,7 +34,7 @@ export const auth = betterAuth({
     // Freshness for sensitive actions comes from the PIN/biometrics, not session age.
     freshAge: 0,
   },
-  // AK-01: Google only. Passkey sign-in is disabled: passkeys only unlock.
+  // AC-01: Google only. Passkey sign-in is disabled: passkeys only unlock.
   disabledPaths: [
     "/sign-in/email",
     "/sign-up/email",
@@ -82,7 +82,7 @@ export const auth = betterAuth({
       if (ctx.path !== "/passkey/verify-registration") return
       const s = ctx.context.session
       if (!s) return
-      // AK-18: one passkey per device (session). Bind the new passkey to this session, replace the old one.
+      // AC-18: one passkey per device (session). Bind the new passkey to this session, replace the old one.
       const [created] = await db
         .update(schema.passkeys)
         .set({ sessionId: s.session.id })
@@ -100,7 +100,7 @@ export const auth = betterAuth({
     },
     session: {
       create: {
-        // AK-03 Forgot PIN: a Google sign-in ≤ 10 minutes after requesting a reset revokes the old
+        // AC-03 Forgot PIN: a Google sign-in ≤ 10 minutes after requesting a reset revokes the old
         // PIN, other sessions and all biometrics; the user is sent to create a new PIN.
         after: async (session) => {
           const tenMinAgo = new Date(Date.now() - 10 * 60_000)

@@ -1,0 +1,85 @@
+# Account, Settings and Notifications module
+
+The base module every other module uses: user identity, preferences (theme, time zone, currency), the notification center, global search, and control over personal data.
+
+## Purpose
+
+- Sign in with a Google account only, then open the app with a PIN or fingerprint/face every time.
+- Personalize Lifo: light/dark theme, weekly goal, quiet hours.
+- Manage and read every reminder in one place.
+- Own your data: export and account deletion.
+
+## Features
+
+| ID | Feature | Description | Priority |
+| --- | --- | --- | --- |
+| AC-01 | Sign in with Google | The only way to sign in and sign up: Google Sign-In (OAuth). No email + password, Apple or other providers | P0 |
+| AC-02 | App PIN | A 6-digit PIN must be created on first sign-in; asked every time the app opens or returns from the background | P0 |
+| AC-03 | Forgot PIN | "Forgot PIN" → sign in again with Google → create a new PIN; all other sessions are ended | P0 |
+| AC-04 | Change PIN | Enter the old PIN → new PIN twice | P0 |
+| AC-18 | Unlock with biometrics | Fingerprint, Face ID or Windows Hello instead of typing the PIN, via WebAuthn (passkey). Optional, turned on per device in Settings; the PIN stays as a backup | P0 |
+| AC-05 | Onboarding | 3 steps after Google: create a PIN (then an offer to turn on biometrics if the device supports it), first finance account + balance, notification permission | P0 |
+| AC-06 | Profile | Name and photo from Google; the nickname (used in the greeting) can be changed | P0 |
+| AC-07 | Theme | Light, Dark, System (default) | P0 |
+| AC-08 | Regional | Time zone (default Asia/Jakarta), currency (IDR), start of week (Monday) | P0 |
+| AC-09 | Notification center | List of in-app notifications; mark as read; tap → open its source | P0 |
+| AC-10 | Notification preferences | On/off per type (tasks, events, subscriptions, budget, summary); quiet hours (default 10:00 PM–6:00 AM) | P0 |
+| AC-11 | PWA push | Register the device for web push | P0 |
+| AC-12 | Devices & sessions | List of signed-in devices and registered biometrics; sign out a device or revoke biometrics remotely | P0 |
+| AC-13 | Global search | One search field across modules, results grouped by module | P0 |
+| AC-14 | Data export | Download all data as JSON + CSV per module (asks for the PIN) | P0 |
+| AC-15 | Delete account | Confirm with the PIN + a fresh Google sign-in; data is permanently deleted within 30 days | P0 |
+| AC-16 | Weekly goal | Percent goal of tasks done (default 80%) for the Today card | P1 |
+| AC-17 | Hide balance | The balance is masked by default until tapped | P1 |
+
+## Security: PIN and biometrics
+
+1. **First time:** Sign in with Google → create a 6-digit PIN (typed twice) → if the device has fingerprint/face, offer "Unlock with your fingerprint?" → go to Today.
+2. **Every time the app opens:** if biometrics are on, the phone's built-in fingerprint/face prompt appears right away; if it is cancelled or fails, the lock screen with the PIN keypad. If biometrics are off, straight to the PIN keypad.
+3. **Back from the background:** unlock again if the app was left for ≥ 1 minute.
+4. **Wrong PIN:** 5 wrong → locked for 5 minutes; 10 wrong → the session on that device ends and the user must sign in with Google again.
+5. **Forgot PIN:** sign in with Google again → create a new PIN; other devices are signed out too and every registered biometric is revoked.
+6. **The PIN must still be typed** (biometrics not accepted) for: change PIN, data export, delete account, and once every 7 days so the PIN isn't forgotten.
+
+## Notification types
+
+| Type | Trigger | Time |
+| --- | --- | --- |
+| Tasks | Task deadline with a time | At that time or x minutes before |
+| Events | Event reminder | As chosen (0–60 minutes, 1 day) |
+| Subscriptions | Bill approaching / on the day | x days before at 8:00 AM and on the day at 8:00 AM |
+| Budget | Category at 80% and 100% | When a transaction is saved |
+| Evening summary | Unfinished tasks + spending today | 9:00 PM (configurable) |
+
+## Business rules
+
+- The account is created automatically on first Google sign-in; one Google account = one Lifo user (keyed by the Google `sub`, not the email).
+- The PIN is stored as a hash (argon2id) on the server, never in plain form; the PIN may not be 6 identical digits or a sequence (111111, 123456).
+- PIN checks and the wrong-attempt count happen on the server per user, so they cannot be bypassed by clearing app data.
+- The Google session lasts 30 days and is extended while in use; without the correct PIN the session opens no data at all.
+- Notifications during quiet hours are delayed until quiet hours end, except events that start during quiet hours. Notification content on a phone's lock screen never shows money amounts.
+- One notification per source per scheduled time; schedules are recomputed when the source is changed or deleted.
+
+**Biometric rules**
+
+- Uses WebAuthn with the device's built-in authenticator (`userVerification: required`): Lifo never receives or stores fingerprint/face data, only the passkey's public key.
+- The server sends a random challenge on every unlock, then verifies the signature with the stored public key; the result is the same as a correct PIN.
+- One passkey is bound to one device and one session; signing out of the device or Forgot PIN revokes it.
+- Supported on Chrome/Edge Android, Safari iOS/iPadOS 16+ (including the home-screen PWA), Chrome/Edge desktop with Windows Hello or Touch ID. Devices without support don't show this option.
+- Unlocking with biometrics also needs a connection to the server (for the challenge), just like the PIN.
+
+## Acceptance criteria
+
+- [ ] There is no way to sign in other than Google; email/password endpoints don't exist.
+- [ ] Every time the app opens (and after ≥ 1 minute in the background) the lock screen appears before any data is shown.
+- [ ] With biometrics on, a correct fingerprint/face opens the app without typing the PIN on Android Chrome, iPhone Safari PWA and Windows Hello.
+- [ ] Cancelling the biometric prompt always shows the PIN keypad.
+- [ ] 5 wrong PINs lock for 5 minutes; 10 wrong PINs end that device's session.
+- [ ] Forgot PIN through a fresh Google sign-in works, signs out other devices and revokes all biometrics.
+- [ ] Changing the theme applies instantly on every screen without reloading.
+- [ ] The export contains all user data and can be read back (valid JSON, UTF-8 CSV).
+- [ ] Notifications turned off per type are never sent.
+
+## Data
+
+Tables `users`, `sessions`, `accounts`, `passkeys`, `user_settings`, `push_devices`, `notifications` (see the ERD).

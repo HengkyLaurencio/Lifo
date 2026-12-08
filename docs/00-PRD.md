@@ -2,112 +2,112 @@
 
 Dec 8, 2026 · @Hengky Laurencio
 
-## Ringkasan produk
+## Product summary
 
-Lifo adalah personal dashboard "all in one" yang menyatukan tugas, agenda, uang, langganan, dan catatan dalam satu layar **Hari ini**. Satu pengguna, satu akun, data pribadi; dipakai di web (desktop) dan mobile (PWA).
+Lifo is an "all in one" personal dashboard that brings tasks, agenda, money, subscriptions and notes together on a single **Today** screen. One user, one account, private data; used on the web (desktop) and on mobile (PWA).
 
-- **Untuk siapa:** mahasiswa dan pekerja muda yang mengatur kuliah/kerja, keuangan bulanan, dan banyak langganan digital sekaligus.
-- **Nilai utama:** buka satu aplikasi pagi hari dan langsung tahu: apa yang harus dikerjakan, ke mana harus pergi, berapa uang tersisa, dan tagihan apa yang segera jatuh tempo.
-- **Prinsip produk:** cepat dicatat (≤ 3 ketukan untuk menambah tugas atau transaksi), tenang dilihat (mengikuti Lifo Design System), dan data milik pengguna (bisa diekspor kapan saja).
-- **Dokumen ini berisi:** PRD umum di tab ini, spesifikasi fitur per modul di tab **Modul**, dan rancangan basis data di tab **ERD**.
+- **Who it's for:** students and young professionals juggling classes/work, monthly finances and many digital subscriptions at once.
+- **Core value:** open one app in the morning and immediately know what to do, where to go, how much money is left, and which bills are due soon.
+- **Product principles:** quick to capture (≤ 3 taps to add a task or transaction), calm to look at (follows the Lifo Design System), and the data belongs to the user (exportable at any time).
+- **This document contains:** the general PRD (this file), per-module feature specs in **modules/**, and the database design in **ERD.md**.
 
-## Masalah, tujuan, dan non-tujuan
+## Problem, goals and non-goals
 
-Hari ini kebutuhan harian tersebar di 4–6 aplikasi (to-do, kalender, catatan keuangan di spreadsheet, notes, pengingat tagihan), sehingga tagihan terlewat, pengeluaran tidak terasa, dan rencana harian tidak terlihat utuh.
+Today, daily needs are spread over 4–6 apps (to-do, calendar, a finance spreadsheet, notes, bill reminders), so bills get missed, spending goes unnoticed, and the day's plan is never visible as a whole.
 
-**Tujuan**
+**Goals**
 
-1. Satu layar ringkasan harian yang menjawab "hari ini aku harus apa" dalam ≤ 5 detik.
-2. Mencatat tugas, event, transaksi, dan catatan secepat membuka aplikasi chat.
-3. Tidak ada lagi tagihan langganan yang terlewat: pengingat H-1 dan hari H.
-4. Pengguna tahu sisa budget bulanan per kategori setiap saat.
+1. One daily summary screen that answers "what do I need to do today" in ≤ 5 seconds.
+2. Capture tasks, events, transactions and notes as fast as opening a chat app.
+3. No more missed subscription bills: reminders the day before and on the day.
+4. The user knows the remaining monthly budget per category at all times.
 
-**Non-tujuan (tidak dibuat di versi awal)**
+**Non-goals (not in the first version)**
 
-- Kolaborasi atau berbagi dengan orang lain (tim, keluarga).
-- Sinkronisasi otomatis dengan rekening bank atau e-wallet.
-- Fitur Fokus (Pomodoro), Kebiasaan (habit tracker), dan Jurnal mood — sengaja dihapus agar produk tetap ringan.
-- Investasi, pajak, dan laporan akuntansi formal.
+- Collaboration or sharing with others (teams, family).
+- Automatic sync with bank accounts or e-wallets.
+- Focus (Pomodoro), Habits (habit tracker) and Mood journal — removed on purpose to keep the product light.
+- Investments, taxes and formal accounting reports.
 
-## Pengguna dan skenario harian
+## Users and daily scenarios
 
-Persona utama adalah satu orang yang mengatur hidupnya sendiri; tidak ada peran admin atau anggota tim.
+The main persona is one person managing their own life; there are no admin or team-member roles.
 
-| Persona | Konteks | Kebutuhan utama |
+| Persona | Context | Main needs |
 | --- | --- | --- |
-| Rina, mahasiswa tingkat akhir yang magang | Skripsi, magang, uang saku + gaji magang, 5 langganan | Tenggat tugas, jadwal kuliah/rapat, sisa uang bulanan |
-| Dimas, karyawan baru | Gaji bulanan, cicilan, banyak rapat | Budget per kategori, tagihan rutin, catatan rapat |
-| Pekerja lepas | Pemasukan tidak tetap, banyak klien | Arus kas, tenggat proyek, catatan per klien |
+| Rina, final-year student with an internship | Thesis, internship, allowance + internship pay, 5 subscriptions | Task deadlines, class/meeting schedule, money left this month |
+| Dimas, new employee | Monthly salary, installments, many meetings | Budget per category, recurring bills, meeting notes |
+| Freelancer | Irregular income, many clients | Cash flow, project deadlines, notes per client |
 
-**Satu hari bersama Lifo**
+**A day with Lifo**
 
-1. **07.00** — Buka **Hari ini**: sapaan, 4 angka ringkas (tugas, pengeluaran, event, tagihan dekat), target minggu ini, saldo.
-2. **07.05** — Notifikasi: "Spotify Premium Rp54.990 ditagih hari ini" → konfirmasi jadi transaksi dengan satu ketukan.
-3. **12.30** — Tombol + → "Catat transaksi" → makan siang Rp25.000, kategori Makan.
-4. **13.00** — Pengingat event "Rapat tim magang" 15 menit sebelumnya; tulis catatan rapat dari event itu.
-5. **21.00** — Centang tugas selesai, geser tugas yang belum ke besok, lihat sisa budget minggu ini.
+1. **7:00 AM** — Open **Today**: greeting, 4 quick numbers (tasks, spending, events, upcoming bills), this week's goal, balance.
+2. **7:05 AM** — Notification: "Spotify Premium IDR 54,990 is billed today" → confirm it as a transaction with one tap.
+3. **12:30 PM** — + button → "Log transaction" → lunch IDR 25,000, category Food.
+4. **1:00 PM** — Reminder for the event "Internship team meeting" 15 minutes before; write meeting notes from that event.
+5. **9:00 PM** — Check off finished tasks, move unfinished ones to tomorrow, look at the budget left this week.
 
-## Peta modul
+## Module map
 
-Lifo terdiri dari 6 modul fitur dan 1 modul dasar (akun, pengaturan, notifikasi, pencarian). Modul **Hari ini** tidak menyimpan data sendiri: ia membaca dari 5 modul lain. Spesifikasi lengkap ada di tiap tab; rancangan tabel di ERD.
+Lifo has 6 feature modules and 1 base module (account, settings, notifications, search). The **Today** module stores no data of its own: it reads from the other 5 modules. Full specs are in each module file; table design is in the ERD.
 
-| Modul | Kegunaan | Data utama | Fitur inti (P0) | Spesifikasi |
+| Module | Purpose | Main data | Core features (P0) | Spec |
 | --- | --- | --- | --- | --- |
-| Hari ini | Ringkasan harian di satu layar, titik masuk aplikasi | (membaca modul lain) | Sapaan, 4 stat tile, target minggu ini, saldo, agenda, jatuh tempo, tombol + | 1. Hari ini |
-| Todo | Mencatat dan menyelesaikan tugas | Tugas, subtugas, proyek/list, label | Tambah cepat, tenggat + jam, prioritas, centang selesai, filter Hari ini/Mendatang | 2. Todo |
-| Agenda | Jadwal kuliah, rapat, dan acara | Event, kalender, pengulangan | Tampilan minggu + timeline hari, event berulang, pengingat | 3. Agenda |
-| Keuangan | Mencatat uang masuk/keluar dan menjaga budget | Akun/dompet, transaksi, kategori, budget | Catat transaksi, saldo per akun, budget bulanan per kategori, grafik bulanan | 4. Keuangan |
-| Langganan | Mengingat tagihan rutin agar tidak terlewat | Langganan, riwayat tagihan | Daftar langganan, total per bulan, pengingat H-1 dan hari H, konfirmasi jadi transaksi | 5. Langganan |
-| Catatan | Ide, catatan rapat, catatan kuliah | Catatan, label | Tulis cepat, sematkan, label, pencarian, tautan ke event | 6. Catatan |
-| Akun & Pengaturan | Identitas, preferensi, notifikasi, data | Pengguna, preferensi, notifikasi, perangkat | Masuk dengan Google, PIN aplikasi + biometrik, tema terang/gelap, zona waktu & mata uang, pusat notifikasi, ekspor data | 7. Akun & Pengaturan |
+| Today | Daily summary on one screen, the app's entry point | (reads other modules) | Greeting, 4 stat tiles, this week's goal, balance, agenda, due soon, + button | 1. Today |
+| Todo | Capture and finish tasks | Tasks, subtasks, projects/lists, labels | Quick add, deadline + time, priority, check off, Today/Upcoming filters | 2. Todo |
+| Agenda | Class, meeting and event schedule | Events, calendars, recurrence | Week view + day timeline, recurring events, reminders | 3. Agenda |
+| Finance | Log money in/out and stay on budget | Accounts/wallets, transactions, categories, budgets | Log transaction, balance per account, monthly budget per category, monthly chart | 4. Finance |
+| Subscriptions | Remember recurring bills so none are missed | Subscriptions, billing history | Subscription list, monthly total, reminders the day before and on the day, confirm as transaction | 5. Subscriptions |
+| Notes | Ideas, meeting notes, class notes | Notes, labels | Quick writing, pin, labels, search, link to event | 6. Notes |
+| Account & Settings | Identity, preferences, notifications, data | User, preferences, notifications, devices | Sign in with Google, app PIN + biometrics, light/dark theme, time zone & currency, notification center, data export | 7. Account & Settings |
 
-## Kebutuhan lintas modul
+## Cross-module requirements
 
-Aturan di bawah berlaku untuk semua modul; tab modul hanya menulis pengecualiannya.
+The rules below apply to every module; module files only list their exceptions.
 
-| Area | Kebutuhan |
+| Area | Requirement |
 | --- | --- |
-| Platform | Web responsif (desktop ≥ 1024px dengan sidebar, mobile < 768px dengan bottom nav) dan PWA yang bisa dipasang di HP. Stack: Next.js + Tailwind + shadcn/ui, PostgreSQL. |
-| Tampilan | Mengikuti Lifo Design System: tema terang, gelap, dan "ikuti sistem"; bahasa Indonesia; format `id-ID` (Rp4.560.000, 18.00, 8 Des 2026). |
-| Tambah cepat | Tombol + (FAB) tersedia di semua layar: Tambah tugas, Catat transaksi, Tambah event, Tulis catatan. Form singkat di sheet, ≤ 3 isian wajib. |
-| Notifikasi | Satu pusat notifikasi; kanal push (PWA) dan in-app; jam tenang yang bisa diatur. Detail di tab Akun & Pengaturan. |
-| Pencarian global | Satu kolom cari di header: tugas, event, transaksi, langganan, catatan; hasil dikelompokkan per modul, < 300 ms untuk 10.000 data. |
-| Offline | Membaca data terakhir tanpa internet; tambah tugas/transaksi/catatan disimpan lokal dan disinkronkan saat online (konflik: perubahan terakhir menang). |
-| Keamanan & privasi | Semua data milik satu pengguna (`user_id` di setiap tabel, row-level security). Masuk hanya dengan Google. Setiap membuka aplikasi: PIN 6 digit (hash argon2id, terkunci 5 menit setelah 5 kali salah) atau sidik jari/wajah lewat WebAuthn (passkey). HTTPS, sesi 30 hari, hapus akun = hapus semua data dalam 30 hari. |
-| Performa | Layar Hari ini tampil < 1,5 detik di 4G; aksi tambah/centang terasa instan (optimistic update). |
-| Aksesibilitas | Kontras WCAG AA di kedua tema, target sentuh ≥ 40px, bisa dipakai dengan keyboard dan screen reader. |
-| Data | Hapus lunak (`deleted_at`) untuk tugas, transaksi, catatan dengan "Urungkan" 5 detik dan Sampah 30 hari. Ekspor CSV/JSON kapan saja. |
+| Platform | Responsive web (desktop ≥ 1024px with a sidebar, mobile < 768px with a bottom nav) and a PWA installable on phones. Stack: Next.js + Tailwind + shadcn/ui, PostgreSQL. |
+| Appearance | Follows the Lifo Design System: light, dark and "system" themes; English UI; `en-US` formatting (IDR 4,560,000, 6:00 PM, Dec 8, 2026). Currency is IDR. |
+| Quick add | The + button (FAB) is on every screen: Add task, Log transaction, Add event, Write note. Short form in a sheet, ≤ 3 required fields. |
+| Notifications | One notification center; push (PWA) and in-app channels; configurable quiet hours. Details in Account & Settings. |
+| Global search | One search field in the header: tasks, events, transactions, subscriptions, notes; results grouped by module, < 300 ms for 10,000 records. |
+| Offline | Read the latest data without internet; added tasks/transactions/notes are stored locally and synced when online (conflicts: last write wins). |
+| Security & privacy | All data belongs to one user (`user_id` on every table, row-level security). Sign-in with Google only. Every time the app opens: a 6-digit PIN (argon2id hash, locked for 5 minutes after 5 wrong attempts) or fingerprint/face via WebAuthn (passkey). HTTPS, 30-day sessions, deleting the account deletes all data within 30 days. |
+| Performance | The Today screen renders in < 1.5 seconds on 4G; add/check actions feel instant (optimistic updates). |
+| Accessibility | WCAG AA contrast in both themes, touch targets ≥ 40px, usable with a keyboard and a screen reader. |
+| Data | Soft delete (`deleted_at`) for tasks, transactions and notes with a 5-second "Undo" and a 30-day Trash. CSV/JSON export at any time. |
 
-## Metrik keberhasilan
+## Success metrics
 
-Target diukur 8 minggu setelah rilis MVP.
+Targets are measured 8 weeks after the MVP release.
 
-| Metrik | Definisi | Target |
+| Metric | Definition | Target |
 | --- | --- | --- |
-| Pengguna aktif harian / bulanan | DAU ÷ MAU | ≥ 40% |
-| Kebiasaan pagi | Pengguna yang membuka Hari ini sebelum 10.00, ≥ 4 hari per minggu | ≥ 30% dari pengguna aktif |
-| Kecepatan mencatat | Median waktu dari ketuk + sampai tersimpan (tugas/transaksi) | ≤ 8 detik |
-| Pencatatan keuangan | Pengguna aktif yang mencatat ≥ 1 transaksi per hari | ≥ 50% |
-| Tagihan terlewat | Tagihan langganan yang lewat tanpa dikonfirmasi atau ditunda | < 5% |
-| Tugas selesai | Tugas bertenggat yang selesai sebelum tenggat | ≥ 60% |
-| Retensi | Pengguna yang masih aktif di minggu ke-4 | ≥ 35% |
+| Daily / monthly active users | DAU ÷ MAU | ≥ 40% |
+| Morning habit | Users who open Today before 10:00 AM, ≥ 4 days a week | ≥ 30% of active users |
+| Capture speed | Median time from tapping + to saved (task/transaction) | ≤ 8 seconds |
+| Finance logging | Active users who log ≥ 1 transaction per day | ≥ 50% |
+| Missed bills | Subscription bills that pass without being confirmed or snoozed | < 5% |
+| Tasks done | Tasks with a deadline finished before the deadline | ≥ 60% |
+| Retention | Users still active in week 4 | ≥ 35% |
 
-## Rencana rilis bertahap
+## Phased release plan
 
-MVP fokus pada alur harian inti; fitur kenyamanan menyusul setelah ada data pemakaian.
+The MVP focuses on the core daily flow; convenience features follow once there is usage data.
 
-| Rilis | Isi | Syarat lanjut |
+| Release | Contents | Gate to continue |
 | --- | --- | --- |
-| MVP | Semua fitur P0: Hari ini, Todo, Agenda, Keuangan (1–3 akun, budget per kategori), Langganan dengan pengingat, Catatan teks, masuk dengan Google + PIN/biometrik, tema terang/gelap, PWA | 20 pengguna uji memakai ≥ 2 minggu tanpa bug kritis |
-| v1.1 | Fitur P1: subtugas, tugas berulang, transfer antar akun, laporan bulanan, lampiran foto struk, tampilan bulan di Agenda, checklist di Catatan, offline penuh | Retensi minggu ke-4 ≥ 35% |
-| v2 | Fitur P2: sinkron Google Calendar, impor CSV mutasi bank, widget layar utama, asisten ringkasan mingguan, berbagi daftar | Ditentukan dari masukan pengguna v1.1 |
+| MVP | All P0 features: Today, Todo, Agenda, Finance (1–3 accounts, budget per category), Subscriptions with reminders, text Notes, sign in with Google + PIN/biometrics, light/dark theme, PWA | 20 test users use it for ≥ 2 weeks with no critical bugs |
+| v1.1 | P1 features: subtasks, recurring tasks, transfers between accounts, monthly report, receipt photo attachments, month view in Agenda, checklists in Notes, full offline | Week-4 retention ≥ 35% |
+| v2 | P2 features: Google Calendar sync, bank statement CSV import, home-screen widget, weekly summary assistant, list sharing | Decided from v1.1 user feedback |
 
-## Asumsi dan pertanyaan terbuka
+## Assumptions and open questions
 
-- Masuk hanya dengan akun Google (tanpa email + kata sandi, tanpa Apple ID), dan aplikasi selalu dibuka dengan PIN 6 digit atau sidik jari/wajah (opsional, PIN tetap cadangan).
-- Satu mata uang per pengguna (IDR bawaan); multi mata uang belum didukung.
-- Satu pengguna per akun; tidak ada ruang kerja bersama.
+- Sign-in with a Google account only (no email + password, no Apple ID), and the app is always opened with a 6-digit PIN or fingerprint/face (optional; the PIN stays as a backup).
+- One currency per user (IDR by default); multiple currencies are not supported yet.
+- One user per account; no shared workspaces.
 
-* [ ] Pengingat langganan: apakah transaksi dibuat otomatis, atau selalu menunggu konfirmasi pengguna? (Saat ini: menunggu konfirmasi.)
-* [ ] Target minggu ini di Hari ini: dihitung dari tugas selesai saja, atau bisa diatur pengguna (misalnya target tabungan)?
-* [ ] Apakah Lifo gratis sepenuhnya, atau ada paket berbayar (misalnya sinkron kalender dan lampiran di v2)?
+* [ ] Subscription reminders: is the transaction created automatically, or does it always wait for the user's confirmation? (Currently: waits for confirmation.)
+* [ ] This week's goal on Today: counted from finished tasks only, or configurable by the user (e.g. a savings goal)?
+* [ ] Is Lifo completely free, or is there a paid plan (e.g. calendar sync and attachments in v2)?

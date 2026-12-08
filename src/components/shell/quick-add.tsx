@@ -4,7 +4,7 @@ import { CalendarPlusIcon, CheckSquareIcon, NotebookPenIcon, PlusIcon, ReceiptIc
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { cn } from "@/lib/utils"
 
-// HI-09: Add task, Log transaction, Add event, Write note.
+// TY-09: Add task, Log transaction, Add event, Write note.
 // Each module's form is built in its phase; until then the button is disabled.
 const ACTIONS = [
   { label: "Add task", icon: CheckSquareIcon, tone: "brand" },

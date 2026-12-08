@@ -1,6 +1,6 @@
 # Segmented
 
-Filter 2–4 pilihan dalam track pill `surface-sunken`; pilihan aktif menjadi pill `surface` dengan bayangan kartu.
+A filter of 2–4 options in a `surface-sunken` pill track; the active option becomes a `surface` pill with a card shadow.
 
-- Tiap pilihan `<button aria-pressed>`. Dipakai untuk Semua / Pemasukan / Pengeluaran, Hari / Minggu / Bulan.
-- Lebih dari 4 pilihan: pakai dropdown.
+- Each option is a `<button aria-pressed>`. Used for All / Income / Expenses, Day / Week / Month.
+- More than 4 options: use a dropdown.

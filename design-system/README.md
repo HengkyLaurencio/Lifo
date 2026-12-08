@@ -1,137 +1,137 @@
 # Lifo
 
-Lifo adalah design system untuk personal dashboard: tugas, agenda, keuangan, langganan, dan catatan dalam satu aplikasi. Palet hanya empat warna, diambil dari satu referensi: **teal petrol** (merek dan aksi), **peach** (kartu hangat), **oranye** (titik aksen kecil), dan **slate** (sidebar, kartu saldo, bottom nav), di atas kanvas abu kebiruan terang dan kartu putih. Tersedia tema **terang** dan **gelap** dengan token yang sama.
+Lifo is the design system for a personal dashboard: tasks, agenda, finance, subscriptions and notes in one app. The palette has only four colors, taken from one reference: **petrol teal** (brand and action), **peach** (warm cards), **orange** (small accent dots) and **slate** (sidebar, balance card, bottom nav), on a light bluish-gray canvas with white cards. There are **light** and **dark** themes with the same tokens.
 
-## Mulai dari mockup
+## Start from the mockups
 
-Dua kartu di grup **Mockup** menunjukkan semua bagian sistem ini bekerja bersama. Pakai keduanya sebagai acuan tata letak sebelum membangun halaman apa pun:
+The cards in the **Mockup** group show every part of this system working together. Use them as the layout reference before building any page:
 
-- `DashboardDesktop`: halaman Hari ini di 1280×800, terdiri dari sidebar, konten utama, dan rail kanan.
-- `DashboardMobile`: empat layar 375×812 (Hari ini, Keuangan, Langganan, Agenda) dengan bottom nav slate dan FAB oranye.
-- `Themes`: layar yang sama berdampingan di tema terang dan gelap.
+- `DashboardDesktop`: the Today page at 1280×800, made of a sidebar, main content and a right rail.
+- `DashboardMobile`: four 375×812 screens (Today, Finance, Subscriptions, Agenda) with a slate bottom nav and an orange FAB.
+- `Themes`: the same screen side by side in the light and dark themes.
 
-Setiap blok di mockup adalah komponen yang terdaftar di bawah; jangan membuat varian baru kalau komponen yang ada sudah cukup.
+Every block in the mockups is a component listed below; don't create a new variant when an existing component is enough.
 
-## Prinsip
+## Principles
 
-1. **Datar, bukan berbayang.** Kartu `surface` di atas `canvas` dibedakan oleh warna, bukan bayangan (`shadow-card` hampir tak terlihat). `shadow-pop` hanya untuk yang melayang: sheet, toast, bottom nav.
-2. **Empat warna, tidak lebih.** Teal, peach, oranye, slate. Tidak ada warna per modul; ikon dan chip memakai `hr-tone-brand` (biasa) atau `hr-tone-peach` (butuh perhatian). Merah dan hijau hanya untuk status.
-3. **Satu kartu teal, satu slate.** Setiap layar punya paling banyak satu `HighlightCard` berwarna (teal, atau peach untuk langganan) dan satu elemen `inverse` (sidebar/kartu saldo/bottom nav). Sisanya putih.
-4. **Angka adalah kontennya.** Saldo, jumlah tugas, dan total langganan ditulis besar dengan `number-xl` / `number` (Bricolage Grotesque) dan `tabular-nums`. Labelnya kecil (`caption`, `ink-muted`).
-5. **Oranye itu bumbu.** Hanya FAB, tombol play/aksi di kartu, titik notifikasi, garis bawah link, dan titik huruf i di logo. Tidak pernah sebagai teks.
-6. **Merah hanya untuk masalah.** Pengeluaran biasa ditulis dengan `ink` dan tanda "−". `negative` hanya untuk budget terlampaui, tagihan hari ini, tenggat lewat, dan error.
+1. **Flat, not shadowed.** `surface` cards on `canvas` are separated by color, not shadow (`shadow-card` is nearly invisible). `shadow-pop` is only for floating things: sheets, toasts, bottom nav.
+2. **Four colors, no more.** Teal, peach, orange, slate. No per-module colors; icons and chips use `hr-tone-brand` (normal) or `hr-tone-peach` (needs attention). Red and green are for status only.
+3. **One teal card, one slate.** Each screen has at most one colored `HighlightCard` (teal, or peach for subscriptions) and one `inverse` element (sidebar/balance card/bottom nav). The rest is white.
+4. **Numbers are the content.** Balances, task counts and subscription totals are written large with `number-xl` / `number` (Bricolage Grotesque) and `tabular-nums`. Their labels are small (`caption`, `ink-muted`).
+5. **Orange is seasoning.** Only the FAB, play/action buttons on cards, notification dots, link underlines and the dot on the logo's i. Never as text.
+6. **Red only for problems.** Normal spending is written in `ink` with a "−" sign. `negative` is only for an exceeded budget, bills due today, missed deadlines and errors.
 
-## Warna
+## Color
 
-| Peran | Token | Dipakai di |
+| Role | Token | Used in |
 | --- | --- | --- |
-| Merek (teal) | `brand` + `on-brand` | HighlightCard target, logo, bar bulan berjalan, progress |
-| Aksi (teal) | `action` + `on-action` | tombol primer, checkbox selesai, tab segmented aktif, hari terpilih |
-| Teal lembut | `brand-soft` + `brand-ink` | ikon stat tile, chip, avatar, tombol soft |
-| Peach | `peach` + `on-peach` | HighlightCard `is-peach` (total langganan), sorotan nama di sapaan |
-| Peach lembut | `peach-soft` + `peach-ink` | chip "Penting", ikon tagihan dekat, avatar pengguna |
-| Oranye | `orange` + `on-orange` | FAB, tombol di kartu saldo/peach, titik notifikasi, garis bawah link |
-| Slate | `inverse` + `on-inverse` / `on-inverse-muted` | sidebar, kartu saldo, bottom nav, toast |
-| Status | `positive`, `negative` | pemasukan / tren naik; masalah dan error |
+| Brand (teal) | `brand` + `on-brand` | Goal HighlightCard, logo, current-month bar, progress |
+| Action (teal) | `action` + `on-action` | primary buttons, done checkbox, active segmented tab, selected day |
+| Soft teal | `brand-soft` + `brand-ink` | stat tile icons, chips, avatars, soft buttons |
+| Peach | `peach` + `on-peach` | HighlightCard `is-peach` (subscription total), name highlight in the greeting |
+| Soft peach | `peach-soft` + `peach-ink` | "Important" chip, upcoming-bill icon, the user's avatar |
+| Orange | `orange` + `on-orange` | FAB, button on the balance/peach card, notification dot, link underline |
+| Slate | `inverse` + `on-inverse` / `on-inverse-muted` | sidebar, balance card, bottom nav, toast |
+| Status | `positive`, `negative` | income / upward trend; problems and errors |
 
-Oranye dan peach tidak pernah dipakai sebagai warna teks di atas putih. Logo langganan memakai inisial dengan tone teal atau peach.
+Orange and peach are never used as text color on white. Subscription logos use an initial in a teal or peach tone.
 
-## Tema terang dan gelap
+## Light and dark themes
 
-Setiap token warna punya nilai untuk kedua tema; komponen tidak perlu tahu tema apa yang aktif. Tema dipasang lewat atribut `data-theme="light|dark"` di `<html>` (bawaan mengikuti `prefers-color-scheme`, bisa dipilih di Pengaturan: Terang, Gelap, Ikuti sistem).
+Every color token has a value for both themes; components don't need to know which theme is active. The theme is set with the `data-theme="light|dark"` attribute on `<html>` (defaults to `prefers-color-scheme`; selectable in Settings: Light, Dark, System).
 
-| Token | Terang | Gelap |
+| Token | Light | Dark |
 | --- | --- | --- |
 | `canvas` | #eef2f4 | #0f171b |
 | `surface` | #ffffff | #18232a |
 | `ink` / `ink-muted` | #1b262c / #5b6a72 | #edf2f4 / #9fb0b8 |
-| `action` | #2f6f86 | #7cc0d8 (teal muda, teks gelap) |
+| `action` | #2f6f86 | #7cc0d8 (light teal, dark text) |
 | `brand` | #2f6f86 | #3a7d95 |
 | `peach` | #f6d3bf | #efc2a6 |
 | `orange` | #f39a3d | #f39a3d |
 | `inverse` (slate) | #46606e | #22313a |
 
-- Di tema gelap, kartu `surface` sedikit lebih terang dari `canvas`; tetap tanpa bayangan.
-- Teal, peach, dan oranye hampir sama di kedua tema supaya merek tetap dikenali; yang berubah adalah latar, teks, dan `action`.
-- Kartu `Themes` menampilkan dashboard yang sama di kedua tema; pakai untuk mengecek komponen baru.
+- In the dark theme, `surface` cards are slightly lighter than `canvas`; still no shadows.
+- Teal, peach and orange are nearly the same in both themes so the brand stays recognizable; what changes is the background, text and `action`.
+- The `Themes` card shows the same dashboard in both themes; use it to check new components.
 
-## Tipografi
+## Typography
 
-Tanpa serif. Dua keluarga sans:
+No serifs. Two sans families:
 
-- **Bricolage Grotesque** (Google Fonts) untuk sapaan `greeting`, judul halaman `display-sm`, dan angka `number-xl` / `number`. Tracking rapat (−0.02 sampai −0.03em), bobot 700.
-- **Plus Jakarta Sans** (Google Fonts) untuk semua yang lain: `title-lg`, `title`, `body`, `body-strong`, `label`, `caption`, `overline`.
-- Nama pengguna di sapaan dibungkus `.hr-hl`, sorotan peach berbentuk pill: "Selamat pagi, **Rina**".
-- Format Indonesia lewat `Intl` locale `id-ID`: `Rp4.560.000`, ringkas `Rp85rb` / `Rp3,24jt`, jam `18.00`, tanggal `8 Des 2026`, hari `Sen Sel Rab Kam Jum Sab Min`.
+- **Bricolage Grotesque** (Google Fonts) for the `greeting`, `display-sm` page titles and `number-xl` / `number` figures. Tight tracking (−0.02 to −0.03em), weight 700.
+- **Plus Jakarta Sans** (Google Fonts) for everything else: `title-lg`, `title`, `body`, `body-strong`, `label`, `caption`, `overline`.
+- The user's name in the greeting is wrapped in `.hr-hl`, a pill-shaped peach highlight: "Good morning, **Rina**".
+- US English formatting via `Intl` locale `en-US`, currency IDR: `IDR 4,560,000`, compact `IDR 85K` / `IDR 3.24M`, time `6:00 PM`, date `Dec 8, 2026`, days `Mon Tue Wed Thu Fri Sat Sun`.
 
-## Ruang, bentuk, dan bayangan
+## Space, shape and shadow
 
-- Grid 4px: `space-1` … `space-12`. Padding kartu `space-5`, jarak antar kartu `space-3` (grid bento), jarak antar blok `space-6` di desktop dan `space-4` di mobile.
-- Radius besar dan lembut: kartu, nav, dan sheet `radius-lg` (28px); baris list dan item sidebar `radius-md` (18px); input `radius-sm` (12px); tombol, chip, progress, avatar, dan sorotan `radius-pill`.
-- Dekorasi HighlightCard: dua cincin garis tipis di pojok kanan, dari CSS. Tanpa gradien, foto, atau ilustrasi.
+- 4px grid: `space-1` … `space-12`. Card padding `space-5`, gap between cards `space-3` (bento grid), gap between blocks `space-6` on desktop and `space-4` on mobile.
+- Large, soft radii: cards, nav and sheets `radius-lg` (28px); list rows and sidebar items `radius-md` (18px); inputs `radius-sm` (12px); buttons, chips, progress, avatars and highlights `radius-pill`.
+- HighlightCard decoration: two thin line rings in the right corner, from CSS. No gradients, photos or illustrations.
 
 ## Layout
 
-- **Desktop (≥1024px):** `Sidebar` 220px · konten utama · rail kanan 320px. Padding halaman `space-6`.
-- **Tablet (768–1023px):** sidebar menyempit jadi ikon saja (72px); rail kanan turun ke bawah konten.
-- **Mobile (<768px):** satu kolom, padding `space-4`, `BottomNav` slate melayang dengan FAB oranye di tengah. Sisakan 112px kosong di bawah konten.
-- Urutan halaman **Hari ini**: `PageHeader` → 4 `StatTile` putih (tugas, pengeluaran, event, tagihan dekat) → `HighlightCard` target (teal) → tugas + pengeluaran; rail: saldo (inverse) → agenda → langganan jatuh tempo.
-- Navigasi desktop: Hari ini, Todo, Agenda, Keuangan, Langganan, Catatan. Mobile: 4 tab + FAB; Todo dibuka dari Hari ini, Langganan dari Keuangan.
+- **Desktop (≥1024px):** 220px `Sidebar` · main content · 320px right rail. Page padding `space-6`.
+- **Tablet (768–1023px):** the sidebar narrows to icons only (72px); the right rail moves below the content.
+- **Mobile (<768px):** one column, padding `space-4`, a floating slate `BottomNav` with an orange FAB in the middle. Leave 112px empty below the content.
+- **Today** page order: `PageHeader` → 4 white `StatTile`s (tasks, spending, events, upcoming bills) → goal `HighlightCard` (teal) → tasks + spending; rail: balance (inverse) → agenda → subscriptions due.
+- Desktop navigation: Today, Todo, Agenda, Finance, Subscriptions, Notes. Mobile: 4 tabs + FAB; Todo opens from Today, Subscriptions from Finance.
 
-## Langganan
+## Subscriptions
 
-Setiap langganan punya nama, nominal, siklus (bulanan/tahunan), dan tanggal tagihan berikutnya. Ingatkan H-1 dan pada hari H. Pada tanggal tagihan, buat transaksi "Langganan" yang bisa dikonfirmasi dari toast. Total ditampilkan per bulan (tahunan dibagi 12) beserta perkiraan per tahun; langganan yang dijeda tidak ikut dihitung.
+Every subscription has a name, amount, cycle (monthly/yearly) and next billing date. Remind the day before and on the day. On the billing date, create a "Subscriptions" transaction that can be confirmed from a toast. The total is shown per month (yearly divided by 12) along with an estimate per year; paused subscriptions are not counted.
 
-## Status dan interaksi
+## States and interaction
 
-- Hover: tombol netral → `surface-sunken`; tombol primer → `action-hover`; tombol soft → fill `brand` penuh.
-- Fokus keyboard: outline 2px `focus` (= `action`), offset 2px, di semua elemen interaktif.
-- Disabled: opacity 45% dan `cursor: not-allowed`; tulis alasannya di hint.
-- Selesai: checkbox terisi `action`, judul dicoret `ink-muted`, lalu toast "Tugas ditandai selesai · Urungkan".
-- Gerak: 150ms ease-out untuk hover dan toggle, 250ms untuk sheet masuk. Matikan semua animasi saat `prefers-reduced-motion`.
+- Hover: neutral button → `surface-sunken`; primary button → `action-hover`; soft button → full `brand` fill.
+- Keyboard focus: 2px `focus` outline (= `action`), 2px offset, on every interactive element.
+- Disabled: 45% opacity and `cursor: not-allowed`; write the reason in the hint.
+- Done: checkbox filled with `action`, title struck through in `ink-muted`, then the toast "Task marked done · Undo".
+- Motion: 150ms ease-out for hover and toggles, 250ms for sheets entering. Turn off all animation under `prefers-reduced-motion`.
 
-## Ikon dan identitas
+## Icons and identity
 
-- Pakai [Lucide](https://lucide.dev) (bawaan shadcn/ui): 20px, stroke 1.75, `currentColor`; 14–18px di chip dan tile. Ikon di preview sistem ini digambar mendekati Lucide; di aplikasi, pakai paket Lucide aslinya.
-- Ikon duduk di lingkaran 36px atau kotak 40px `radius-md` dengan `hr-tone-brand` atau `hr-tone-peach`.
+- Use [Lucide](https://lucide.dev) (the shadcn/ui default): 20px, stroke 1.75, `currentColor`; 14–18px in chips and tiles. Icons in this system's previews are drawn close to Lucide; in the app, use the real Lucide package.
+- Icons sit in a 36px circle or a 40px `radius-md` square with `hr-tone-brand` or `hr-tone-peach`.
 
 ### Logo
 
-- **Simbol:** kotak teal bersudut 14/48 berisi huruf L putih yang berbelok lembut (jalur hari), dan titik oranye di kanan atas (momen "sekarang").
-- **Wordmark:** "lifo" huruf kecil, Bricolage Grotesque 800, tracking −0.04em; titik huruf i diganti bulatan oranye.
-- **Lockup:** simbol di kiri, jarak 0.3× tinggi simbol, tinggi wordmark ≈ 0.8× simbol. Ruang kosong di sekitar logo minimal setengah lebar simbol.
-- **Varian:** di latar terang/gelap pakai simbol teal; di atas teal pakai simbol putih dengan L teal; mono (satu warna `ink`) untuk cetak dan watermark. Ukuran minimum simbol 16px, wordmark 64px lebar.
-- Jangan memutar, memberi bayangan, gradien, atau mengganti warna titik oranye.
-- Tidak ada emoji, ilustrasi 3D, atau foto stok di UI. Avatar memakai inisial.
+- **Mark:** a teal square with 14/48 corners holding a white L that bends softly (the path of a day), and an orange dot at the top right (the "now" moment).
+- **Wordmark:** lowercase "lifo", Bricolage Grotesque 800, tracking −0.04em; the dot on the i is replaced by an orange circle.
+- **Lockup:** mark on the left, a gap of 0.3× the mark's height, wordmark height ≈ 0.8× the mark. Clear space around the logo is at least half the mark's width.
+- **Variants:** on light/dark backgrounds use the teal mark; on teal use a white mark with a teal L; mono (one `ink` color) for print and watermarks. Minimum size: mark 16px, wordmark 64px wide.
+- Don't rotate it, add shadows or gradients, or change the color of the orange dot.
+- No emoji, 3D illustrations or stock photos in the UI. Avatars use initials.
 
-## Grafik
+## Charts
 
-- Komposisi kategori: `DonutChart`, maksimal 4 segmen (3 terbesar + Lainnya), total di tengah, legenda persen wajib. Urutan warna: `brand-ink`, `brand`, `peach-ink`, `line-strong`.
-- Tren bulanan: `BarChart`, bulan berjalan `brand` dengan label nilai, bulan lain `line-strong`.
-- Budget per kategori: `Progress` teal (`brand`); menjadi `negative` di atas 100%.
-- Angka selalu tertulis sebagai teks di dekat grafik; grafik diberi `role="img"` dan `aria-label` berisi angkanya.
+- Category breakdown: `DonutChart`, at most 4 segments (3 largest + Other), total in the middle, a percent legend is required. Color order: `brand-ink`, `brand`, `peach-ink`, `line-strong`.
+- Monthly trend: `BarChart`, current month `brand` with a value label, other months `line-strong`.
+- Budget per category: teal `Progress` (`brand`); turns `negative` above 100%.
+- Numbers are always written as text near the chart; charts get `role="img"` and an `aria-label` with the numbers.
 
-## Bahasa dan suara
+## Language and voice
 
-Bahasa Indonesia santai, memakai "kamu". Kalimat pendek, tanpa tanda seru beruntun.
+Casual English, addressing the user as "you". Short sentences, no strings of exclamation marks.
 
-- Tombol diawali kata kerja: "Tambah tugas", "Catat transaksi", "Simpan".
-- Sapaan mengikuti jam: "Selamat pagi, Rina".
-- Penyemangat seperlunya: "Sedikit lagi, Rina." daripada "Luar biasa!!!".
-- Pengingat langganan menyebut nama dan nominal: "Spotify Premium Rp54.990 ditagih hari ini".
-- Empty state memberi satu langkah berikutnya: "Belum ada tugas hari ini. Tambah satu tugas kecil supaya tetap jalan."
-- Toast memakai kalimat lampau yang spesifik: "Transaksi Rp18.000 dihapus".
+- Buttons start with a verb: "Add task", "Log transaction", "Save".
+- The greeting follows the time of day: "Good morning, Rina".
+- Encouragement only as needed: "Almost there, Rina." rather than "Amazing!!!".
+- Subscription reminders name the service and amount: "Spotify Premium IDR 54,990 is billed today".
+- Empty states give one next step: "No tasks for today. Add one small task to keep moving."
+- Toasts use a specific past-tense sentence: "IDR 18,000 transaction deleted".
 
-## Aksesibilitas
+## Accessibility
 
-- Semua pasangan teks lolos 4.5:1 di kedua tema, termasuk `on-brand` di atas teal, `on-peach` di atas peach, `on-orange` di atas oranye dan `on-inverse-muted` di atas `inverse`; `line-strong` lolos 3:1 untuk border kontrol dan bar grafik.
-- Pemasukan dan pengeluaran dibedakan dengan tanda `+`/`−` sekaligus warna.
-- Target sentuh minimal 40px (tombol 40px, baris list ≥56px, FAB 52–56px).
-- Checkbox dan switch memakai `role="checkbox"` / `role="switch"` + `aria-checked`; sheet memakai `role="dialog"` + `aria-modal`.
+- Every text pair passes 4.5:1 in both themes, including `on-brand` on teal, `on-peach` on peach, `on-orange` on orange and `on-inverse-muted` on `inverse`; `line-strong` passes 3:1 for control borders and chart bars.
+- Income and spending are distinguished by a `+`/`−` sign as well as color.
+- Touch targets are at least 40px (buttons 40px, list rows ≥56px, FAB 52–56px).
+- Checkboxes and switches use `role="checkbox"` / `role="switch"` + `aria-checked`; sheets use `role="dialog"` + `aria-modal`.
 
-## Implementasi (Next.js + Tailwind + shadcn/ui)
+## Implementation (Next.js + Tailwind + shadcn/ui)
 
-Token di sini dikompilasi menjadi CSS variable (`--canvas`, `--brand`, `--action`, `--space-4`, `--radius-lg`, …), dengan tema gelap di `[data-theme="dark"]`. Di Tailwind, petakan ke `theme.extend`:
+The tokens here compile to CSS variables (`--canvas`, `--brand`, `--action`, `--space-4`, `--radius-lg`, …), with the dark theme under `[data-theme="dark"]`. In Tailwind, map them in `theme.extend`:
 
 ```js
 colors: {
@@ -149,4 +149,4 @@ boxShadow: { card: 'var(--shadow-card)', pop: 'var(--shadow-pop)' },
 fontFamily: { display: 'var(--font-display)', sans: 'var(--font-sans)' },
 ```
 
-Komponen di sistem ini adalah kelas CSS `hr-*` di `components/bundle.css`, tanpa JavaScript. Pakai langsung, atau jadikan acuan saat menata komponen shadcn/ui (Button, Input, Switch, Sheet, Toast).
+The components in this system are `hr-*` CSS classes in `components/bundle.css`, with no JavaScript. Use them directly, or as the reference when styling shadcn/ui components (Button, Input, Switch, Sheet, Toast).

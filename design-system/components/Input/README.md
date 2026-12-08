@@ -1,8 +1,8 @@
 # Input
 
-Kolom teks 44px dengan label di atas dan hint di bawah; varian pencarian berbentuk pill dengan bayangan kartu.
+A 44px text field with a label above and a hint below; the search variant is a pill with a card shadow.
 
-- Struktur: `.hr-field` > `label.hr-field-label` + `input.hr-input` + `.hr-field-hint`. Selalu pakai label yang terlihat, bukan placeholder saja.
-- Error: `is-error` pada input dan hint, plus `aria-invalid="true"`. Pesan menjelaskan cara memperbaikinya.
-- Pencarian: `label.hr-search` berisi ikon dan input. Dipakai di header, bukan di dalam form.
-- Nominal: `inputmode="numeric"`, format `Rp` ditampilkan saat blur.
+- Structure: `.hr-field` > `label.hr-field-label` + `input.hr-input` + `.hr-field-hint`. Always use a visible label, not just a placeholder.
+- Error: `is-error` on the input and hint, plus `aria-invalid="true"`. The message explains how to fix it.
+- Search: `label.hr-search` holding the icon and input. Used in the header, not inside forms.
+- Amounts: `inputmode="numeric"`, the `IDR` format is shown on blur.

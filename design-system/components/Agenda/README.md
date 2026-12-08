@@ -1,7 +1,7 @@
 # Agenda
 
-Week strip tujuh hari ditambah timeline event, untuk rail desktop dan layar Agenda mobile.
+A seven-day week strip plus an event timeline, for the desktop rail and the mobile Agenda screen.
 
-- Week strip: `.hr-week` berisi 7 `button.hr-day`; hari terpilih `aria-current="date"` (fill `action`), hari yang punya event diberi `has-event` (titik `brand-ink`).
-- Timeline: `.hr-timeline` > `.hr-event` (jam, titik, judul, meta). Warna titik lewat `--dot` sesuai modul asal: `brand-ink` event biasa, `peach-ink` kerja/tugas, `brand-ink` keuangan, `peach-ink` pribadi.
-- Event yang sedang berlangsung: `is-now` (titik terisi). Format jam `09.00`, durasi "45 mnt" / "2 jam".
+- Week strip: `.hr-week` holds 7 `button.hr-day`; the selected day has `aria-current="date"` (`action` fill), days with events get `has-event` (a `brand-ink` dot).
+- Timeline: `.hr-timeline` > `.hr-event` (time, dot, title, meta). The dot color comes from `--dot` by source module: `brand-ink` for normal events, `peach-ink` for work/tasks, `brand-ink` for finance, `peach-ink` for personal.
+- The event in progress: `is-now` (filled dot). Time format `9:00 AM`, durations "45 min" / "2 hr".

@@ -1,6 +1,6 @@
 # EmptyState
 
-Pengganti list kosong: ikon modul dalam lingkaran bertone, judul, satu kalimat, dan satu aksi.
+Replaces an empty list: the module icon in a toned circle, a title, one sentence and one action.
 
-- Judul menyebut apa yang kosong ("Belum ada transaksi bulan ini"). Kalimat kedua memberi langkah berikutnya, tanpa menyalahkan.
-- Tombol `hr-btn-soft`, bukan primer. Tanpa ilustrasi.
+- The title says what is empty ("No transactions this month"). The second sentence gives the next step, without blame.
+- The button is `hr-btn-soft`, not primary. No illustrations.

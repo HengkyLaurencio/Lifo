@@ -1,8 +1,8 @@
 # PageHeader
 
-Kepala halaman: eyebrow tanggal, judul besar Bricolage Grotesque, lalu aksi di kanan (pencarian, notifikasi, avatar, atau satu tombol primer).
+The page header: a date eyebrow, a large Bricolage Grotesque title, then actions on the right (search, notifications, avatar, or one primary button).
 
-- Halaman Hari ini memakai `hr-greeting` (sapaan, `greeting`). Halaman modul memakai `hr-page-title` (`display-sm`). Keduanya Bricolage Grotesque.
-- Struktur: `.hr-header` > `.hr-header-text` (`.hr-eyebrow` + judul) + aksi.
-- Nama di sapaan dibungkus `.hr-hl` (sorotan peach berbentuk pill). Sapaan mengikuti jam: Selamat pagi (04–11), siang (11–15), sore (15–18), malam (18–04).
-- Titik notifikasi: tambahkan `hr-has-dot` pada tombol ikon dan sebutkan jumlahnya di `aria-label`.
+- The Today page uses `hr-greeting` (the greeting, `greeting`). Module pages use `hr-page-title` (`display-sm`). Both are Bricolage Grotesque.
+- Structure: `.hr-header` > `.hr-header-text` (`.hr-eyebrow` + title) + actions.
+- The name in the greeting is wrapped in `.hr-hl` (a pill-shaped peach highlight). The greeting follows the time: Good morning (04–12), Good afternoon (12–18), Good evening (18–04).
+- Notification dot: add `hr-has-dot` to the icon button and state the count in its `aria-label`.

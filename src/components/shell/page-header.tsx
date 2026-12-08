@@ -5,7 +5,7 @@ import { requireUnlocked } from "@/lib/session"
 
 /**
  * PageHeader: eyebrow + Bricolage title, then search, notifications, avatar.
- * Global search (AK-13) and the notification center (AK-09) come in a later phase.
+ * Global search (AC-13) and the notification center (AC-09) come in a later phase.
  */
 export async function PageHeader({ eyebrow, children }: { eyebrow: string; children: React.ReactNode }) {
   const { user } = await requireUnlocked()

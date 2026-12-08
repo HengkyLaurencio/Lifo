@@ -1,7 +1,7 @@
 # BottomNav
 
-Navigasi mobile: kartu `radius-lg` 72px melayang di bawah, empat tujuan plus FAB "Tambah" di tengah.
+Mobile navigation: a 72px `radius-lg` card floating at the bottom, four destinations plus the "Add" FAB in the middle.
 
-- Isi tetap: Hari ini, Agenda, (FAB), Keuangan, Catatan. Todo dibuka dari Hari ini.
-- Bar berwarna `inverse` (tetap gelap di kedua tema), FAB oranye `orange`. Tujuan aktif: `aria-current="page"`, label putih `on-inverse` dan ikon di lingkaran putih (bukan hanya beda warna). Label selalu tampil, jangan ikon saja.
-- Beri jarak `space-4` dari tepi layar dan tambah `env(safe-area-inset-bottom)`.
+- Fixed contents: Today, Agenda, (FAB), Finance, Notes. Todo opens from Today.
+- The bar is `inverse` (dark in both themes), the FAB is `orange`. Active destination: `aria-current="page"`, a white `on-inverse` label and the icon in a white circle (not just a color change). Labels always show; never icons alone.
+- Keep `space-4` from the screen edges and add `env(safe-area-inset-bottom)`.

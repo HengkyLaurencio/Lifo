@@ -1,195 +1,195 @@
-# ERD Lifo
+# Lifo ERD
 
-Basis data Lifo terdiri dari 24 tabel PostgreSQL dalam 6 kelompok modul. Semua tabel data berpusat pada `users`: setiap baris punya `user_id`, sehingga data satu pengguna tidak pernah tercampur dengan pengguna lain.
+The Lifo database has 24 PostgreSQL tables in 6 module groups. Every data table centers on `users`: each row has a `user_id`, so one user's data is never mixed with another's.
 
-Sumber kebenaran skema: `src/db/schema/*.ts` (Drizzle) dan migrasi di `drizzle/`.
+Source of truth for the schema: `src/db/schema/*.ts` (Drizzle) and the migrations in `drizzle/`.
 
-## Perubahan dari versi awal (8 Des 2026)
+## Changes from the original version (Dec 8, 2026)
 
-Disesuaikan agar memakai skema auth standar Better Auth dan isolasi data yang didukung Neon + Drizzle.
+Adjusted to use the standard Better Auth schema and the data isolation supported by Neon + Drizzle.
 
-- **Auth standar Better Auth:** `users`, `sessions`, `accounts` (data OAuth Google), `verifications` (tantangan sementara), `passkeys`. Dua tabel baru → 24 tabel.
-- **`accounts` Keuangan → `wallets`.** Nama `accounts` dipakai Better Auth. Kolom ikut berganti: `transactions.wallet_id`, `transactions.to_wallet_id`, `subscriptions.wallet_id`. UI tetap menyebutnya "Akun".
-- **`users`:** `full_name` → `name`, `avatar_url` → `image`, tambah `email_verified`; `google_sub` dihapus (diganti `accounts(provider_id = 'google', account_id = sub)` unik); `email` `text` (Better Auth menormalkan huruf kecil). Tambah `pin_verified_at` (PIN wajib diketik tiap 7 hari) dan `pin_reset_requested_at` (alur Lupa PIN).
-- **`sessions`:** kolom standar Better Auth (`token`, `expires_at`, `ip_address`, `user_agent`); `token_hash`, `device_label`, `revoked_at` dihapus (sesi yang dicabut dihapus barisnya; label perangkat dari `user_agent`). `last_unlocked_at` → `unlocked_at` + `last_seen_at` + `unlock_challenge`.
-- **`passkeys`:** kolom plugin passkey Better Auth (`credential_id`, `public_key` base64 `text`, `counter`, `device_type`, `backed_up`, `transports`, `aaguid`, `name`) + `session_id`, `last_used_at`. `revoked_at` dihapus (dicabut = dihapus).
-- **RLS:** `auth.uid()` adalah fungsi Supabase. Diganti `current_setting('app.user_id')` yang di-set per transaksi oleh `withUser()`; aplikasi memakai role `lifo_app` tanpa BYPASSRLS.
-- **ID:** `uuidv7()` bawaan PostgreSQL 18.
-- `event_exceptions` dan `event_reminders` punya `id` + `user_id` sesuai konvensi; `task_labels`/`note_labels` mengikuti RLS induknya.
-- `transactions.occurred_on` tanpa default (tanggal "hari ini" bergantung zona waktu pengguna, diisi aplikasi).
-- `notifications` unik per (`user_id`, `source_type`, `source_id`, `scheduled_for`).
+- **Standard Better Auth tables:** `users`, `sessions`, `accounts` (Google OAuth data), `verifications` (temporary challenges), `passkeys`. Two new tables → 24 tables.
+- **Finance `accounts` → `wallets`.** The name `accounts` is used by Better Auth. Columns change with it: `transactions.wallet_id`, `transactions.to_wallet_id`, `subscriptions.wallet_id`. The UI still calls them "Accounts".
+- **`users`:** `full_name` → `name`, `avatar_url` → `image`, added `email_verified`; `google_sub` removed (replaced by a unique `accounts(provider_id = 'google', account_id = sub)`); `email` is `text` (Better Auth lowercases it). Added `pin_verified_at` (the PIN must be typed every 7 days) and `pin_reset_requested_at` (Forgot PIN flow).
+- **`sessions`:** standard Better Auth columns (`token`, `expires_at`, `ip_address`, `user_agent`); `token_hash`, `device_label`, `revoked_at` removed (a revoked session's row is deleted; the device label comes from `user_agent`). `last_unlocked_at` → `unlocked_at` + `last_seen_at` + `unlock_challenge`.
+- **`passkeys`:** Better Auth passkey plugin columns (`credential_id`, base64 `public_key` as `text`, `counter`, `device_type`, `backed_up`, `transports`, `aaguid`, `name`) + `session_id`, `last_used_at`. `revoked_at` removed (revoked = deleted).
+- **RLS:** `auth.uid()` is a Supabase function. Replaced by `current_setting('app.user_id')`, set per transaction by `withUser()`; the app uses the role `lifo_app` without BYPASSRLS.
+- **IDs:** PostgreSQL 18's built-in `uuidv7()`.
+- `event_exceptions` and `event_reminders` have `id` + `user_id` per the conventions; `task_labels`/`note_labels` follow their parent's RLS.
+- `transactions.occurred_on` has no default (the "today" date depends on the user's time zone, set by the app).
+- `notifications` is unique per (`user_id`, `source_type`, `source_id`, `scheduled_for`).
 
-## Ringkasan dan konvensi
+## Summary and conventions
 
-| Kelompok | Tabel | Jumlah |
+| Group | Tables | Count |
 | --- | --- | --- |
-| Akun & Pengaturan | `users`, `sessions`, `accounts`, `verifications`, `passkeys`, `user_settings`, `push_devices`, `notifications` | 8 |
-| Bersama | `labels` | 1 |
+| Account & Settings | `users`, `sessions`, `accounts`, `verifications`, `passkeys`, `user_settings`, `push_devices`, `notifications` | 8 |
+| Shared | `labels` | 1 |
 | Todo | `task_lists`, `tasks`, `task_labels` | 3 |
 | Agenda | `calendars`, `events`, `event_exceptions`, `event_reminders` | 4 |
-| Keuangan | `wallets`, `categories`, `transactions`, `budgets` | 4 |
-| Langganan | `subscriptions`, `subscription_charges` | 2 |
-| Catatan | `notes`, `note_labels` | 2 |
+| Finance | `wallets`, `categories`, `transactions`, `budgets` | 4 |
+| Subscriptions | `subscriptions`, `subscription_charges` | 2 |
+| Notes | `notes`, `note_labels` | 2 |
 
-**Konvensi**
+**Conventions**
 
-- Kunci utama `id uuid` (UUID v7, urut waktu, `default uuidv7()`) kecuali tabel penghubung dan `user_settings`.
-- Setiap tabel data punya `user_id uuid not null` → `users.id` (`on delete cascade`) dan dilindungi row-level security `user_id = current_setting('app.user_id')::uuid` untuk role `lifo_app`. Tabel auth tidak memakai RLS (dibaca Better Auth sebelum pengguna diketahui).
-- Kolom waktu `created_at`, `updated_at timestamptz not null default now()`; tabel yang bisa dipulihkan punya `deleted_at timestamptz null`.
-- Uang disimpan sebagai `bigint` rupiah (tanpa desimal), selalu positif; arah ditentukan kolom `type`.
-- Nilai pilihan memakai `text` + `check` (mudah ditambah) daripada enum PostgreSQL.
-- Waktu disimpan UTC; tanggal tanpa jam (`date`) untuk tenggat seharian, tanggal transaksi, dan tanggal tagihan.
+- Primary key `id uuid` (UUID v7, time-ordered, `default uuidv7()`) except join tables and `user_settings`.
+- Every data table has `user_id uuid not null` → `users.id` (`on delete cascade`) and is protected by row-level security `user_id = current_setting('app.user_id')::uuid` for the role `lifo_app`. Auth tables don't use RLS (Better Auth reads them before the user is known).
+- Timestamp columns `created_at`, `updated_at timestamptz not null default now()`; restorable tables have `deleted_at timestamptz null`.
+- Money is stored as `bigint` rupiah (no decimals), always positive; the direction comes from the `type` column.
+- Choice values use `text` + `check` (easy to extend) instead of PostgreSQL enums.
+- Times are stored in UTC; dates without a time (`date`) for all-day deadlines, transaction dates and billing dates.
 
-## Diagram ERD
+## ERD diagram
 
-> Diagram interaktif (ERD Lifo · 22 tabel dalam 7 kelompok, 4 relasi antar modul): https://claude.ai/artifact/HsFWQgbV4axZiKKYwZDpJR — buka tab **ERD**.
+> Interactive diagram (Lifo ERD · 22 tables in 7 groups, 4 cross-module relations; predates the changes above): https://claude.ai/artifact/HsFWQgbV4axZiKKYwZDpJR — open the **ERD** tab.
 
-Modul hampir berdiri sendiri: hanya empat kunci asing yang melintasi modul — tugas dan catatan merujuk event, langganan merujuk akun pembayar, dan setiap tagihan yang dibayar merujuk satu transaksi. Label dipakai bersama oleh Todo dan Catatan lewat dua tabel penghubung.
+Modules are nearly self-contained: only four foreign keys cross modules — tasks and notes reference events, subscriptions reference the paying wallet, and every paid charge references one transaction. Labels are shared by Todo and Notes through two join tables.
 
-## Definisi tabel
+## Table definitions
 
-Kolom `id`, `user_id`, `created_at`, `updated_at` ada di setiap tabel data sesuai konvensi dan tidak diulang di bawah, kecuali punya aturan khusus. PK = kunci utama, FK = kunci asing, UQ = unik.
+The columns `id`, `user_id`, `created_at`, `updated_at` exist on every data table per the conventions and aren't repeated below unless they have a special rule. PK = primary key, FK = foreign key, UQ = unique.
 
-### Akun & Pengaturan
+### Account & Settings
 
-**users** — satu baris per pengguna.
+**users** — one row per user.
 
-| Kolom | Tipe | Constraint | Keterangan |
+| Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
 | id | uuid | PK |  |
-| name | text | not null | Dari Google |
-| email | text | UQ, not null | Dari Google, hanya untuk tampilan dan kontak |
-| email\_verified | boolean | default false | Dari Google |
-| image | text | null | Foto Google; kosong → inisial |
-| nickname | text | null | Dipakai di sapaan "Selamat pagi, Rina" |
-| pin\_hash | text | null | Hash argon2id PIN 6 digit; null = belum membuat PIN |
-| pin\_set\_at | timestamptz | null | Terakhir PIN dibuat/diganti |
-| pin\_verified\_at | timestamptz | null | PIN terakhir diketik benar; biometrik ditolak bila > 7 hari |
-| pin\_failed\_count | smallint | default 0 | Kembali 0 setelah PIN benar |
-| pin\_locked\_until | timestamptz | null | Terisi setelah 5 kali salah (5 menit) |
-| pin\_reset\_requested\_at | timestamptz | null | "Lupa PIN"; berlaku 10 menit untuk masuk Google berikutnya |
+| name | text | not null | From Google |
+| email | text | UQ, not null | From Google, for display and contact only |
+| email\_verified | boolean | default false | From Google |
+| image | text | null | Google photo; empty → initials |
+| nickname | text | null | Used in the greeting "Good morning, Rina" |
+| pin\_hash | text | null | argon2id hash of the 6-digit PIN; null = no PIN yet |
+| pin\_set\_at | timestamptz | null | When the PIN was last created/changed |
+| pin\_verified\_at | timestamptz | null | PIN last typed correctly; biometrics are refused after > 7 days |
+| pin\_failed\_count | smallint | default 0 | Back to 0 after a correct PIN |
+| pin\_locked\_until | timestamptz | null | Set after 5 wrong attempts (5 minutes) |
+| pin\_reset\_requested\_at | timestamptz | null | "Forgot PIN"; valid for 10 minutes for the next Google sign-in |
 | onboarded\_at | timestamptz | null |  |
-| deleted\_at | timestamptz | null | Permintaan hapus akun; dihapus permanen setelah 30 hari |
+| deleted\_at | timestamptz | null | Account deletion request; permanently deleted after 30 days |
 
-**accounts** (Better Auth) — identitas OAuth. `provider_id = 'google'`, `account_id` = klaim `sub`; UQ (`provider_id`, `account_id`) menjamin satu akun Google = satu pengguna. Kolom token OAuth standar Better Auth.
+**accounts** (Better Auth) — OAuth identity. `provider_id = 'google'`, `account_id` = the `sub` claim; UQ (`provider_id`, `account_id`) guarantees one Google account = one user. Standard Better Auth OAuth token columns.
 
-**verifications** (Better Auth) — nilai sementara (state OAuth, tantangan WebAuthn pendaftaran): `identifier`, `value`, `expires_at`.
+**verifications** (Better Auth) — temporary values (OAuth state, WebAuthn registration challenges): `identifier`, `value`, `expires_at`.
 
-**sessions** — satu baris per perangkat yang masuk dengan Google; tetap terkunci sampai PIN benar.
+**sessions** — one row per device signed in with Google; stays locked until the PIN is correct.
 
-| Kolom | Tipe | Constraint | Keterangan |
+| Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
 | user\_id | uuid | FK users |  |
-| token | text | UQ, not null | Token sesi (cookie bertanda tangan), standar Better Auth |
-| ip\_address, user\_agent | text | null | Label perangkat diturunkan dari user agent |
-| expires\_at | timestamptz | not null | 30 hari, diperpanjang saat dipakai |
-| unlocked\_at | timestamptz | null | PIN/biometrik benar terakhir; null = terkunci |
-| last\_seen\_at | timestamptz | null | Aktivitas terakhir; terkunci lagi bila ≥ 1 menit tanpa aktivitas (latar belakang/ditutup) |
-| unlock\_challenge | text | null | Tantangan WebAuthn untuk buka kunci, sekali pakai |
+| token | text | UQ, not null | Session token (signed cookie), standard Better Auth |
+| ip\_address, user\_agent | text | null | The device label is derived from the user agent |
+| expires\_at | timestamptz | not null | 30 days, extended while in use |
+| unlocked\_at | timestamptz | null | Last correct PIN/biometric; null = locked |
+| last\_seen\_at | timestamptz | null | Last activity; locks again after ≥ 1 minute without activity (background/closed) |
+| unlock\_challenge | text | null | WebAuthn challenge for unlocking, single use |
 
-Keluar, lupa PIN, atau 10 kali salah PIN menghapus baris sesi.
+Signing out, Forgot PIN, or 10 wrong PINs delete the session row.
 
-**passkeys** — kredensial WebAuthn untuk membuka aplikasi dengan sidik jari/wajah; satu per perangkat. Kolom standar plugin passkey Better Auth.
+**passkeys** — WebAuthn credentials for opening the app with fingerprint/face; one per device. Standard Better Auth passkey plugin columns.
 
-| Kolom | Tipe | Constraint | Keterangan |
+| Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
 | user\_id | uuid | FK users |  |
-| session\_id | uuid | FK sessions, on delete cascade | Perangkat tempat passkey dibuat; ikut terhapus saat sesi berakhir |
-| credential\_id | text | UQ, not null | ID kredensial (base64url) |
-| public\_key | text | not null | Kunci publik COSE (base64); data biometrik tidak pernah disimpan |
-| counter | bigint | not null | Penghitung dari authenticator, deteksi kloning |
-| device\_type, backed\_up | text, boolean | not null | Jenis authenticator, tersinkron atau tidak |
-| transports | text | null | internal, hybrid (dipisah koma) |
-| name | text | null | "Windows Hello · Chrome" |
-| aaguid | text | null | Model authenticator |
+| session\_id | uuid | FK sessions, on delete cascade | The device the passkey was created on; deleted when the session ends |
+| credential\_id | text | UQ, not null | Credential ID (base64url) |
+| public\_key | text | not null | COSE public key (base64); biometric data is never stored |
+| counter | bigint | not null | Authenticator counter, clone detection |
+| device\_type, backed\_up | text, boolean | not null | Authenticator type, synced or not |
+| transports | text | null | internal, hybrid (comma-separated) |
+| name | text | null | "Chrome on Windows" |
+| aaguid | text | null | Authenticator model |
 | last\_used\_at | timestamptz | null |  |
 
-Dicabut dari Pengaturan atau saat lupa PIN = baris dihapus.
+Revoked from Settings or on Forgot PIN = row deleted.
 
-**user\_settings** — 1:1 dengan users.
+**user\_settings** — 1:1 with users.
 
-| Kolom | Tipe | Constraint | Keterangan |
+| Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
 | user\_id | uuid | PK, FK users |  |
 | theme | text | check in (light, dark, system); default system |  |
-| timezone | text | default 'Asia/Jakarta' | Nama zona IANA |
+| timezone | text | default 'Asia/Jakarta' | IANA zone name |
 | currency | char(3) | default 'IDR' |  |
-| week\_start | smallint | 1–7, default 1 (Senin) |  |
-| weekly\_task\_target | smallint | 0–100, default 80 | Persen, untuk kartu target |
-| quiet\_start, quiet\_end | time | default 22:00, 06:00 | Jam tenang notifikasi |
-| daily\_summary\_time | time | default 21:00 | Ringkasan malam |
-| notify\_prefs | jsonb | default semua true | Aktif/nonaktif per jenis notifikasi |
+| week\_start | smallint | 1–7, default 1 (Monday) |  |
+| weekly\_task\_target | smallint | 0–100, default 80 | Percent, for the goal card |
+| quiet\_start, quiet\_end | time | default 22:00, 06:00 | Notification quiet hours |
+| daily\_summary\_time | time | default 21:00 | Evening summary |
+| notify\_prefs | jsonb | default all true | On/off per notification type |
 | hide\_balance | boolean | default false |  |
 
-**push\_devices** — perangkat yang menerima web push.
+**push\_devices** — devices that receive web push.
 
-| Kolom | Tipe | Constraint | Keterangan |
+| Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
 | user\_id | uuid | FK users |  |
-| endpoint | text | UQ, not null | URL push dari browser |
-| p256dh, auth\_key | text | not null | Kunci enkripsi push |
-| device\_label | text | null | "Chrome di Android" |
+| endpoint | text | UQ, not null | Push URL from the browser |
+| p256dh, auth\_key | text | not null | Push encryption keys |
+| device\_label | text | null | "Chrome on Android" |
 | last\_seen\_at | timestamptz |  |  |
 
-**notifications** — jadwal dan riwayat notifikasi semua modul.
+**notifications** — schedule and history of notifications from every module.
 
-| Kolom | Tipe | Constraint | Keterangan |
+| Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
 | user\_id | uuid | FK users |  |
 | type | text | check in (task, event, subscription, budget, summary) |  |
-| source\_type | text | null | Nama tabel sumber: tasks, events, subscription\_charges, budgets |
-| source\_id | uuid | null | ID baris sumber (polimorfik, tanpa FK) |
-| title, body | text | not null | Teks yang tampil |
-| scheduled\_for | timestamptz | not null | Kapan dikirim |
+| source\_type | text | null | Source table name: tasks, events, subscription\_charges, budgets |
+| source\_id | uuid | null | Source row ID (polymorphic, no FK) |
+| title, body | text | not null | Displayed text |
+| scheduled\_for | timestamptz | not null | When to send |
 | sent\_at | timestamptz | null |  |
 | read\_at | timestamptz | null |  |
 
-### Bersama
+### Shared
 
-**labels** — dipakai Todo dan Catatan.
+**labels** — used by Todo and Notes.
 
-| Kolom | Tipe | Constraint | Keterangan |
+| Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
 | user\_id | uuid | FK users |  |
-| name | text | not null; UQ (user\_id, lower(name)) | Tanpa # |
-| tone | text | check in (brand, peach), default brand | Warna chip |
+| name | text | not null; UQ (user\_id, lower(name)) | Without # |
+| tone | text | check in (brand, peach), default brand | Chip color |
 
 ### Todo
 
 **task\_lists**
 
-| Kolom | Tipe | Constraint | Keterangan |
+| Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
 | user\_id | uuid | FK users |  |
-| name | text | not null | Kuliah, Kerja, Pribadi |
-| icon | text | null | Nama ikon Lucide |
-| is\_inbox | boolean | default false; satu per pengguna | Daftar bawaan "Kotak masuk" |
-| position | integer | not null | Urutan |
+| name | text | not null | School, Work, Personal |
+| icon | text | null | Lucide icon name |
+| is\_inbox | boolean | default false; one per user | Default list "Inbox" |
+| position | integer | not null | Order |
 | archived\_at | timestamptz | null |  |
 
 **tasks**
 
-| Kolom | Tipe | Constraint | Keterangan |
+| Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
 | user\_id | uuid | FK users |  |
 | list\_id | uuid | FK task\_lists, not null |  |
-| parent\_task\_id | uuid | FK tasks, null | Subtugas (satu tingkat) |
-| event\_id | uuid | FK events, null, on delete set null | Tugas persiapan untuk event |
-| title | text | not null, 1–500 karakter |  |
+| parent\_task\_id | uuid | FK tasks, null | Subtask (one level) |
+| event\_id | uuid | FK events, null, on delete set null | Prep task for an event |
+| title | text | not null, 1–500 characters |  |
 | notes | text | null |  |
 | due\_date | date | null |  |
-| due\_time | time | null; hanya bila due\_date ada |  |
-| priority | smallint | 0–3, default 0 | 0 tidak ada, 3 Penting |
-| status | text | check in (open, done), default open | Terlambat dihitung, tidak disimpan |
-| completed\_at | timestamptz | null | Terisi saat done |
-| reminder\_minutes | integer | null | Menit sebelum tenggat |
-| recurrence\_rule | text | null | RRULE, mis. FREQ=WEEKLY;BYDAY=MO |
-| position | integer | not null | Urutan manual dalam daftar |
-| deleted\_at | timestamptz | null | Sampah |
+| due\_time | time | null; only when due\_date is set |  |
+| priority | smallint | 0–3, default 0 | 0 none, 3 Important |
+| status | text | check in (open, done), default open | Overdue is computed, not stored |
+| completed\_at | timestamptz | null | Set when done |
+| reminder\_minutes | integer | null | Minutes before the deadline |
+| recurrence\_rule | text | null | RRULE, e.g. FREQ=WEEKLY;BYDAY=MO |
+| position | integer | not null | Manual order within the list |
+| deleted\_at | timestamptz | null | Trash |
 
-**task\_labels** — penghubung banyak-ke-banyak.
+**task\_labels** — many-to-many join.
 
-| Kolom | Tipe | Constraint | Keterangan |
+| Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
 | task\_id | uuid | PK, FK tasks, on delete cascade |  |
 | label\_id | uuid | PK, FK labels, on delete cascade |  |
@@ -198,187 +198,187 @@ Dicabut dari Pengaturan atau saat lupa PIN = baris dihapus.
 
 **calendars**
 
-| Kolom | Tipe | Constraint | Keterangan |
+| Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
 | user\_id | uuid | FK users |  |
-| name | text | not null | Kuliah, Kerja, Pribadi |
-| tone | text | check in (brand, peach) | Warna titik event |
-| is\_default | boolean | default false; satu per pengguna |  |
-| is\_visible | boolean | default true | Tampil/sembunyi di kalender |
+| name | text | not null | School, Work, Personal |
+| tone | text | check in (brand, peach) | Event dot color |
+| is\_default | boolean | default false; one per user |  |
+| is\_visible | boolean | default true | Shown/hidden on the calendar |
 
-**events** — satu baris per event atau per seri berulang.
+**events** — one row per event or per recurring series.
 
-| Kolom | Tipe | Constraint | Keterangan |
+| Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
 | user\_id | uuid | FK users |  |
 | calendar\_id | uuid | FK calendars, on delete cascade |  |
 | title | text | not null |  |
-| location | text | null | Tempat atau link rapat |
+| location | text | null | Place or meeting link |
 | description | text | null |  |
 | starts\_at | timestamptz | not null |  |
 | ends\_at | timestamptz | not null; check ends\_at > starts\_at |  |
-| all\_day | boolean | default false | Seharian: jam diabaikan |
-| recurrence\_rule | text | null | RRULE; null = sekali |
-| recurrence\_until | date | null | Akhir seri, untuk query cepat |
-| external\_source, external\_id | text | null | Sinkron Google Calendar (P2) |
+| all\_day | boolean | default false | All day: time is ignored |
+| recurrence\_rule | text | null | RRULE; null = once |
+| recurrence\_until | date | null | End of the series, for fast queries |
+| external\_source, external\_id | text | null | Google Calendar sync (P2) |
 
-**event\_exceptions** — satu kejadian dari seri yang diubah atau dibatalkan.
+**event\_exceptions** — one occurrence of a series that was changed or cancelled.
 
-| Kolom | Tipe | Constraint | Keterangan |
+| Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
 | event\_id | uuid | FK events, on delete cascade |  |
-| original\_start | timestamptz | not null; UQ (event\_id, original\_start) | Kejadian yang ditimpa |
+| original\_start | timestamptz | not null; UQ (event\_id, original\_start) | The occurrence being overridden |
 | is\_cancelled | boolean | default false |  |
-| new\_starts\_at, new\_ends\_at | timestamptz | null | Jam baru bila dipindah |
-| new\_title, new\_location | text | null | Isian yang diubah |
+| new\_starts\_at, new\_ends\_at | timestamptz | null | New time if moved |
+| new\_title, new\_location | text | null | Changed fields |
 
 **event\_reminders**
 
-| Kolom | Tipe | Constraint | Keterangan |
+| Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
 | event\_id | uuid | FK events, on delete cascade |  |
 | minutes\_before | integer | 0–10080; UQ (event\_id, minutes\_before) | 0, 5, 15, 30, 60, 1440 |
 
-### Keuangan
+### Finance
 
-**wallets** — dompet tempat uang berada (ERD awal: `accounts`).
+**wallets** — where the money is (original ERD: `accounts`).
 
-| Kolom | Tipe | Constraint | Keterangan |
+| Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
 | user\_id | uuid | FK users |  |
-| name | text | not null | BCA, GoPay, Tunai |
+| name | text | not null | BCA, GoPay, Cash |
 | type | text | check in (cash, bank, ewallet, credit, other) |  |
-| opening\_balance | bigint | default 0 | Saldo saat akun dibuat |
+| opening\_balance | bigint | default 0 | Balance when the account was created |
 | position | integer |  |  |
 | archived\_at | timestamptz | null |  |
 
-Saldo tidak disimpan; dihitung = `opening_balance` + Σ income − Σ expense ± transfer (atau view `wallet_balances`).
+The balance is not stored; it is computed = `opening_balance` + Σ income − Σ expense ± transfers (or a `wallet_balances` view).
 
 **categories**
 
-| Kolom | Tipe | Constraint | Keterangan |
+| Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
-| user\_id | uuid | FK users | Kategori bawaan disalin per pengguna saat daftar |
+| user\_id | uuid | FK users | Default categories are copied per user at sign-up |
 | name | text | not null; UQ (user\_id, kind, lower(name)) |  |
 | kind | text | check in (income, expense) |  |
-| icon | text |  | Nama ikon Lucide |
+| icon | text |  | Lucide icon name |
 | tone | text | check in (brand, peach) |  |
-| is\_system | boolean | default false | Langganan, Lainnya: tidak bisa dihapus |
+| is\_system | boolean | default false | Subscriptions, Other: cannot be deleted |
 | archived\_at | timestamptz | null |  |
 
 **transactions**
 
-| Kolom | Tipe | Constraint | Keterangan |
+| Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
 | user\_id | uuid | FK users |  |
-| wallet\_id | uuid | FK wallets, not null | Akun asal |
+| wallet\_id | uuid | FK wallets, not null | Source account |
 | type | text | check in (income, expense, transfer) |  |
 | amount | bigint | not null; check amount > 0 | Rupiah |
-| category\_id | uuid | FK categories; wajib kecuali transfer |  |
-| to\_wallet\_id | uuid | FK wallets; wajib hanya untuk transfer, ≠ wallet\_id |  |
-| occurred\_on | date | not null | Tanggal yang dilaporkan (hari ini menurut zona waktu pengguna) |
-| occurred\_at | timestamptz | null | Jam bila dicatat |
-| note | text | null | "Belanja mingguan" |
-| receipt\_url | text | null | Foto struk (P1) |
-| deleted\_at | timestamptz | null | Sampah |
+| category\_id | uuid | FK categories; required except for transfers |  |
+| to\_wallet\_id | uuid | FK wallets; required only for transfers, ≠ wallet\_id |  |
+| occurred\_on | date | not null | Reported date ("today" in the user's time zone) |
+| occurred\_at | timestamptz | null | Time, if recorded |
+| note | text | null | "Weekly groceries" |
+| receipt\_url | text | null | Receipt photo (P1) |
+| deleted\_at | timestamptz | null | Trash |
 
 **budgets**
 
-| Kolom | Tipe | Constraint | Keterangan |
+| Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
 | user\_id | uuid | FK users |  |
 | category\_id | uuid | FK categories (kind = expense) |  |
-| month | date | tanggal 1 bulan itu; UQ (user\_id, category\_id, month) |  |
-| amount | bigint | not null; check amount > 0 | Batas bulan itu |
+| month | date | first day of that month; UQ (user\_id, category\_id, month) |  |
+| amount | bigint | not null; check amount > 0 | That month's limit |
 
-### Langganan
+### Subscriptions
 
 **subscriptions**
 
-| Kolom | Tipe | Constraint | Keterangan |
+| Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
 | user\_id | uuid | FK users |  |
 | name | text | not null | Spotify Premium |
-| amount | bigint | not null; check amount > 0 | Nominal per siklus |
+| amount | bigint | not null; check amount > 0 | Amount per cycle |
 | cycle\_unit | text | check in (week, month, year) |  |
-| cycle\_count | smallint | default 1; check > 0 | Tiap x minggu/bulan/tahun |
-| billing\_anchor\_day | smallint | 1–31 | Tanggal asli, untuk bulan pendek |
+| cycle\_count | smallint | default 1; check > 0 | Every x weeks/months/years |
+| billing\_anchor\_day | smallint | 1–31 | Original day, for short months |
 | next\_billing\_date | date | not null |  |
-| wallet\_id | uuid | FK wallets, null | Akun pembayar bawaan |
-| category\_id | uuid | FK categories | Bawaan kategori Langganan |
+| wallet\_id | uuid | FK wallets, null | Default paying account |
+| category\_id | uuid | FK categories | Defaults to the Subscriptions category |
 | status | text | check in (active, paused, cancelled), default active |  |
-| reminder\_days\_before | smallint | default 1 | H-x |
-| trial\_ends\_on | date | null | Masa uji coba (P1) |
-| ended\_on | date | null | Tanggal batal |
-| initial, tone | text |  | Logo inisial "S" + warna |
+| reminder\_days\_before | smallint | default 1 | x days before |
+| trial\_ends\_on | date | null | Free trial (P1) |
+| ended\_on | date | null | Cancellation date |
+| initial, tone | text |  | Initial logo "S" + color |
 
-**subscription\_charges** — satu baris per tanggal tagihan.
+**subscription\_charges** — one row per billing date.
 
-| Kolom | Tipe | Constraint | Keterangan |
+| Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
 | user\_id | uuid | FK users |  |
 | subscription\_id | uuid | FK subscriptions, on delete cascade |  |
 | due\_date | date | not null; UQ (subscription\_id, due\_date) |  |
-| amount | bigint | not null | Disalin saat dibuat (harga bisa berubah) |
+| amount | bigint | not null | Copied on creation (the price can change) |
 | status | text | check in (pending, paid, skipped), default pending |  |
-| transaction\_id | uuid | FK transactions, UQ, null, on delete set null | Terisi saat dibayar |
-| resolved\_at | timestamptz | null | Saat dikonfirmasi/dilewati |
+| transaction\_id | uuid | FK transactions, UQ, null, on delete set null | Set when paid |
+| resolved\_at | timestamptz | null | When confirmed/skipped |
 
-### Catatan
+### Notes
 
 **notes**
 
-| Kolom | Tipe | Constraint | Keterangan |
+| Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
 | user\_id | uuid | FK users |  |
 | title | text | null |  |
-| body | text | ≤ 100.000 karakter | Markdown |
+| body | text | ≤ 100,000 characters | Markdown |
 | is\_pinned | boolean | default false |  |
 | tone | text | check in (none, brand, peach) |  |
-| event\_id | uuid | FK events, null, on delete set null | Notulen dari event |
-| search\_vector | tsvector | generated (title + body) | Pencarian teks penuh |
-| deleted\_at | timestamptz | null | Sampah |
+| event\_id | uuid | FK events, null, on delete set null | Minutes from an event |
+| search\_vector | tsvector | generated (title + body) | Full-text search |
+| deleted\_at | timestamptz | null | Trash |
 
 **note\_labels**
 
-| Kolom | Tipe | Constraint | Keterangan |
+| Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
 | note\_id | uuid | PK, FK notes, on delete cascade |  |
 | label\_id | uuid | PK, FK labels, on delete cascade |  |
 
-## Indeks, integritas, dan catatan implementasi
+## Indexes, integrity and implementation notes
 
-**Indeks utama** (semua diawali `user_id` karena setiap query dibatasi per pengguna)
+**Main indexes** (all start with `user_id` because every query is scoped per user)
 
-| Tabel | Indeks | Dipakai untuk |
+| Table | Index | Used for |
 | --- | --- | --- |
-| tasks | (user\_id, status, due\_date) where deleted\_at is null | Hari ini, Terlambat, Mendatang |
-| tasks | (list\_id, position) | Urutan dalam daftar |
-| events | (user\_id, starts\_at) dan (user\_id, recurrence\_until) where recurrence\_rule is not null | Strip minggu dan timeline hari |
-| transactions | (user\_id, occurred\_on desc) where deleted\_at is null | Riwayat, pengeluaran hari ini |
-| transactions | (user\_id, category\_id, occurred\_on) | Progres budget, donut kategori |
-| subscriptions | (user\_id, status, next\_billing\_date) | Jatuh tempo, total per bulan |
-| subscription\_charges | (status, due\_date) | Job pengingat harian |
-| notifications | (scheduled\_for) where sent\_at is null | Job pengirim notifikasi |
-| notes | GIN (search\_vector) | Pencarian teks penuh |
+| tasks | (user\_id, status, due\_date) where deleted\_at is null | Today, Overdue, Upcoming |
+| tasks | (list\_id, position) | Order within a list |
+| events | (user\_id, starts\_at) and (user\_id, recurrence\_until) where recurrence\_rule is not null | Week strip and day timeline |
+| transactions | (user\_id, occurred\_on desc) where deleted\_at is null | History, spending today |
+| transactions | (user\_id, category\_id, occurred\_on) | Budget progress, category donut |
+| subscriptions | (user\_id, status, next\_billing\_date) | Due soon, monthly total |
+| subscription\_charges | (status, due\_date) | Daily reminder job |
+| notifications | (scheduled\_for) where sent\_at is null | Notification sender job |
+| notes | GIN (search\_vector) | Full-text search |
 
-**Aturan integritas**
+**Integrity rules**
 
-- Hapus pengguna → semua data ikut terhapus (`on delete cascade` dari `users`).
-- Hapus daftar tugas → tugasnya dipindah ke Kotak masuk oleh aplikasi sebelum daftar dihapus.
-- Hapus kalender → event, pengecualian, dan pengingatnya terhapus; catatan dan tugas yang tertaut tetap ada (`set null`).
-- Akun atau kategori yang sudah dipakai transaksi tidak dihapus, hanya diarsipkan (`on delete restrict`).
-- Hapus transaksi hasil tagihan → `subscription_charges.transaction_id` menjadi null dan status kembali `pending` (trigger).
-- Transfer: `to_wallet_id` wajib dan `category_id` kosong; selain transfer sebaliknya (check constraint).
+- Delete a user → all their data is deleted too (`on delete cascade` from `users`).
+- Delete a task list → the app moves its tasks to Inbox before the list is deleted.
+- Delete a calendar → its events, exceptions and reminders are deleted; linked notes and tasks remain (`set null`).
+- Wallets or categories already used by transactions are not deleted, only archived (`on delete restrict`).
+- Delete a transaction created from a charge → `subscription_charges.transaction_id` becomes null and the status goes back to `pending` (trigger).
+- Transfers: `to_wallet_id` is required and `category_id` is empty; the reverse for everything else (check constraint).
 
-**Job terjadwal**
+**Scheduled jobs**
 
-1. **Setiap 1 menit:** kirim `notifications` yang `scheduled_for` ≤ sekarang dan belum terkirim, dengan memperhatikan jam tenang.
-2. **Setiap hari 00.05 per zona waktu:** buat `subscription_charges` untuk tagihan yang masuk jendela pengingat, jadwalkan notifikasinya; tandai tagihan terlambat.
-3. **Setiap hari 03.00:** hapus permanen data di Sampah > 30 hari dan akun yang diminta hapus > 30 hari.
+1. **Every minute:** send `notifications` whose `scheduled_for` ≤ now and not yet sent, respecting quiet hours.
+2. **Every day at 12:05 AM per time zone:** create `subscription_charges` for bills entering the reminder window, schedule their notifications; mark overdue charges.
+3. **Every day at 3:00 AM:** permanently delete data in Trash > 30 days and accounts whose deletion was requested > 30 days ago.
 
-**Catatan implementasi**
+**Implementation notes**
 
-- ORM: Drizzle (`drizzle-orm/neon-serverless`); RLS lewat `pgPolicy` + `withUser()` (`src/db/index.ts`). Job lintas pengguna memakai role pemilik.
-- Kejadian event berulang dihitung di server dengan pustaka RRULE (`rrule` di Node), lalu digabung dengan `event_exceptions`.
-- Ekspor data = satu file JSON per tabel milik pengguna + CSV untuk tugas, transaksi, langganan, dan catatan.
+- ORM: Drizzle (`drizzle-orm/neon-serverless`); RLS via `pgPolicy` + `withUser()` (`src/db/index.ts`). Cross-user jobs use the owner role.
+- Recurring event occurrences are computed on the server with an RRULE library (`rrule` in Node), then merged with `event_exceptions`.
+- Data export = one JSON file per user-owned table + CSV for tasks, transactions, subscriptions and notes.

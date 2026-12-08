@@ -13,7 +13,7 @@ body { margin: 0; font-family: var(--font-sans); background: var(--canvas); colo
 .hr-card-title { font-size: 16px; line-height: 24px; font-weight: 700; margin: 0; }
 .hr-link { font-size: 13px; font-weight: 600; color: var(--ink); text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 3px; text-underline-offset: 4px; }
 
-/* Tones: modul */
+/* Tones: module */
 .hr-tone-peach { background: var(--peach-soft); color: var(--peach-ink); }
 .hr-tone-brand { background: var(--brand-soft); color: var(--brand-ink); }
 
@@ -90,7 +90,7 @@ body { margin: 0; font-family: var(--font-sans); background: var(--canvas); colo
 .hr-side a[aria-current="page"] { background: var(--on-inverse); color: var(--inverse); }
 .hr-side a[aria-current="page"] .hr-ico { color: var(--inverse); }
 
-/* Motion: 150ms ease-out untuk hover/toggle, 250ms untuk sheet. */
+/* Motion: 150ms ease-out for hover/toggle, 250ms for sheets. */
 .hr-btn, .hr-fab, .hr-check, .hr-seg button, .hr-side a, .hr-switch, .hr-switch::after, .hr-quick button, .hr-day { transition: background-color .15s ease-out, color .15s ease-out, transform .15s ease-out, box-shadow .15s ease-out; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 .hr-btn:disabled { opacity: .45; cursor: not-allowed; }
@@ -263,7 +263,7 @@ body { margin: 0; font-family: var(--font-sans); background: var(--canvas); colo
 .hr-phone .hr-stat-value { font-size: 20px; line-height: 26px; }
 .hr-phone .hr-greeting { font-size: 28px; line-height: 32px; }
 
-/* Langganan */
+/* Subscriptions */
 .hr-sub { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; }
 .hr-sub + .hr-sub { border-top: 1px solid var(--line); }
 .hr-sub-logo { width: 40px; height: 40px; border-radius: var(--radius-md); display: grid; place-items: center; font-size: 16px; font-weight: 700; flex: none; }

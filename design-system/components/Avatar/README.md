@@ -1,6 +1,6 @@
 # Avatar
 
-Lingkaran berisi inisial (32, 40, 56px) dengan tone modul; foto boleh menggantikan inisial dengan `object-fit: cover`.
+A circle with initials (32, 40, 56px) in a module tone; a photo may replace the initials with `object-fit: cover`.
 
-- Kelas: `hr-avatar` + `hr-avatar-sm|lg` + `hr-tone-*`. Pengguna sendiri selalu `peach`; orang lain diberi tone dari hash nama.
-- Dua huruf, kapital. Avatar dekoratif di sebelah nama diberi `aria-hidden`.
+- Classes: `hr-avatar` + `hr-avatar-sm|lg` + `hr-tone-*`. The user themself is always `peach`; other people get a tone from a hash of their name.
+- Two capital letters. A decorative avatar next to a name gets `aria-hidden`.

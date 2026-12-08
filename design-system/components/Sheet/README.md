@@ -1,7 +1,7 @@
 # Sheet
 
-Bottom sheet di atas `scrim` untuk membuat item baru dari FAB: pilih jenis, isi 2–3 kolom, simpan.
+A bottom sheet over a `scrim` for creating new items from the FAB: pick a type, fill 2–3 fields, save.
 
-- Struktur: `.hr-scrim` > `.hr-sheet[role=dialog][aria-modal]` > handle + judul + `Segmented` (`is-full`) + `Input` + chip kategori + satu `hr-btn-primary`.
-- Maksimal tiga kolom wajib; detail lain diisi nanti dari halaman item. Fokus masuk ke kolom pertama, Escape dan ketuk scrim menutup.
-- Desktop: tampil sebagai dialog 440px di tengah dengan radius `radius-lg` di keempat sudut.
+- Structure: `.hr-scrim` > `.hr-sheet[role=dialog][aria-modal]` > handle + title + `Segmented` (`is-full`) + `Input` + category chips + one `hr-btn-primary`.
+- At most three required fields; other details are filled in later from the item's page. Focus moves to the first field; Escape and tapping the scrim close it.
+- Desktop: shown as a centered 440px dialog with `radius-lg` on all four corners.

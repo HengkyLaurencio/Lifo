@@ -1,50 +1,50 @@
-# Modul Agenda
+# Agenda module
 
-Agenda adalah kalender pribadi: jadwal kuliah, rapat, dan acara yang terikat pada jam tertentu. Berbeda dengan Todo, event punya jam mulai dan selesai dan tidak dicentang.
+Agenda is a personal calendar: classes, meetings and events tied to a specific time. Unlike Todo, events have a start and end time and are not checked off.
 
-## Kegunaan
+## Purpose
 
-- Tahu ke mana harus pergi dan jam berapa, hari ini dan minggu ini.
-- Menyimpan jadwal berulang (kuliah tiap Selasa) sekali saja.
-- Diingatkan sebelum acara mulai.
+- Know where to go and at what time, today and this week.
+- Store a recurring schedule (class every Tuesday) just once.
+- Get reminded before an event starts.
 
-## Fitur
+## Features
 
-| ID | Fitur | Deskripsi | Prioritas |
+| ID | Feature | Description | Priority |
 | --- | --- | --- | --- |
-| AG-01 | Tambah event | Judul, tanggal, jam mulai–selesai atau seharian, lokasi/link, catatan, kalender | P0 |
-| AG-02 | Tampilan minggu | Strip 7 hari dengan titik penanda hari yang ada event; ketuk hari → timeline hari itu | P0 |
-| AG-03 | Timeline hari | Event urut jam; event yang sedang berlangsung ditandai titik terisi | P0 |
-| AG-04 | Kalender (kategori) | Beberapa kalender berwarna teal/peach (Kuliah, Kerja, Pribadi); tampilkan/sembunyikan per kalender | P0 |
-| AG-05 | Event berulang | Harian, mingguan (pilih hari), bulanan, tahunan; sampai tanggal tertentu atau selamanya | P0 |
-| AG-06 | Ubah satu atau semua | Saat mengubah/menghapus event berulang: "Hanya yang ini" atau "Ini dan berikutnya" | P0 |
-| AG-07 | Pengingat | 0, 5, 15, 30, 60 menit atau 1 hari sebelumnya; bisa lebih dari satu | P0 |
-| AG-08 | Tampilan bulan | Grid bulan dengan jumlah event per hari | P1 |
-| AG-09 | Catatan rapat | Tombol "Tulis catatan" di event → membuat catatan yang tertaut ke event | P1 |
-| AG-10 | Tugas & tagihan di kalender | Tampilkan tenggat tugas dan tanggal tagihan langganan sebagai penanda (tidak bisa diedit di sini) | P1 |
-| AG-11 | Sinkron Google Calendar | Impor satu arah, lalu dua arah | P2 |
+| AG-01 | Add event | Title, date, start–end time or all day, location/link, notes, calendar | P0 |
+| AG-02 | Week view | 7-day strip with dots on days that have events; tap a day → that day's timeline | P0 |
+| AG-03 | Day timeline | Events ordered by time; the event in progress is marked with a filled dot | P0 |
+| AG-04 | Calendars (categories) | Several teal/peach calendars (School, Work, Personal); show/hide per calendar | P0 |
+| AG-05 | Recurring events | Daily, weekly (pick days), monthly, yearly; until a date or forever | P0 |
+| AG-06 | Edit one or all | When editing/deleting a recurring event: "Only this one" or "This and following" | P0 |
+| AG-07 | Reminders | 0, 5, 15, 30, 60 minutes or 1 day before; more than one allowed | P0 |
+| AG-08 | Month view | Month grid with the number of events per day | P1 |
+| AG-09 | Meeting notes | "Write note" button on an event → creates a note linked to the event | P1 |
+| AG-10 | Tasks & bills on the calendar | Show task deadlines and subscription billing dates as markers (not editable here) | P1 |
+| AG-11 | Google Calendar sync | One-way import, then two-way | P2 |
 
-## Alur utama
+## Main flows
 
-1. Tombol + → Tambah event → isi judul, jam, pengulangan → Simpan → event muncul di strip minggu dan Hari ini.
-2. Pengingat terkirim sesuai menit yang dipilih; ketuk notifikasi → detail event.
-3. Ubah jam satu pertemuan kuliah → pilih "Hanya yang ini" → dibuat pengecualian, seri tetap utuh.
+1. + button → Add event → fill in title, time, recurrence → Save → the event shows in the week strip and on Today.
+2. Reminders are sent at the chosen minutes; tapping the notification → event details.
+3. Change the time of one class meeting → pick "Only this one" → an exception is created, the series stays intact.
 
-## Aturan bisnis
+## Business rules
 
-- Waktu disimpan dalam UTC (`timestamptz`) dan ditampilkan di zona waktu pengguna; event seharian disimpan sebagai tanggal.
-- Jam selesai harus setelah jam mulai; durasi bawaan 1 jam.
-- Pengulangan memakai aturan RRULE (RFC 5545); kejadian dihitung saat dibaca, tidak disimpan satu per satu.
-- Pengecualian (satu kejadian diubah atau dibatalkan) disimpan terpisah dan menimpa kejadian dari aturan.
-- Menghapus kalender meminta konfirmasi dan menghapus semua event di dalamnya.
+- Times are stored in UTC (`timestamptz`) and shown in the user's time zone; all-day events are stored as dates.
+- The end time must be after the start time; the default duration is 1 hour.
+- Recurrence uses RRULE (RFC 5545); occurrences are computed on read, not stored one by one.
+- Exceptions (one occurrence changed or cancelled) are stored separately and override the occurrence from the rule.
+- Deleting a calendar asks for confirmation and deletes every event in it.
 
-## Kriteria penerimaan
+## Acceptance criteria
 
-- [ ] Event berulang mingguan tampil benar selama 52 minggu ke depan.
-- [ ] Mengubah "Hanya yang ini" tidak mengubah kejadian lain.
-- [ ] Pengingat terkirim maksimal 1 menit dari jadwal.
-- [ ] Event lintas tengah malam tampil di kedua hari.
+- [ ] A weekly recurring event shows correctly for the next 52 weeks.
+- [ ] Editing "Only this one" does not change other occurrences.
+- [ ] Reminders are sent at most 1 minute from schedule.
+- [ ] Events crossing midnight show on both days.
 
 ## Data
 
-Tabel `calendars`, `events`, `event_exceptions`, `event_reminders` (lihat tab ERD).
+Tables `calendars`, `events`, `event_exceptions`, `event_reminders` (see the ERD).

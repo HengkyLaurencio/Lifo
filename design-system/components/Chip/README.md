@@ -1,6 +1,6 @@
 # Chip
 
-Label kecil 28px untuk kategori, tag catatan, prioritas, dan waktu; warnanya mengikuti tone modul (`hr-tone-*`).
+A small 28px label for categories, note tags, priority and time; its color follows the module tone (`hr-tone-*`).
 
-- Kelas: `hr-chip hr-tone-peach|brand|brand|peach|peach|brand`. Ikon opsional 14px di depan.
-- Satu atau dua kata. Jangan dipakai sebagai tombol; untuk filter pakai Segmented.
+- Classes: `hr-chip hr-tone-peach|brand`. Optional 14px icon in front.
+- One or two words. Don't use it as a button; for filters use Segmented.

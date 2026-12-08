@@ -1,7 +1,7 @@
 # TransactionRow
 
-Baris transaksi: ikon kategori dalam kotak 40px bertone, nama dan kategori di tengah, nominal tabular di kanan.
+A transaction row: the category icon in a toned 40px square, the name and category in the middle, a tabular amount on the right.
 
-- Pengeluaran: `hr-txn-amount` biasa (warna `ink`) dengan tanda "−". Pemasukan: tambah `is-in` (warna `positive`) dan tanda "+".
-- Baris berurutan otomatis diberi garis pemisah `line`. Kelompokkan per hari dengan judul `caption`: "Hari ini", "Kemarin", "6 Des".
-- Format nominal: `Intl.NumberFormat('id-ID', {style:'currency', currency:'IDR', maximumFractionDigits:0})`.
+- Spending: plain `hr-txn-amount` (`ink` color) with a "−" sign. Income: add `is-in` (`positive` color) and a "+" sign.
+- Consecutive rows automatically get a `line` divider. Group by day with a `caption` heading: "Today", "Yesterday", "Dec 6".
+- Amount format: `Intl.NumberFormat('en-US', {style:'currency', currency:'IDR', maximumFractionDigits:0})`.

@@ -1,8 +1,8 @@
 # HighlightCard
 
-Kartu berwarna penuh untuk hal terpenting di layar. Varian default teal (`brand`) untuk target; `is-peach` untuk total langganan; `is-inverse` slate untuk saldo. Paling banyak satu kartu berwarna dan satu kartu slate per layar.
+A fully colored card for the most important thing on screen. The default variant is teal (`brand`) for goals; `is-peach` for the subscription total; `is-inverse` slate for the balance. At most one colored card and one slate card per screen.
 
-- Struktur: `.hr-hero` > `.hr-hero-label` (ikon + overline) > `.hr-hero-title` + `.hr-hero-sub` **atau** `.hr-hero-value` + `.hr-delta`; opsional `.hr-hero-foot` dengan progress, dan `.hr-hero-btn` di kanan atas.
-- Teks memakai `on-brand` (teal), `on-peach` (peach), atau `on-inverse` (slate). Dua cincin garis tipis di pojok kanan sudah otomatis dari CSS; jangan tambah gambar atau gradien.
-- Progress di dalam kartu berwarna memakai warna teksnya sendiri dengan track transparan.
-- Kalau sudah ada HighlightCard, tombol utama layar itu jangan `hr-btn-primary`; pakai `hr-btn-soft`.
+- Structure: `.hr-hero` > `.hr-hero-label` (icon + overline) > `.hr-hero-title` + `.hr-hero-sub` **or** `.hr-hero-value` + `.hr-delta`; optional `.hr-hero-foot` with progress, and `.hr-hero-btn` at the top right.
+- Text uses `on-brand` (teal), `on-peach` (peach) or `on-inverse` (slate). The two thin line rings in the right corner come from CSS; don't add images or gradients.
+- Progress inside a colored card uses the card's own text color with a transparent track.
+- When a HighlightCard is present, that screen's main button is not `hr-btn-primary`; use `hr-btn-soft`.

@@ -1,4 +1,4 @@
-// AK-18: unlock with biometrics (the passkey bound to this session/device).
+// AC-18: unlock with biometrics (the passkey bound to this session/device).
 // A passkey cannot sign in; it only unlocks an existing Google session.
 import {
   type AuthenticationResponseJSON,
