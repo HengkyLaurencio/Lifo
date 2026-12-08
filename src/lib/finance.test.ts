@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest"
+import { addMonths, budgetProgress, donutSegments, formatIDR, formatIDRCompact, groupDigits, monthEnd, monthOf, parseAmount } from "./finance"
+
+describe("money", () => {
+  it("formats rupiah", () => {
+    expect(formatIDR(168500)).toBe("IDR 168,500")
+    expect(formatIDR(-25000)).toBe("−IDR 25,000")
+    expect(formatIDRCompact(3_240_000)).toBe("IDR 3.24M")
+    expect(formatIDRCompact(640_000)).toBe("IDR 640K")
+  })
+  it("parses keypad text", () => {
+    expect(parseAmount("25,000")).toBe(25000)
+    expect(parseAmount("IDR 0")).toBeNull()
+    expect(parseAmount("")).toBeNull()
+    expect(parseAmount("1".repeat(16))).toBeNull()
+    expect(groupDigits(1234567)).toBe("1,234,567")
+  })
+})
+
+describe("months", () => {
+  it("moves across years and month ends", () => {
+    expect(monthOf("2026-12-08")).toBe("2026-12-01")
+    expect(addMonths("2026-12-01", 1)).toBe("2027-01-01")
+    expect(addMonths("2026-12-01", -5)).toBe("2026-07-01")
+    expect(monthEnd("2027-02-01")).toBe("2027-02-28")
+    expect(monthEnd("2026-12-01")).toBe("2026-12-31")
+  })
+})
+
+describe("donutSegments", () => {
+  it("keeps three largest and folds the rest into Other", () => {
+    const { total, segments } = donutSegments([
+      { name: "Transport", amount: 220 },
+      { name: "Food", amount: 380 },
+      { name: "Bills", amount: 100 },
+      { name: "Shopping", amount: 180 },
+      { name: "Fun", amount: 120 },
+    ])
+    expect(total).toBe(1000)
+    expect(segments.map((s) => [s.name, s.pct])).toEqual([
+      ["Food", 38],
+      ["Transport", 22],
+      ["Shopping", 18],
+      ["Other", 22],
+    ])
+  })
+  it("percentages always add up to 100", () => {
+    const { segments } = donutSegments([
+      { name: "A", amount: 1 },
+      { name: "B", amount: 1 },
+      { name: "C", amount: 1 },
+    ])
+    expect(segments.reduce((s, x) => s + x.pct, 0)).toBe(100)
+  })
+  it("is empty without spending", () => expect(donutSegments([]).segments).toEqual([]))
+})
+
+describe("budgetProgress", () => {
+  it("turns over past 100%", () => {
+    expect(budgetProgress(640_000, 800_000)).toEqual({ pct: 80, over: false, left: 160_000 })
+    expect(budgetProgress(900_000, 800_000)).toMatchObject({ pct: 113, over: true })
+  })
+})

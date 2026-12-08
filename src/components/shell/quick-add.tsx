@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils"
 // Each module's form is built in its phase; until then the button is disabled.
 const ACTIONS = [
   { id: "task", label: "Add task", icon: CheckSquareIcon, tone: "brand" },
-  { id: null, label: "Log transaction", icon: ReceiptIcon, tone: "peach" },
+  { id: "transaction", label: "Log transaction", icon: ReceiptIcon, tone: "peach" },
   { id: "event", label: "Add event", icon: CalendarPlusIcon, tone: "brand" },
   { id: null, label: "Write note", icon: NotebookPenIcon, tone: "peach" },
 ] as const
@@ -65,10 +65,10 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
               disabled={!id}
               title={id ? undefined : "Coming soon"}
               onClick={() => {
-                if (id === "event") {
-                  // the event form needs the calendars; it opens on the Agenda page
+                // event and transaction forms need the user's calendars/accounts; they open on their module page
+                if (id === "event" || id === "transaction") {
                   setOpen(false)
-                  router.push("/agenda?new=1")
+                  router.push(id === "event" ? "/agenda?new=1" : "/finance?new=1")
                 } else if (id) setForm(id)
               }}
               className={cn(

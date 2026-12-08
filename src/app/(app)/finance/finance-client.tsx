@@ -1,0 +1,672 @@
+"use client"
+
+import { MoreHorizontalIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { useState, useTransition } from "react"
+import { toast } from "sonner"
+import { CategoryIcon, ICONS } from "@/components/category-icon"
+import { Segmented } from "@/components/segmented"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { Input } from "@/components/ui/input"
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
+import { formatDue } from "@/lib/dates"
+import {
+  budgetProgress,
+  CATEGORY_ICONS,
+  formatIDR,
+  groupDigits,
+  parseAmount,
+  WALLET_LABELS,
+  WALLET_TYPES,
+  type CategoryIcon as IconName,
+  type WalletType,
+} from "@/lib/finance"
+import { cn } from "@/lib/utils"
+import {
+  copyBudgets,
+  createTransaction,
+  deleteCategory,
+  saveCategory,
+  saveWallet,
+  setBudget,
+  setCategoryArchived,
+  setTransactionDeleted,
+  setWalletArchived,
+  updateTransaction,
+} from "./actions"
+import { Amount } from "./parts"
+
+type TxType = "expense" | "income" | "transfer"
+type Tone = "brand" | "peach"
+export type CategoryOption = { id: string; name: string; kind: "income" | "expense"; icon: string | null; tone: Tone; uses: number }
+export type Options = { wallets: { id: string; name: string }[]; categories: CategoryOption[] }
+export type TxView = {
+  id: string
+  type: TxType
+  amount: number
+  occurredOn: string
+  note: string | null
+  walletId: string
+  walletName: string
+  toWalletId: string | null
+  toWalletName: string | null
+  categoryId: string | null
+  categoryName: string | null
+  icon: string | null
+  tone: Tone | null
+}
+type Result = { ok: boolean; error?: string }
+
+const fieldLabel = "text-[13px] leading-[18px] font-semibold"
+const select =
+  "h-11 w-full rounded-sm border border-line-strong bg-surface px-4 text-[15px] text-ink focus:border-ring focus:outline-2 focus:outline-offset-1 focus:outline-ring disabled:cursor-not-allowed disabled:opacity-45"
+const choice =
+  "inline-flex h-10 items-center gap-2 rounded-full border border-line pr-3.5 pl-1 text-sm font-semibold text-ink-muted transition-colors duration-150 hover:bg-sunken aria-pressed:border-action aria-pressed:bg-brand-soft aria-pressed:text-brand-ink"
+const sheetBody = "mx-auto max-h-[90dvh] max-w-lg gap-4 overflow-y-auto px-5 pt-3"
+const grabber = <span aria-hidden="true" className="mx-auto h-1 w-10 flex-none rounded-full bg-line-strong" />
+
+/** Keeps the run-then-toast boilerplate in one place. */
+function useAction() {
+  const [pending, start] = useTransition()
+  const run = (fn: () => Promise<Result>, done?: string, after?: () => void) =>
+    start(async () => {
+      const r = await fn()
+      if (!r.ok) return void toast.error(r.error ?? "Something went wrong")
+      after?.()
+      if (done) toast.success(done)
+    })
+  return [pending, run] as const
+}
+
+/** "Large number keypad" (FN-02): big digits, the phone's numeric keyboard. */
+function AmountInput({ value, onChange, label = "Amount" }: { value: number | null; onChange: (n: number | null) => void; label?: string }) {
+  return (
+    <label className="flex flex-col items-center gap-1 rounded-lg bg-sunken px-4 py-4">
+      <span className={fieldLabel}>{label}</span>
+      <span className="flex items-baseline gap-2">
+        <span className="font-display text-xl font-bold text-ink-muted">IDR</span>
+        <input
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder="0"
+          value={groupDigits(value)}
+          onChange={(e) => onChange(parseAmount(e.target.value))}
+          className="field-sizing-content max-w-[260px] min-w-[1ch] bg-transparent font-display text-[36px] leading-10 font-bold tracking-[-0.03em] tabular-nums outline-none placeholder:text-ink-muted"
+        />
+      </span>
+    </label>
+  )
+}
+
+/** Categories of one kind, the five most used first (FN-02). */
+function CategoryPicker({ categories, value, onChange }: { categories: CategoryOption[]; value: string | null; onChange: (id: string) => void }) {
+  const top = [...categories].filter((c) => c.uses > 0).sort((a, b) => b.uses - a.uses).slice(0, 5)
+  const ordered = [...top, ...categories.filter((c) => !top.includes(c))]
+  return (
+    <div role="group" aria-label="Category" className="flex flex-wrap gap-2">
+      {ordered.map((c) => (
+        <button key={c.id} type="button" aria-pressed={c.id === value} className={choice} onClick={() => onChange(c.id)}>
+          <CategoryIcon icon={c.icon} tone={c.tone} size="sm" />
+          {c.name}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** FN-02/08: add or edit one transaction. */
+function TransactionSheet({
+  open,
+  onOpenChange,
+  options,
+  today,
+  tx,
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  options: Options
+  today: string
+  tx?: TxView
+}) {
+  const firstWallet = options.wallets[0]?.id ?? ""
+  const [f, setF] = useState({
+    type: tx?.type ?? ("expense" as TxType),
+    amount: tx?.amount ?? (null as number | null),
+    walletId: tx?.walletId ?? firstWallet,
+    toWalletId: tx?.toWalletId ?? options.wallets.find((w) => w.id !== firstWallet)?.id ?? "",
+    categoryId: tx?.categoryId ?? null,
+    occurredOn: tx?.occurredOn ?? today,
+    note: tx?.note ?? "",
+  })
+  const [error, setError] = useState<string>()
+  const [pending, start] = useTransition()
+  const set = (patch: Partial<typeof f>) => setF({ ...f, ...patch })
+  // an archived account or category of an edited transaction stays selectable
+  const wallets = tx && !options.wallets.some((w) => w.id === tx.walletId) ? [...options.wallets, { id: tx.walletId, name: tx.walletName }] : options.wallets
+  const kinds = options.categories.filter((c) => c.kind === f.type)
+
+  const save = () =>
+    start(async () => {
+      const input = {
+        type: f.type,
+        amount: f.amount ?? 0,
+        walletId: f.walletId,
+        toWalletId: f.type === "transfer" ? f.toWalletId || null : null,
+        categoryId: f.type === "transfer" ? null : f.categoryId,
+        occurredOn: f.occurredOn,
+        note: f.note,
+      }
+      const r = tx ? await updateTransaction(tx.id, input) : await createTransaction(input)
+      if (!r.ok) return setError(r.error)
+      onOpenChange(false)
+      toast.success(tx ? "Transaction saved" : "Transaction logged")
+    })
+
+  const remove = () =>
+    tx &&
+    start(async () => {
+      const r = await setTransactionDeleted(tx.id, true)
+      if (!r.ok) return setError(r.error)
+      onOpenChange(false)
+      toast("Transaction deleted", { duration: 5000, action: { label: "Undo", onClick: () => void setTransactionDeleted(tx.id, false) } })
+    })
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="bottom" className={sheetBody}>
+        {grabber}
+        <SheetTitle className="text-xl leading-7 font-bold text-ink">{tx ? "Edit transaction" : "Log transaction"}</SheetTitle>
+        <SheetDescription className="sr-only">Amount, category, account and date</SheetDescription>
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(e) => {
+            e.preventDefault()
+            save()
+          }}
+        >
+          <Segmented
+            label="Type"
+            full
+            value={f.type}
+            onChange={(type) => set({ type, categoryId: options.categories.some((c) => c.id === f.categoryId && c.kind === type) ? f.categoryId : null })}
+            options={[
+              ["expense", "Expense"],
+              ["income", "Income"],
+              ["transfer", "Transfer"],
+            ]}
+          />
+          <AmountInput value={f.amount} onChange={(amount) => set({ amount })} />
+          {f.type !== "transfer" && (
+            <div className="flex flex-col gap-1.5">
+              <span className={fieldLabel}>Category</span>
+              <CategoryPicker categories={kinds} value={f.categoryId} onChange={(categoryId) => set({ categoryId })} />
+            </div>
+          )}
+          <div className="grid grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1.5">
+              <span className={fieldLabel}>{f.type === "transfer" ? "From" : "Account"}</span>
+              <select className={select} value={f.walletId} onChange={(e) => set({ walletId: e.target.value })}>
+                {wallets.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {f.type === "transfer" ? (
+              <label className="flex flex-col gap-1.5">
+                <span className={fieldLabel}>To</span>
+                <select className={select} value={f.toWalletId} onChange={(e) => set({ toWalletId: e.target.value })}>
+                  <option value="">Pick an account</option>
+                  {options.wallets
+                    .filter((w) => w.id !== f.walletId)
+                    .map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            ) : (
+              <label className="flex flex-col gap-1.5">
+                <span className={fieldLabel}>Date</span>
+                <input type="date" required className={select} value={f.occurredOn} onChange={(e) => set({ occurredOn: e.target.value })} />
+              </label>
+            )}
+          </div>
+          {f.type === "transfer" && (
+            <label className="flex flex-col gap-1.5">
+              <span className={fieldLabel}>Date</span>
+              <input type="date" required className={select} value={f.occurredOn} onChange={(e) => set({ occurredOn: e.target.value })} />
+            </label>
+          )}
+          <label className="flex flex-col gap-1.5">
+            <span className={fieldLabel}>Note</span>
+            <Input value={f.note} maxLength={500} placeholder="e.g. Weekly groceries" onChange={(e) => set({ note: e.target.value })} />
+          </label>
+          <p role="alert" className="min-h-4 text-xs text-negative">
+            {error}
+          </p>
+          <div className="flex items-center justify-between gap-2">
+            {tx ? (
+              <Button type="button" variant="ghost" onClick={remove} disabled={pending}>
+                <Trash2Icon /> Delete
+              </Button>
+            ) : (
+              <span />
+            )}
+            <Button type="submit" variant="primary" disabled={pending || !f.amount}>
+              Save
+            </Button>
+          </div>
+        </form>
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+/** "Log transaction"; `autoOpen` comes from the FAB (/finance?new=1). */
+export function NewTransactionButton({
+  options,
+  today,
+  autoOpen,
+  variant = "primary",
+}: {
+  options: Options
+  today: string
+  autoOpen?: boolean
+  variant?: "primary" | "soft"
+}) {
+  const [open, setOpen] = useState(!!autoOpen)
+  const router = useRouter()
+  const pathname = usePathname()
+  const params = useSearchParams()
+  return (
+    <>
+      <Button variant={variant} onClick={() => setOpen(true)}>
+        <PlusIcon /> Log transaction
+      </Button>
+      <TransactionSheet
+        key={String(open)}
+        open={open}
+        onOpenChange={(o) => {
+          setOpen(o)
+          if (!o && params.has("new")) {
+            const next = new URLSearchParams(params)
+            next.delete("new")
+            router.replace(`${pathname}?${next}`)
+          }
+        }}
+        options={options}
+        today={today}
+      />
+    </>
+  )
+}
+
+/** TransactionRow (design-system/components/TransactionRow); opens the edit sheet. */
+export function TransactionRow({ tx, options, today }: { tx: TxView; options: Options; today: string }) {
+  const [open, setOpen] = useState(false)
+  const transfer = tx.type === "transfer"
+  const title = tx.note || (transfer ? "Transfer" : tx.categoryName)
+  const meta = transfer ? `${tx.walletName} → ${tx.toWalletName}` : `${tx.categoryName} · ${tx.walletName}`
+  return (
+    <li className="border-line [&+&]:border-t">
+      <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center gap-3 py-3 text-left">
+        <CategoryIcon icon={transfer ? null : tx.icon} tone={transfer ? null : tx.tone} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[15px] leading-[22px] font-semibold">{title}</span>
+          <span className="block truncate text-[13px] leading-[18px] font-medium text-ink-muted">
+            {meta} · {formatDue(tx.occurredOn, null, today)}
+          </span>
+        </span>
+        <Amount type={tx.type} amount={tx.amount} className="text-[15px]" />
+      </button>
+      <TransactionSheet key={String(open)} open={open} onOpenChange={setOpen} options={options} today={today} tx={tx} />
+    </li>
+  )
+}
+
+type WalletView = { id: string; name: string; type: WalletType; openingBalance: number; balance: number; archived: boolean }
+
+function WalletForm({ wallet, onDone, submit }: { wallet?: WalletView; onDone?: () => void; submit: string }) {
+  const [name, setName] = useState(wallet?.name ?? "")
+  const [type, setType] = useState<WalletType>(wallet?.type ?? "bank")
+  const [opening, setOpening] = useState(wallet ? (wallet.openingBalance < 0 ? "-" : "") + groupDigits(Math.abs(wallet.openingBalance)) : "")
+  const [error, setError] = useState<string>()
+  const [pending, start] = useTransition()
+  const value = (/^\s*[-−]/.test(opening) ? -1 : 1) * (parseAmount(opening) ?? 0)
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        start(async () => {
+          const r = await saveWallet(wallet?.id ?? null, { name, type, openingBalance: value })
+          if (!r.ok) return setError(r.error)
+          onDone?.()
+          toast.success(wallet ? "Account saved" : "Account added")
+        })
+      }}
+    >
+      <label className="flex flex-col gap-1.5">
+        <span className={fieldLabel}>Name</span>
+        <Input value={name} maxLength={50} placeholder="e.g. BCA, GoPay, Cash" onChange={(e) => setName(e.target.value)} />
+      </label>
+      <label className="flex flex-col gap-1.5">
+        <span className={fieldLabel}>Type</span>
+        <select className={select} value={type} onChange={(e) => setType(e.target.value as WalletType)}>
+          {WALLET_TYPES.map((t) => (
+            <option key={t} value={t}>
+              {WALLET_LABELS[t]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex flex-col gap-1.5">
+        <span className={fieldLabel}>{wallet ? "Opening balance" : "Current balance"}</span>
+        <Input
+          inputMode="numeric"
+          value={opening}
+          placeholder="0"
+          onChange={(e) => {
+            const neg = /^\s*[-−]/.test(e.target.value)
+            const n = parseAmount(e.target.value)
+            setOpening((neg ? "-" : "") + groupDigits(n))
+          }}
+        />
+        <span className="text-xs leading-4 text-ink-muted">In rupiah. Start with − for a credit card you owe.</span>
+      </label>
+      <p role="alert" className="min-h-4 text-xs text-negative">
+        {error}
+      </p>
+      <Button type="submit" variant="primary" className="self-end" disabled={pending || !name.trim()}>
+        {submit}
+      </Button>
+    </form>
+  )
+}
+
+/** AC-05 onboarding step: shown on Finance until the first account exists. */
+export function FirstWallet() {
+  return (
+    <section aria-labelledby="first-wallet" className="mx-auto flex w-full max-w-md flex-col gap-3 rounded-lg bg-surface p-5 shadow-card">
+      <h2 id="first-wallet" className="text-base leading-6 font-bold">
+        Add your first account
+      </h2>
+      <p className="text-sm leading-5 text-ink-muted">Where is your money now? Add a bank, e-wallet or cash with its balance today.</p>
+      <WalletForm submit="Add account" />
+    </section>
+  )
+}
+
+/** FN-01/04: accounts with their balance; negative balances in red. */
+export function WalletList({ wallets }: { wallets: WalletView[] }) {
+  const [editing, setEditing] = useState<WalletView | "new" | null>(null)
+  const [pending, run] = useAction()
+  const row = (w: WalletView) => (
+    <li key={w.id} className={cn("flex h-14 items-center gap-3", w.archived && "opacity-60")}>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[15px] leading-[22px] font-semibold">{w.name}</span>
+        <span className="block text-[13px] leading-[18px] text-ink-muted">{WALLET_LABELS[w.type]}</span>
+      </span>
+      <span className={cn("text-[15px] font-bold tabular-nums", w.balance < 0 && "text-negative")}>{formatIDR(w.balance)}</span>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`${w.name} options`} disabled={pending} />}>
+          <MoreHorizontalIcon />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className="w-44">
+          <DropdownMenuItem onClick={() => setEditing(w)}>Edit</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => run(() => setWalletArchived(w.id, !w.archived), w.archived ? "Account unarchived" : "Account archived")}>
+            {w.archived ? "Unarchive" : "Archive"}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </li>
+  )
+  const archived = wallets.filter((w) => w.archived)
+  return (
+    <section aria-labelledby="wallets-title" className="flex flex-col gap-1 rounded-lg bg-surface p-5 shadow-card">
+      <div className="flex items-center justify-between">
+        <h2 id="wallets-title" className="text-base leading-6 font-bold">
+          Accounts
+        </h2>
+        <Button variant="ghost" size="icon" aria-label="New account" onClick={() => setEditing("new")}>
+          <PlusIcon />
+        </Button>
+      </div>
+      <ul className="flex flex-col">{wallets.filter((w) => !w.archived).map(row)}</ul>
+      {archived.length > 0 && (
+        <>
+          <span className="mt-2 text-xs font-semibold tracking-[.04em] text-ink-muted uppercase">Archived</span>
+          <ul className="flex flex-col">{archived.map(row)}</ul>
+        </>
+      )}
+      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
+        <DialogContent>
+          <DialogTitle className="text-xl leading-7 font-bold">{editing === "new" ? "New account" : "Edit account"}</DialogTitle>
+          <WalletForm
+            key={editing === "new" ? "new" : editing?.id}
+            wallet={editing && editing !== "new" ? editing : undefined}
+            submit={editing === "new" ? "Add account" : "Save"}
+            onDone={() => setEditing(null)}
+          />
+        </DialogContent>
+      </Dialog>
+    </section>
+  )
+}
+
+/** FN-06: one category's budget for the month: teal progress, red past 100%. */
+export function BudgetRow({
+  categoryId,
+  name,
+  icon,
+  tone,
+  spent,
+  limit,
+  month,
+  monthLabel,
+}: {
+  categoryId: string
+  name: string
+  icon: string | null
+  tone: Tone
+  spent: number
+  limit: number | null
+  month: string
+  monthLabel: string
+}) {
+  const [open, setOpen] = useState(false)
+  const [amount, setAmount] = useState(limit)
+  const [pending, run] = useAction()
+  const p = limit ? budgetProgress(spent, limit) : null
+  return (
+    <li className="flex flex-col gap-2 py-3 [&+&]:border-t [&+&]:border-line">
+      <div className="flex items-center gap-3">
+        <CategoryIcon icon={icon} tone={tone} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[15px] leading-[22px] font-semibold">{name}</span>
+          <span className="block text-[13px] leading-[18px] text-ink-muted tabular-nums">
+            {limit ? `${formatIDR(spent)} / ${formatIDR(limit)}` : `${formatIDR(spent)} spent · no budget`}
+          </span>
+        </span>
+        <Button
+          size="sm"
+          variant={limit ? "ghost" : "soft"}
+          onClick={() => {
+            setAmount(limit)
+            setOpen(true)
+          }}
+        >
+          {limit ? "Edit" : "Set budget"}
+        </Button>
+      </div>
+      {p && (
+        <div className="flex items-center gap-3">
+          <div
+            role="progressbar"
+            aria-label={`${name} budget`}
+            aria-valuenow={p.pct}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            className="h-2 flex-1 overflow-hidden rounded-full bg-sunken"
+          >
+            <span className={cn("block h-full rounded-full", p.over ? "bg-negative" : "bg-action")} style={{ width: `${Math.min(p.pct, 100)}%` }} />
+          </div>
+          <span className={cn("w-12 text-right text-[13px] font-bold tabular-nums", p.over && "text-negative")}>{p.pct}%</span>
+        </div>
+      )}
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogTitle className="text-xl leading-7 font-bold">{name} budget</DialogTitle>
+          <DialogDescription className="text-sm text-ink-muted">Limit for {monthLabel}.</DialogDescription>
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(e) => {
+              e.preventDefault()
+              run(() => setBudget(categoryId, month, amount), "Budget saved", () => setOpen(false))
+            }}
+          >
+            <AmountInput value={amount} onChange={setAmount} label="Monthly limit" />
+            <div className="flex justify-between gap-2">
+              {limit ? (
+                <Button type="button" variant="ghost" disabled={pending} onClick={() => run(() => setBudget(categoryId, month, null), "Budget removed", () => setOpen(false))}>
+                  Remove
+                </Button>
+              ) : (
+                <span />
+              )}
+              <Button type="submit" variant="primary" disabled={pending || !amount}>
+                Save
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </li>
+  )
+}
+
+export function CopyBudgetsButton({ month, from }: { month: string; from: string }) {
+  const [pending, run] = useAction()
+  return (
+    <Button variant="soft" disabled={pending} onClick={() => run(() => copyBudgets(month), "Budgets copied")}>
+      Copy from {from}
+    </Button>
+  )
+}
+
+/** FN-03: custom categories with an icon; used ones are archived instead of deleted. */
+export function CategoryManager({ categories }: { categories: (CategoryOption & { isSystem: boolean; archived: boolean })[] }) {
+  const [editing, setEditing] = useState<(typeof categories)[number] | "new" | null>(null)
+  const [pending, run] = useAction()
+  const section = (title: string, list: typeof categories) =>
+    list.length > 0 && (
+      <section aria-label={title} className="flex flex-col rounded-lg bg-surface px-5 py-3 shadow-card">
+        <h2 className="py-2 text-base leading-6 font-bold">{title}</h2>
+        <ul>
+          {list.map((c) => (
+            <li key={c.id} className={cn("flex items-center gap-3 py-2.5 [&+&]:border-t [&+&]:border-line", c.archived && "opacity-60")}>
+              <CategoryIcon icon={c.icon} tone={c.tone} />
+              <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{c.name}</span>
+              <span className="text-[13px] text-ink-muted tabular-nums">{c.uses ? `${c.uses} used` : ""}</span>
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`${c.name} options`} disabled={pending} />}>
+                  <MoreHorizontalIcon />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent className="w-44">
+                  <DropdownMenuItem onClick={() => setEditing(c)}>Edit</DropdownMenuItem>
+                  {!c.isSystem && (
+                    <DropdownMenuItem
+                      onClick={() => run(() => setCategoryArchived(c.id, !c.archived), c.archived ? "Category unarchived" : "Category archived")}
+                    >
+                      {c.archived ? "Unarchive" : "Archive"}
+                    </DropdownMenuItem>
+                  )}
+                  {!c.isSystem && <DropdownMenuItem onClick={() => run(() => deleteCategory(c.id), "Category deleted")}>Delete</DropdownMenuItem>}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )
+  return (
+    <div className="flex flex-col gap-4">
+      <Button variant="primary" className="self-start" onClick={() => setEditing("new")}>
+        <PlusIcon /> New category
+      </Button>
+      {section("Expense", categories.filter((c) => c.kind === "expense" && !c.archived))}
+      {section("Income", categories.filter((c) => c.kind === "income" && !c.archived))}
+      {section("Archived", categories.filter((c) => c.archived))}
+      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
+          <DialogTitle className="text-xl leading-7 font-bold">{editing === "new" ? "New category" : "Edit category"}</DialogTitle>
+          <CategoryForm
+            key={editing === "new" ? "new" : editing?.id}
+            category={editing && editing !== "new" ? editing : undefined}
+            onDone={() => setEditing(null)}
+          />
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
+function CategoryForm({ category, onDone }: { category?: CategoryOption; onDone: () => void }) {
+  const [f, setF] = useState({
+    name: category?.name ?? "",
+    kind: category?.kind ?? ("expense" as "expense" | "income"),
+    icon: (category?.icon ?? "ellipsis") as IconName,
+    tone: category?.tone ?? ("brand" as Tone),
+  })
+  const [error, setError] = useState<string>()
+  const [pending, start] = useTransition()
+  const set = (patch: Partial<typeof f>) => setF({ ...f, ...patch })
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        start(async () => {
+          const r = await saveCategory(category?.id ?? null, f)
+          if (!r.ok) return setError(r.error)
+          onDone()
+          toast.success(category ? "Category saved" : "Category added")
+        })
+      }}
+    >
+      <Input aria-label="Category name" value={f.name} maxLength={40} autoFocus onChange={(e) => set({ name: e.target.value })} aria-invalid={!!error} />
+      {!category && (
+        <Segmented label="Kind" full value={f.kind} onChange={(kind) => set({ kind })} options={[["expense", "Expense"], ["income", "Income"]]} />
+      )}
+      <Segmented label="Color" full value={f.tone} onChange={(tone) => set({ tone })} options={[["brand", "Teal"], ["peach", "Peach"]]} />
+      <div role="group" aria-label="Icon" className="grid grid-cols-6 gap-2">
+        {CATEGORY_ICONS.map((name) => {
+          const Icon = ICONS[name]
+          return (
+            <button
+              key={name}
+              type="button"
+              aria-label={name.replace(/-\d*$/, "").replace(/-/g, " ")}
+              aria-pressed={f.icon === name}
+              onClick={() => set({ icon: name })}
+              className="grid h-11 place-items-center rounded-md border border-line text-ink-muted transition-colors duration-150 hover:bg-sunken aria-pressed:border-action aria-pressed:bg-brand-soft aria-pressed:text-brand-ink"
+            >
+              <Icon className="size-5" strokeWidth={1.75} />
+            </button>
+          )
+        })}
+      </div>
+      <p role="alert" className="min-h-4 text-xs text-negative">
+        {error}
+      </p>
+      <Button type="submit" variant="primary" className="self-end" disabled={pending || !f.name.trim()}>
+        {category ? "Save" : "Create"}
+      </Button>
+    </form>
+  )
+}
