@@ -5,10 +5,11 @@ import { refresh } from "next/cache"
 import { z } from "zod"
 import { type Tx, withUser } from "@/db"
 import { calendars, eventExceptions, eventReminders, events, notifications } from "@/db/schema"
-import { buildRule, expand, FREQS, REMINDER_MINUTES, WEEKDAYS, wallClock } from "@/lib/agenda"
-import { addDays, formatDue, todayIn, zonedToUtc } from "@/lib/dates"
+import { buildRule, FREQS, REMINDER_MINUTES, WEEKDAYS } from "@/lib/agenda"
+import { addDays, todayIn, zonedToUtc } from "@/lib/dates"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
+import { syncEventReminders } from "@/lib/agenda-db"
 
 type Result = { ok: true } | { ok: false; error: string }
 export type Scope = "all" | "this" | "following"
@@ -17,41 +18,6 @@ async function context() {
   const { userId } = await requireUnlocked()
   const { timezone } = await getSettings(userId)
   return { userId, tz: timezone }
-}
-
-const HORIZON_DAYS = 30
-
-/**
- * AG-07: pending notifications for the next 30 days, rebuilt whenever the event changes.
- * shortcut: later occurrences of long series get theirs from the Phase 8 delivery job (it must top up past 30 days).
- */
-async function syncReminders(tx: Tx, eventId: string, tz: string) {
-  await tx
-    .delete(notifications)
-    .where(and(eq(notifications.sourceType, "events"), eq(notifications.sourceId, eventId), isNull(notifications.sentAt)))
-  const [e] = await tx.select().from(events).where(eq(events.id, eventId))
-  if (!e) return
-  const mins = await tx.select({ m: eventReminders.minutesBefore }).from(eventReminders).where(eq(eventReminders.eventId, eventId))
-  if (!mins.length) return
-  const exceptions = await tx.select().from(eventExceptions).where(eq(eventExceptions.eventId, eventId))
-  const now = Date.now()
-  const until = now + HORIZON_DAYS * 86_400_000
-  const rows = expand(e, exceptions, new Date(now), new Date(until + 86_400_000), tz).flatMap((o) => {
-    const w = wallClock(o.start, tz)
-    return mins
-      .map(({ m }) => new Date(o.start.getTime() - m * 60_000))
-      .filter((at) => at.getTime() > now && at.getTime() <= until)
-      .map((at) => ({
-        userId: e.userId,
-        type: "event" as const,
-        sourceType: "events",
-        sourceId: e.id,
-        title: o.title,
-        body: [formatDue(w.date, o.allDay ? null : w.time, todayIn(tz, at)), o.location].filter(Boolean).join(" · "),
-        scheduledFor: at,
-      }))
-  })
-  if (rows.length) await tx.insert(notifications).values(rows).onConflictDoNothing()
 }
 
 async function setReminders(tx: Tx, userId: string, eventId: string, minutes: number[]) {
@@ -122,7 +88,7 @@ export async function createEvent(input: EventInput): Promise<Result> {
     if (!(await ownCalendar(tx, row.calendarId))) return { ok: false, error: "Calendar not found" }
     const [e] = await tx.insert(events).values({ userId, ...row }).returning({ id: events.id })
     await setReminders(tx, userId, e.id, v.data.reminders)
-    await syncReminders(tx, e.id, tz)
+    await syncEventReminders(tx, e.id, tz)
     refresh()
     return { ok: true }
   })
@@ -166,21 +132,21 @@ export async function updateEvent(id: string, input: EventInput, scope: Scope, o
         .insert(eventExceptions)
         .values({ userId, eventId: e.id, originalStart: original, ...change })
         .onConflictDoUpdate({ target: [eventExceptions.eventId, eventExceptions.originalStart], set: change })
-      await syncReminders(tx, e.id, tz)
+      await syncEventReminders(tx, e.id, tz)
     } else if (t.scope === "following" && original) {
       // AG-06 "This and following": the old series ends, a new one starts here
       await truncate(tx, e, original, tz)
       const [n] = await tx.insert(events).values({ userId, ...row }).returning({ id: events.id })
       await setReminders(tx, userId, n.id, v.data.reminders)
-      await syncReminders(tx, e.id, tz)
-      await syncReminders(tx, n.id, tz)
+      await syncEventReminders(tx, e.id, tz)
+      await syncEventReminders(tx, n.id, tz)
     } else {
       // exceptions are keyed by the rule's start times; a new start or rule makes them stale
       if (row.startsAt.getTime() !== e.startsAt.getTime() || row.recurrenceRule !== e.recurrenceRule)
         await tx.delete(eventExceptions).where(eq(eventExceptions.eventId, e.id))
       await tx.update(events).set(row).where(eq(events.id, e.id))
       await setReminders(tx, userId, e.id, v.data.reminders)
-      await syncReminders(tx, e.id, tz)
+      await syncEventReminders(tx, e.id, tz)
     }
     refresh()
     return { ok: true }
@@ -204,7 +170,7 @@ export async function deleteEvent(id: string, scope: Scope, originalStart: strin
     } else {
       await tx.delete(events).where(eq(events.id, e.id))
     }
-    await syncReminders(tx, e.id, tz)
+    await syncEventReminders(tx, e.id, tz)
     refresh()
     return { ok: true }
   })

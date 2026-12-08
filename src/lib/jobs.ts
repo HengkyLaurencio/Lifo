@@ -1,0 +1,166 @@
+import { timingSafeEqual } from "node:crypto"
+import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm"
+import { sendNotification, type WebPushError } from "web-push"
+import { db, withUser } from "@/db"
+import {
+  budgets,
+  eventReminders,
+  events,
+  notes,
+  notifications,
+  pushDevices,
+  sessions,
+  subscriptionCharges,
+  subscriptions,
+  tasks,
+  transactions,
+  users,
+  userSettings,
+} from "@/db/schema"
+import { syncEventReminders } from "./agenda-db"
+import { daysBetween, timeIn, todayIn } from "./dates"
+import { inQuietHours, notificationHref, quietEndsAt, stripMoney } from "./notify"
+
+const DAY = 86_400_000
+/** A reminder this late is only kept in the notification center, not pushed. */
+const STALE_MS = 60 * 60_000
+
+/** Jobs are called by Vercel Cron / cron-job.org with `Authorization: Bearer $CRON_SECRET`. */
+export function authorized(req: Request) {
+  const secret = process.env.CRON_SECRET
+  const got = req.headers.get("authorization") ?? ""
+  const want = `Bearer ${secret}`
+  return !!secret && got.length === want.length && timingSafeEqual(Buffer.from(got), Buffer.from(want))
+}
+
+// shortcut: one pass over every user, fine for a personal app; batch by pending index when there are thousands
+// `only` limits a run to some users (tests)
+const activeUsers = (only?: string[]) =>
+  db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(isNull(users.deletedAt), only ? inArray(users.id, only) : undefined))
+
+async function settingsOf(tx: Parameters<Parameters<typeof withUser>[1]>[0], userId: string) {
+  const [s] = await tx.select().from(userSettings).where(eq(userSettings.userId, userId))
+  return s
+}
+
+/** Every minute: push due notifications (AC-10 types + quiet hours, AC-11). */
+export async function runSend(now = new Date(), only?: string[]) {
+  const vapid = {
+    subject: process.env.VAPID_SUBJECT ?? "mailto:lifo@example.com",
+    publicKey: process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "",
+    privateKey: process.env.VAPID_PRIVATE_KEY ?? "",
+  }
+  let pushed = 0
+  for (const u of await activeUsers(only)) {
+    const batch = await withUser(u.id, async (tx) => {
+      const s = await settingsOf(tx, u.id)
+      if (!s) return null
+      const due = await tx
+        .select()
+        .from(notifications)
+        .where(and(isNull(notifications.sentAt), lte(notifications.scheduledFor, now)))
+        .orderBy(asc(notifications.scheduledFor))
+        .limit(50)
+      if (!due.length) return null
+
+      // types turned off are never sent (and never shown)
+      const off = due.filter((n) => s.notifyPrefs[n.type] === false).map((n) => n.id)
+      if (off.length) await tx.delete(notifications).where(inArray(notifications.id, off))
+      let ready = due.filter((n) => s.notifyPrefs[n.type] !== false)
+
+      if (inQuietHours(timeIn(s.timezone, now), s.quietStart, s.quietEnd)) {
+        // wait for the end of quiet hours, except reminders for events that start before then
+        const end = quietEndsAt(now, s.timezone, s.quietStart, s.quietEnd).getTime()
+        const ids = ready.filter((n) => n.type === "event" && n.sourceId).map((n) => n.sourceId!)
+        const mins = ids.length
+          ? await tx.select({ eventId: eventReminders.eventId, m: eventReminders.minutesBefore }).from(eventReminders).where(inArray(eventReminders.eventId, ids))
+          : []
+        ready = ready.filter(
+          (n) => n.type === "event" && mins.some((r) => r.eventId === n.sourceId && n.scheduledFor.getTime() + r.m * 60_000 < end),
+        )
+      }
+      if (!ready.length) return null
+
+      // claim before pushing so overlapping runs never send twice
+      const claimed = await tx
+        .update(notifications)
+        .set({ sentAt: now })
+        .where(and(inArray(notifications.id, ready.map((n) => n.id)), isNull(notifications.sentAt)))
+        .returning()
+      const devices = await tx.select().from(pushDevices)
+      return { claimed: claimed.filter((n) => now.getTime() - n.scheduledFor.getTime() < STALE_MS), devices }
+    })
+    if (!batch?.claimed.length || !batch.devices.length || !vapid.privateKey) continue
+
+    const gone = new Set<string>()
+    for (const n of batch.claimed)
+      for (const d of batch.devices) {
+        if (gone.has(d.id)) continue
+        const payload = JSON.stringify({ title: n.title, body: stripMoney(n.body), url: notificationHref(n.sourceType), tag: n.id })
+        try {
+          await sendNotification({ endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.authKey } }, payload, { vapidDetails: vapid, TTL: 3600 })
+          pushed++
+        } catch (e) {
+          const code = (e as WebPushError).statusCode
+          if (code === 404 || code === 410) gone.add(d.id) // the browser dropped the subscription
+        }
+      }
+    if (gone.size) await withUser(u.id, (tx) => tx.delete(pushDevices).where(inArray(pushDevices.id, [...gone])))
+  }
+  return { pushed }
+}
+
+/** Daily: pending charges for bills entering their reminder window (SB rules) + top up event reminders. */
+export async function runBills(now = new Date(), only?: string[]) {
+  let charges = 0
+  for (const u of await activeUsers(only)) {
+    await withUser(u.id, async (tx) => {
+      const s = await settingsOf(tx, u.id)
+      const tz = s?.timezone ?? "Asia/Jakarta"
+      const today = todayIn(tz, now)
+      const subs = await tx.select().from(subscriptions).where(eq(subscriptions.status, "active"))
+      const rows = subs
+        .filter((x) => daysBetween(today, x.nextBillingDate) <= x.reminderDaysBefore)
+        .map((x) => ({ userId: u.id, subscriptionId: x.id, dueDate: x.nextBillingDate, amount: x.amount }))
+      if (rows.length) charges += (await tx.insert(subscriptionCharges).values(rows).onConflictDoNothing().returning({ id: subscriptionCharges.id })).length
+      const recurring = await tx
+        .selectDistinct({ id: events.id })
+        .from(events)
+        .innerJoin(eventReminders, eq(eventReminders.eventId, events.id))
+        .where(isNotNull(events.recurrenceRule))
+      for (const e of recurring) await syncEventReminders(tx, e.id, tz)
+    })
+  }
+  return { charges }
+}
+
+/** Daily: Trash older than 30 days, expired sessions, and accounts deleted 30+ days ago (AC-15). */
+export async function runPurge(now = new Date(), only?: string[]) {
+  const cutoff = new Date(now.getTime() - 30 * DAY)
+  for (const u of await activeUsers(only))
+    await withUser(u.id, async (tx) => {
+      await tx.delete(tasks).where(lt(tasks.deletedAt, cutoff))
+      await tx.delete(notes).where(lt(notes.deletedAt, cutoff))
+      await tx.delete(transactions).where(lt(transactions.deletedAt, cutoff))
+    })
+  const gone = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(lt(users.deletedAt, cutoff), only ? inArray(users.id, only) : undefined))
+  for (const u of gone) await purgeUser(u.id)
+  if (!only) await db.delete(sessions).where(lt(sessions.expiresAt, now))
+  return { users: gone.length }
+}
+
+/** Permanently delete one user. Rows that RESTRICT wallets/categories go first, then the cascade does the rest. */
+export async function purgeUser(userId: string) {
+  await withUser(userId, async (tx) => {
+    await tx.delete(transactions).where(sql`true`)
+    await tx.delete(subscriptions).where(sql`true`)
+    await tx.delete(budgets).where(sql`true`)
+  })
+  await db.delete(users).where(eq(users.id, userId))
+}

@@ -1,14 +1,15 @@
 import { BellIcon, SearchIcon } from "lucide-react"
 import Link from "next/link"
 import { Avatar } from "@/components/avatar"
+import { unreadCount } from "@/lib/notify-db"
 import { requireUnlocked } from "@/lib/session"
 
 /**
  * PageHeader: eyebrow + Bricolage title, then search, notifications, avatar.
- * The notification center (AC-09) comes in a later phase.
  */
 export async function PageHeader({ eyebrow, children }: { eyebrow: string; children: React.ReactNode }) {
-  const { user } = await requireUnlocked()
+  const { user, userId } = await requireUnlocked()
+  const unread = await unreadCount(userId)
   return (
     <header className="flex items-center gap-3">
       <div className="min-w-0 flex-1">
@@ -32,15 +33,14 @@ export async function PageHeader({ eyebrow, children }: { eyebrow: string; child
       >
         <SearchIcon className="size-5" strokeWidth={1.75} />
       </Link>
-      <button
-        type="button"
-        disabled
-        aria-label="Notifications"
-        title="Notification center is coming in a later phase"
-        className="grid size-10 place-items-center rounded-full border border-line bg-surface disabled:cursor-not-allowed"
+      <Link
+        href="/notifications"
+        aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
+        className="relative grid size-10 place-items-center rounded-full border border-line bg-surface"
       >
         <BellIcon className="size-5" strokeWidth={1.75} />
-      </button>
+        {unread > 0 && <span aria-hidden="true" className="absolute top-2 right-2.5 size-2 rounded-full bg-orange ring-2 ring-surface" />}
+      </Link>
       <Link href="/settings" aria-label="Account settings" className="rounded-full md:hidden">
         <Avatar name={user.name} image={user.image} />
       </Link>

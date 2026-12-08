@@ -5,7 +5,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api"
 import { nextCookies } from "better-auth/next-js"
 import { and, eq, gt, isNull, ne } from "drizzle-orm"
-import { db } from "@/db"
+import { db, withUser } from "@/db"
 import * as schema from "@/db/schema"
 import { lockState } from "@/lib/pin"
 import { seedUser } from "@/lib/seed"
@@ -104,6 +104,19 @@ export const auth = betterAuth({
         // PIN, other sessions and all biometrics; the user is sent to create a new PIN.
         after: async (session) => {
           const tenMinAgo = new Date(Date.now() - 10 * 60_000)
+          // AC-15: a Google sign-in ≤ 10 minutes after confirming deletion with the PIN deletes the
+          // account: locked (restorable for 30 days, then purged), every device signed out.
+          const [deleted] = await db
+            .update(schema.users)
+            .set({ deletedAt: new Date(), deleteRequestedAt: null })
+            .where(and(eq(schema.users.id, session.userId), gt(schema.users.deleteRequestedAt, tenMinAgo)))
+            .returning({ id: schema.users.id })
+          if (deleted) {
+            await withUser(session.userId, (tx) => tx.delete(schema.pushDevices))
+            await db.delete(schema.passkeys).where(eq(schema.passkeys.userId, session.userId))
+            await db.delete(schema.sessions).where(eq(schema.sessions.userId, session.userId))
+            return
+          }
           const [reset] = await db
             .update(schema.users)
             .set({ pinHash: null, pinResetRequestedAt: null, pinFailedCount: 0, pinLockedUntil: null })

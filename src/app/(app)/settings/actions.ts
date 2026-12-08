@@ -5,6 +5,7 @@ import { refresh } from "next/cache"
 import { z } from "zod"
 import { withUser, db } from "@/db"
 import { passkeys, sessions, userSettings, users } from "@/db/schema"
+import { checkPin, type PinResult } from "@/lib/pin-check"
 import { requireUnlocked } from "@/lib/session"
 
 type Result = { ok: true } | { ok: false; error: string }
@@ -58,4 +59,15 @@ export async function disableBiometric(): Promise<Result> {
   await db.delete(passkeys).where(and(eq(passkeys.sessionId, sessionId), eq(passkeys.userId, userId)))
   refresh()
   return { ok: true }
+}
+
+/**
+ * AC-15 step 1: the PIN confirms the request. The client then signs in with Google again;
+ * that fresh sign-in (≤ 10 minutes) deletes the account (see the session hook in lib/auth).
+ */
+export async function requestAccountDeletion(pin: string): Promise<PinResult> {
+  const { userId, sessionId } = await requireUnlocked()
+  const r = await checkPin(userId, sessionId, pin)
+  if (r.ok) await db.update(users).set({ deleteRequestedAt: new Date() }).where(eq(users.id, userId))
+  return r
 }

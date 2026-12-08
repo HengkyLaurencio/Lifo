@@ -18,13 +18,14 @@ export const getAuthState = cache(async () => {
       lastSeenAt: sessions.lastSeenAt,
       pinHash: users.pinHash,
       nickname: users.nickname,
+      deletedAt: users.deletedAt,
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(eq(sessions.id, s.session.id))
   if (!row) return null
   const state = lockState({ hasPin: !!row.pinHash, unlockedAt: row.unlockedAt, lastSeenAt: row.lastSeenAt, now: new Date() })
-  return { user: { ...s.user, nickname: row.nickname }, session: s.session, lastSeenAt: row.lastSeenAt, state }
+  return { user: { ...s.user, nickname: row.nickname }, session: s.session, lastSeenAt: row.lastSeenAt, state, deletedAt: row.deletedAt }
 })
 
 export type AuthState = NonNullable<Awaited<ReturnType<typeof getAuthState>>>
@@ -46,11 +47,12 @@ export async function markLocked(sessionId: string) {
 
 /**
  * Required in every layout/page/action that reads or writes user data.
- * Signed out → /sign-in, no PIN yet → /create-pin, locked → /unlock.
+ * Signed out → /sign-in, deleted account → /restore, no PIN yet → /create-pin, locked → /unlock.
  */
 export async function requireUnlocked() {
   const a = await getAuthState()
   if (!a) redirect("/sign-in")
+  if (a.deletedAt) redirect("/restore")
   if (a.state === "no-pin") redirect("/create-pin")
   if (a.state === "locked") redirect("/unlock")
   await touch(a)
@@ -72,5 +74,6 @@ export async function biometricAvailable(sessionId: string) {
 export async function requireSignedIn() {
   const a = await getAuthState()
   if (!a) redirect("/sign-in")
+  if (a.deletedAt) redirect("/restore")
   return a
 }

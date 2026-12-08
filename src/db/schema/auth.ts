@@ -23,6 +23,9 @@ export const users = pgTable("users", {
   /** "Forgot PIN" requested; valid for 10 minutes for the next Google sign-in */
   pinResetRequestedAt: ts(),
   onboardedAt: ts(),
+  /** AC-15: PIN confirmed for deletion; the next Google sign-in (≤ 10 minutes) deletes the account */
+  deleteRequestedAt: ts(),
+  /** AC-15: deleted (locked, restorable); the purge job removes the account 30 days later */
   deletedAt: ts(),
 })
 

@@ -1,24 +1,56 @@
 "use client"
 
-import { FingerprintIcon } from "lucide-react"
+import { BellRingIcon, FingerprintIcon } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useState, useTransition } from "react"
 import { PinInput } from "@/components/pin-input"
 import { Button } from "@/components/ui/button"
 import { biometricSupported, enableBiometric } from "@/lib/biometric"
 import { pinSchema } from "@/lib/pin"
+import { enablePush, pushSupported } from "@/lib/push-client"
 import { createPin } from "../actions"
 
-/** AC-05 step 1: PIN twice → offer biometrics if the device supports it → Today. */
+/** AC-05: PIN twice → offer biometrics if the device supports it → notification permission → Today. */
 export function CreatePinFlow() {
   const router = useRouter()
-  const [step, setStep] = useState<"first" | "confirm" | "biometric">("first")
+  const [step, setStep] = useState<"first" | "confirm" | "biometric" | "notify">("first")
   const [first, setFirst] = useState("")
   const [value, setValue] = useState("")
   const [error, setError] = useState<string>()
   const [pending, start] = useTransition()
 
-  const done = () => router.replace("/")
+  const home = () => router.replace("/")
+  // AC-05 step 3; the first finance account (step 2) is asked on Today/Finance until one exists
+  const done = () => (pushSupported() && Notification.permission === "default" ? (setError(undefined), setStep("notify")) : home())
+
+  if (step === "notify")
+    return (
+      <>
+        <span className="grid size-14 place-items-center rounded-full bg-brand-soft text-brand-ink">
+          <BellRingIcon className="size-[26px]" />
+        </span>
+        <Heading title="Turn on reminders?" text="Get a nudge for task deadlines, events and bills, even when Lifo is closed." />
+        <p role="alert" className="min-h-5 text-sm text-negative">{error}</p>
+        <div className="flex w-full flex-col gap-2">
+          <Button
+            variant="primary"
+            disabled={pending}
+            onClick={() =>
+              start(async () => {
+                const r = await enablePush()
+                if (r === "ok" || r === "denied") home()
+                else setError("That didn't work. You can turn it on later in Settings.")
+              })
+            }
+          >
+            Turn on
+          </Button>
+          <Button variant="ghost" onClick={home}>
+            Not now
+          </Button>
+        </div>
+      </>
+    )
 
   if (step === "biometric")
     return (

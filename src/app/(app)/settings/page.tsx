@@ -7,6 +7,8 @@ import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { deviceLabel } from "@/lib/device"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
+import { DeleteAccount, ExportData } from "./data-settings"
+import { NotificationSettings } from "./notification-settings"
 import { BiometricSwitch, ChangePin, DeviceList, NicknameForm, RegionalForm, SignOutButton, ThemeForm } from "./settings-forms"
 
 export const metadata: Metadata = { title: "Settings · Lifo" }
@@ -43,6 +45,17 @@ export default async function SettingsPage() {
         <Card title="Regional">
           <RegionalForm timezone={settings.timezone} weekStart={settings.weekStart} zones={Intl.supportedValuesOf("timeZone")} />
         </Card>
+        <Card title="Notifications">
+          <NotificationSettings
+            initial={{
+              task: settings.notifyPrefs.task,
+              event: settings.notifyPrefs.event,
+              subscription: settings.notifyPrefs.subscription,
+              quietStart: settings.quietStart.slice(0, 5),
+              quietEnd: settings.quietEnd.slice(0, 5),
+            }}
+          />
+        </Card>
         <Card title="Security">
           <ChangePin />
           <BiometricSwitch enabled={devices.some((d) => d.id === sessionId && d.passkeyId)} />
@@ -59,6 +72,10 @@ export default async function SettingsPage() {
             timezone={settings.timezone}
           />
           <SignOutButton />
+        </Card>
+        <Card title="Your data" className="lg:col-span-2">
+          <ExportData />
+          <DeleteAccount />
         </Card>
       </div>
     </>
