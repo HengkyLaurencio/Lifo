@@ -1,0 +1,21 @@
+<!-- @dsCard group="Aksi" height=80 -->
+<!doctype html>
+<html>
+<head><link rel="stylesheet" href="../../tokens.css"><link rel="stylesheet" href="../bundle.css"><script>(onhashchange=()=>document.documentElement.dataset.theme=location.hash.slice(1)||"light")()</script><meta charset="utf-8"><title>Segmented</title></head>
+<body>
+<div class="hr-row">
+  <div class="hr-seg" role="group" aria-label="Jenis transaksi">
+    <button aria-pressed="true">Semua</button>
+    <button aria-pressed="false">Pemasukan</button>
+    <button aria-pressed="false">Pengeluaran</button>
+  </div>
+</div>
+<script>
+  var g = document.querySelector('.hr-seg');
+  g.addEventListener('click', function (e) {
+    if (e.target.tagName !== 'BUTTON') return;
+    g.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', b === e.target); });
+  });
+</script>
+</body>
+</html>

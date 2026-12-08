@@ -1,0 +1,13 @@
+<!-- @dsCard group="Form" height=170 -->
+<!doctype html>
+<html lang="id">
+<head><link rel="stylesheet" href="../../tokens.css"><link rel="stylesheet" href="../bundle.css"><script>(onhashchange=()=>document.documentElement.dataset.theme=location.hash.slice(1)||"light")()</script><meta charset="utf-8"><title>Switch</title>
+</head>
+<body>
+<div class="hr-stack" style="gap:0"><div class="hr-card" style="padding:4px 20px">
+<div class="hr-setting"><div style="flex:1"><div class="hr-task-title">Pengingat tugas</div><div class="hr-task-meta">30 menit sebelum tenggat</div></div><button class="hr-switch" role="switch" aria-checked="true" aria-label="Pengingat tugas"></button></div>
+<div class="hr-setting"><div style="flex:1"><div class="hr-task-title">Ringkasan mingguan</div><div class="hr-task-meta">Setiap Minggu malam</div></div><button class="hr-switch" role="switch" aria-checked="false" aria-label="Ringkasan mingguan"></button></div>
+</div></div>
+<script>document.querySelectorAll('.hr-switch').forEach(function (s) { s.addEventListener('click', function () { s.setAttribute('aria-checked', s.getAttribute('aria-checked') !== 'true'); }); });</script>
+</body>
+</html>

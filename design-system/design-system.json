@@ -1,0 +1,20 @@
+{
+  "v": 3,
+  "assetGroups": {},
+  "blobs": {},
+  "createdOnFiles": {
+    "at": "2026-12-08T10:00:00Z",
+    "v": 1
+  },
+  "docs": {
+    "readme": "project/README.md",
+    "sections": []
+  },
+  "groups": [],
+  "lastChange": "Palet dipangkas ke teal, peach, oranye, slate (referensi Circle); logo Lifo; kartu tema terang/gelap.",
+  "layout": "files",
+  "libraries": [],
+  "namespace": "Lifo",
+  "sections": {},
+  "title": "Lifo Design System"
+}

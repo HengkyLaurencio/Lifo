@@ -1,0 +1,13 @@
+<!-- @dsCard group="Form" height=230 -->
+<!doctype html>
+<html lang="id">
+<head><link rel="stylesheet" href="../../tokens.css"><link rel="stylesheet" href="../bundle.css"><script>(onhashchange=()=>document.documentElement.dataset.theme=location.hash.slice(1)||"light")()</script><meta charset="utf-8"><title>Input</title>
+</head>
+<body>
+<div class="hr-row" style="align-items:flex-start;gap:24px">
+<div class="hr-field" style="width:240px"><label class="hr-field-label" for="a">Judul tugas</label><input id="a" class="hr-input" placeholder="mis. Revisi bab 3"><span class="hr-field-hint">Maksimal 80 karakter.</span></div>
+<div class="hr-field" style="width:240px"><label class="hr-field-label" for="b">Nominal</label><input id="b" class="hr-input is-error" value="Rp0" aria-invalid="true"><span class="hr-field-hint is-error">Nominal harus lebih dari Rp0.</span></div>
+<label class="hr-search" style="width:260px;margin-top:24px"><svg class="hr-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><input class="hr-input" placeholder="Cari tugas, catatan…" aria-label="Cari"></label>
+</div>
+</body>
+</html>

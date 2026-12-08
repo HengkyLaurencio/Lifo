@@ -1,0 +1,31 @@
+<!-- @dsCard group="List" height=232 -->
+<!doctype html>
+<html>
+<head><link rel="stylesheet" href="../../tokens.css"><link rel="stylesheet" href="../bundle.css"><script>(onhashchange=()=>document.documentElement.dataset.theme=location.hash.slice(1)||"light")()</script><meta charset="utf-8"><title>TaskItem</title></head>
+<body>
+<div class="hr-stack">
+  <div class="hr-task" data-done>
+    <button class="hr-check" role="checkbox" aria-checked="true" aria-label="Selesai"><svg class="hr-ico" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></button>
+    <div class="hr-task-body"><div class="hr-task-title">Kirim laporan magang</div><div class="hr-task-meta">Hari ini, 10.00</div></div>
+  </div>
+  <div class="hr-task">
+    <button class="hr-check" role="checkbox" aria-checked="false" aria-label="Tandai selesai"><svg class="hr-ico" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></button>
+    <div class="hr-task-body"><div class="hr-task-title">Belanja bulanan</div><div class="hr-task-meta">Hari ini, 18.00</div></div>
+    <span class="hr-chip hr-tone-peach">Pribadi</span>
+  </div>
+  <div class="hr-task">
+    <button class="hr-check" role="checkbox" aria-checked="false" aria-label="Tandai selesai"><svg class="hr-ico" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></button>
+    <div class="hr-task-body"><div class="hr-task-title">Bayar tagihan listrik</div><div class="hr-task-meta is-late">Terlambat · kemarin</div></div>
+  </div>
+</div>
+<script>
+  document.querySelectorAll('.hr-check').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var on = b.getAttribute('aria-checked') !== 'true';
+      b.setAttribute('aria-checked', on);
+      b.closest('.hr-task').toggleAttribute('data-done', on);
+    });
+  });
+</script>
+</body>
+</html>
