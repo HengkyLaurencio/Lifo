@@ -1,0 +1,488 @@
+"use client"
+
+import { MoreHorizontalIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { useState, useTransition } from "react"
+import { toast } from "sonner"
+import { Segmented } from "@/components/segmented"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { Input } from "@/components/ui/input"
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
+import { Switch } from "@/components/ui/switch"
+import { addDays, daysBetween } from "@/lib/dates"
+import { REMINDER_MINUTES, WEEKDAYS, type Freq, type Weekday } from "@/lib/agenda"
+import { cn } from "@/lib/utils"
+import { createEvent, deleteCalendar, deleteEvent, saveCalendar, setCalendarVisible, updateEvent, type Scope } from "./actions"
+
+export type EventForm = {
+  title: string
+  location: string
+  description: string
+  calendarId: string
+  allDay: boolean
+  startDate: string
+  startTime: string
+  endDate: string
+  endTime: string
+  freq: Freq
+  days: Weekday[]
+  until: string
+  reminders: number[]
+}
+export type EventView = {
+  key: string
+  eventId: string
+  originalStart: string | null
+  recurring: boolean
+  tone: "brand" | "peach"
+  title: string
+  time: string
+  meta: string
+  isNow: boolean
+  form: EventForm
+}
+type CalendarOption = { id: string; name: string; tone: "brand" | "peach"; isDefault: boolean; isVisible: boolean }
+
+const fieldLabel = "text-[13px] leading-[18px] font-semibold"
+const hint = "text-xs leading-4 text-ink-muted"
+const select =
+  "h-11 w-full rounded-sm border border-line-strong bg-surface px-4 text-[15px] text-ink focus:border-ring focus:outline-2 focus:outline-offset-1 focus:outline-ring disabled:cursor-not-allowed disabled:opacity-45"
+// the Segmented look, for multi-select toggles
+const track = "flex flex-wrap gap-1 rounded-[22px] bg-sunken p-1"
+const pill =
+  "h-9 flex-1 rounded-full px-2 text-sm font-semibold whitespace-nowrap text-ink-muted transition-colors duration-150 aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-card"
+const FREQ_LABELS: [Freq, string][] = [
+  ["none", "Does not repeat"],
+  ["daily", "Every day"],
+  ["weekly", "Every week"],
+  ["monthly", "Every month"],
+  ["yearly", "Every year"],
+]
+const DAY_LABELS: Record<Weekday, string> = { SU: "S", MO: "M", TU: "T", WE: "W", TH: "T", FR: "F", SA: "S" }
+const DAY_NAMES: Record<Weekday, string> = { SU: "Sunday", MO: "Monday", TU: "Tuesday", WE: "Wednesday", TH: "Thursday", FR: "Friday", SA: "Saturday" }
+const reminderLabel = (m: number) => (m === 0 ? "At start" : m === 1440 ? "1 day" : m === 60 ? "1 hr" : `${m} min`)
+
+const floating = (d: string, t: string) => Date.parse(`${d}T${t}:00Z`)
+const fromFloating = (ms: number) => {
+  const iso = new Date(ms).toISOString()
+  return { date: iso.slice(0, 10), time: iso.slice(11, 16) }
+}
+
+/** AG-02/03: one timeline row (design-system/components/Agenda .hr-event); opens the event sheet. */
+export function EventRow({ ev, calendars }: { ev: EventView; calendars: CalendarOption[] }) {
+  const [open, setOpen] = useState(false)
+  const dot = ev.tone === "peach" ? "border-peach-ink" : "border-brand-ink"
+  return (
+    <li className="relative pb-4 last:pb-0 [&:not(:last-child)]:before:absolute [&:not(:last-child)]:before:top-[18px] [&:not(:last-child)]:before:bottom-0.5 [&:not(:last-child)]:before:left-[81px] [&:not(:last-child)]:before:w-0.5 [&:not(:last-child)]:before:rounded-full [&:not(:last-child)]:before:bg-line">
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="grid w-full grid-cols-[64px_12px_1fr] gap-x-3 rounded-sm text-left"
+        aria-label={`${ev.title}, ${ev.time}${ev.isNow ? ", happening now" : ""}`}
+      >
+        <span className="text-[13px] leading-5 font-semibold text-ink-muted tabular-nums">{ev.time}</span>
+        <span
+          aria-hidden="true"
+          className={cn("mt-1 size-3 rounded-full border-[3px]", dot, ev.isNow && (ev.tone === "peach" ? "bg-peach-ink" : "bg-brand-ink"))}
+        />
+        <span className="min-w-0">
+          <span className="block truncate text-[15px] leading-5 font-semibold">{ev.title}</span>
+          {ev.meta && <span className="block truncate text-[13px] leading-[18px] text-ink-muted">{ev.meta}</span>}
+        </span>
+      </button>
+      <EventSheet key={String(open)} open={open} onOpenChange={setOpen} initial={ev.form} calendars={calendars} event={ev} />
+    </li>
+  )
+}
+
+/** AG-01. `autoOpen` comes from the FAB's "Add event" (/agenda?new=1). */
+export function NewEventButton({ initial, calendars, autoOpen }: { initial: EventForm; calendars: CalendarOption[]; autoOpen: boolean }) {
+  const [open, setOpen] = useState(autoOpen)
+  const router = useRouter()
+  const pathname = usePathname()
+  const params = useSearchParams()
+  return (
+    <>
+      <Button variant="primary" onClick={() => setOpen(true)}>
+        <PlusIcon /> New event
+      </Button>
+      <EventSheet
+        key={String(open)}
+        open={open}
+        onOpenChange={(o) => {
+          setOpen(o)
+          if (!o && params.has("new")) {
+            const next = new URLSearchParams(params)
+            next.delete("new")
+            router.replace(`${pathname}?${next}`)
+          }
+        }}
+        initial={initial}
+        calendars={calendars}
+      />
+    </>
+  )
+}
+
+function EventSheet({
+  open,
+  onOpenChange,
+  initial,
+  calendars,
+  event,
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  initial: EventForm
+  calendars: CalendarOption[]
+  event?: EventView
+}) {
+  const [f, setF] = useState(initial)
+  const [error, setError] = useState<string>()
+  const [asking, setAsking] = useState<"save" | "delete" | null>(null)
+  const [pending, start] = useTransition()
+  const set = (patch: Partial<EventForm>) => setF({ ...f, ...patch })
+
+  // moving the start keeps the duration
+  const moveStart = (patch: Partial<Pick<EventForm, "startDate" | "startTime">>) => {
+    const next = { ...f, ...patch }
+    if (!next.startDate || !next.startTime) return setF(next)
+    const length = floating(f.endDate, f.endTime) - floating(f.startDate, f.startTime)
+    const end = fromFloating(floating(next.startDate, next.startTime) + (length > 0 ? length : 3_600_000))
+    setF({ ...next, endDate: f.allDay ? addDays(next.startDate, daysBetween(f.startDate, f.endDate)) : end.date, endTime: f.allDay ? f.endTime : end.time })
+  }
+
+  const run = (fn: () => Promise<{ ok: boolean; error?: string }>, done: string) =>
+    start(async () => {
+      const r = await fn()
+      if (!r.ok) {
+        setAsking(null)
+        return setError(r.error)
+      }
+      setAsking(null)
+      onOpenChange(false)
+      toast.success(done)
+    })
+
+  const save = (scope: Scope) =>
+    run(() => (event ? updateEvent(event.eventId, f, scope, event.originalStart) : createEvent(f)), event ? "Event saved" : "Event added")
+  const remove = (scope: Scope) => event && run(() => deleteEvent(event.eventId, scope, event.originalStart), "Event deleted")
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="bottom" className="mx-auto max-h-[90dvh] max-w-lg gap-4 overflow-y-auto px-5 pt-3">
+        <span aria-hidden="true" className="mx-auto h-1 w-10 flex-none rounded-full bg-line-strong" />
+        <SheetTitle className="text-xl leading-7 font-bold text-ink">{event ? "Edit event" : "New event"}</SheetTitle>
+        <SheetDescription className="sr-only">Title, time, repeat and reminders</SheetDescription>
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (event?.recurring && event.originalStart) setAsking("save")
+            else save("all")
+          }}
+        >
+          <label className="flex flex-col gap-1.5">
+            <span className={fieldLabel}>Title</span>
+            <Input value={f.title} maxLength={500} autoFocus={!event} onChange={(e) => set({ title: e.target.value })} />
+          </label>
+          <label className="flex items-center justify-between gap-3">
+            <span className={fieldLabel}>All day</span>
+            <Switch checked={f.allDay} onCheckedChange={(allDay) => set({ allDay })} />
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1.5">
+              <span className={fieldLabel}>Starts</span>
+              <input type="date" required className={select} value={f.startDate} onChange={(e) => moveStart({ startDate: e.target.value })} />
+            </label>
+            {!f.allDay && (
+              <label className="flex flex-col gap-1.5">
+                <span className={fieldLabel}>
+                  <span className="sr-only">Start </span>Time
+                </span>
+                <input type="time" required className={select} value={f.startTime} onChange={(e) => moveStart({ startTime: e.target.value })} />
+              </label>
+            )}
+            <label className="flex flex-col gap-1.5">
+              <span className={fieldLabel}>Ends</span>
+              <input type="date" required className={select} value={f.endDate} onChange={(e) => set({ endDate: e.target.value })} />
+            </label>
+            {!f.allDay && (
+              <label className="flex flex-col gap-1.5">
+                <span className={fieldLabel}>
+                  <span className="sr-only">End </span>Time
+                </span>
+                <input type="time" required className={select} value={f.endTime} onChange={(e) => set({ endTime: e.target.value })} />
+              </label>
+            )}
+          </div>
+          <label className="flex flex-col gap-1.5">
+            <span className={fieldLabel}>Location or link</span>
+            <Input value={f.location} maxLength={500} onChange={(e) => set({ location: e.target.value })} />
+          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="flex flex-col gap-1.5">
+              <span className={fieldLabel}>Calendar</span>
+              <select className={select} value={f.calendarId} onChange={(e) => set({ calendarId: e.target.value })}>
+                {calendars.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <span className={fieldLabel}>Repeat</span>
+              <select className={select} value={f.freq} onChange={(e) => set({ freq: e.target.value as Freq })}>
+                {FREQ_LABELS.map(([v, label]) => (
+                  <option key={v} value={v}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {f.freq === "weekly" && (
+            <div className="flex flex-col gap-1.5">
+              <span className={fieldLabel}>On</span>
+              <div role="group" aria-label="Repeat on" className={track}>
+                {WEEKDAYS.map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    aria-label={DAY_NAMES[d]}
+                    aria-pressed={f.days.includes(d)}
+                    className={pill}
+                    onClick={() => set({ days: f.days.includes(d) ? f.days.filter((x) => x !== d) : [...f.days, d] })}
+                  >
+                    {DAY_LABELS[d]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {f.freq !== "none" && (
+            <label className="flex flex-col gap-1.5">
+              <span className={fieldLabel}>Repeat until</span>
+              <input type="date" className={select} value={f.until} min={f.startDate} onChange={(e) => set({ until: e.target.value })} />
+              <span className={hint}>{f.until ? "" : "Leave empty to repeat forever."}</span>
+            </label>
+          )}
+          <div className="flex flex-col gap-1.5">
+            <span className={fieldLabel}>Reminders</span>
+            <div role="group" aria-label="Reminders" className={track}>
+              {REMINDER_MINUTES.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={f.reminders.includes(m)}
+                  aria-label={m === 0 ? "At start" : `${reminderLabel(m)} before`}
+                  className={pill}
+                  onClick={() => set({ reminders: f.reminders.includes(m) ? f.reminders.filter((x) => x !== m) : [...f.reminders, m] })}
+                >
+                  {reminderLabel(m)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <label className="flex flex-col gap-1.5">
+            <span className={fieldLabel}>Notes</span>
+            <textarea
+              value={f.description}
+              maxLength={10_000}
+              rows={3}
+              onChange={(e) => set({ description: e.target.value })}
+              className="w-full rounded-sm border border-line-strong bg-surface px-4 py-2.5 text-[15px] text-ink focus:border-ring focus:outline-2 focus:outline-offset-1 focus:outline-ring"
+            />
+          </label>
+          <p role="alert" className="min-h-4 text-xs text-negative">
+            {error}
+          </p>
+          <div className="flex items-center justify-between gap-2">
+            {event ? (
+              <Button type="button" variant="ghost" onClick={() => setAsking("delete")} disabled={pending}>
+                <Trash2Icon /> Delete
+              </Button>
+            ) : (
+              <span />
+            )}
+            <Button type="submit" variant="primary" disabled={pending || !f.title.trim()}>
+              Save
+            </Button>
+          </div>
+        </form>
+        <ScopeDialog
+          open={!!asking}
+          onOpenChange={(o) => !o && setAsking(null)}
+          pending={pending}
+          kind={asking ?? "save"}
+          recurring={!!event?.recurring && !!event.originalStart}
+          onPick={(scope) => (asking === "delete" ? remove(scope) : save(scope))}
+        />
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+/** AG-06: "Only this one" or "This and following"; a plain confirmation for one-off deletes. */
+function ScopeDialog({
+  open,
+  onOpenChange,
+  pending,
+  kind,
+  recurring,
+  onPick,
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  pending: boolean
+  kind: "save" | "delete"
+  recurring: boolean
+  onPick: (scope: Scope) => void
+}) {
+  const del = kind === "delete"
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogTitle className="text-xl leading-7 font-bold">
+          {recurring ? (del ? "Delete recurring event" : "Save recurring event") : "Delete event?"}
+        </DialogTitle>
+        <DialogDescription className="text-sm text-ink-muted">
+          {recurring
+            ? del
+              ? "Delete only this occurrence, or this one and every one after it."
+              : "Only this one changes its title, place and time; the repeat, calendar, notes and reminders stay with the series."
+            : "This can't be undone."}
+        </DialogDescription>
+        <div className="flex flex-col gap-2">
+          {recurring ? (
+            <>
+              <Button variant={del ? "default" : "primary"} disabled={pending} onClick={() => onPick("this")}>
+                Only this one
+              </Button>
+              <Button variant={del ? "destructive" : "default"} disabled={pending} onClick={() => onPick("following")}>
+                This and following
+              </Button>
+            </>
+          ) : (
+            <Button variant="destructive" disabled={pending} onClick={() => onPick("all")}>
+              Delete
+            </Button>
+          )}
+          <Button variant="ghost" disabled={pending} onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** AG-04: calendars with show/hide, add, rename, delete. */
+export function CalendarList({ calendars }: { calendars: CalendarOption[] }) {
+  const [editing, setEditing] = useState<CalendarOption | "new" | null>(null)
+  const [deleting, setDeleting] = useState<CalendarOption | null>(null)
+  const [pending, start] = useTransition()
+  const run = (fn: () => Promise<{ ok: boolean; error?: string }>, done?: string, after?: () => void) =>
+    start(async () => {
+      const r = await fn()
+      if (!r.ok) return void toast.error(r.error ?? "Something went wrong")
+      after?.()
+      if (done) toast.success(done)
+    })
+  return (
+    <section aria-labelledby="calendars-title" className="flex flex-col gap-2 rounded-lg bg-surface p-5 shadow-card">
+      <div className="flex items-center justify-between">
+        <h2 id="calendars-title" className="text-base leading-6 font-bold">
+          Calendars
+        </h2>
+        <Button variant="ghost" size="icon" aria-label="New calendar" onClick={() => setEditing("new")}>
+          <PlusIcon />
+        </Button>
+      </div>
+      <ul className="flex flex-col gap-1">
+        {calendars.map((c) => (
+          <li key={c.id} className="flex h-11 items-center gap-3">
+            <span aria-hidden="true" className={cn("size-3 flex-none rounded-full", c.tone === "peach" ? "bg-peach-ink" : "bg-brand-ink")} />
+            <span className="min-w-0 flex-1 truncate text-sm font-semibold">{c.name}</span>
+            <Switch
+              aria-label={`Show ${c.name}`}
+              checked={c.isVisible}
+              disabled={pending}
+              onCheckedChange={(v) => run(() => setCalendarVisible(c.id, v))}
+            />
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`${c.name} options`} />}>
+                <MoreHorizontalIcon />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="w-44">
+                <DropdownMenuItem onClick={() => setEditing(c)}>Edit</DropdownMenuItem>
+                {!c.isDefault && <DropdownMenuItem onClick={() => setDeleting(c)}>Delete</DropdownMenuItem>}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </li>
+        ))}
+      </ul>
+      <CalendarDialog
+        key={editing === "new" ? "new" : (editing?.id ?? "closed")}
+        calendar={editing}
+        onOpenChange={(o) => !o && setEditing(null)}
+      />
+      <Dialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
+        <DialogContent>
+          <DialogTitle className="text-xl leading-7 font-bold">Delete {deleting?.name}?</DialogTitle>
+          <DialogDescription className="text-sm text-ink-muted">Every event in this calendar is deleted too. This can&apos;t be undone.</DialogDescription>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setDeleting(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={pending}
+              onClick={() => deleting && run(() => deleteCalendar(deleting.id), "Calendar deleted", () => setDeleting(null))}
+            >
+              Delete
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </section>
+  )
+}
+
+function CalendarDialog({ calendar, onOpenChange }: { calendar: CalendarOption | "new" | null; onOpenChange: (o: boolean) => void }) {
+  const existing = calendar && calendar !== "new" ? calendar : null
+  const [name, setName] = useState(existing?.name ?? "")
+  const [tone, setTone] = useState<"brand" | "peach">(existing?.tone ?? "brand")
+  const [error, setError] = useState<string>()
+  const [pending, start] = useTransition()
+  return (
+    <Dialog open={!!calendar} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogTitle className="text-xl leading-7 font-bold">{existing ? "Edit calendar" : "New calendar"}</DialogTitle>
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            start(async () => {
+              const r = await saveCalendar(existing?.id ?? null, { name, tone })
+              if (!r.ok) return setError(r.error)
+              onOpenChange(false)
+            })
+          }}
+        >
+          <Input aria-label="Calendar name" value={name} maxLength={50} autoFocus onChange={(e) => setName(e.target.value)} aria-invalid={!!error} />
+          <Segmented label="Color" full value={tone} onChange={setTone} options={[["brand", "Teal"], ["peach", "Peach"]]} />
+          <p role="alert" className="min-h-4 text-xs text-negative">
+            {error}
+          </p>
+          <Button type="submit" variant="primary" className="self-end" disabled={pending || !name.trim()}>
+            {existing ? "Save" : "Create"}
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}

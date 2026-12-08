@@ -1,6 +1,7 @@
 "use client"
 
 import { CalendarPlusIcon, CheckSquareIcon, NotebookPenIcon, PlusIcon, ReceiptIcon } from "lucide-react"
+import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { toast } from "sonner"
 import { QuickAddTask } from "@/app/(app)/todo/todo-client"
@@ -12,7 +13,7 @@ import { cn } from "@/lib/utils"
 const ACTIONS = [
   { id: "task", label: "Add task", icon: CheckSquareIcon, tone: "brand" },
   { id: null, label: "Log transaction", icon: ReceiptIcon, tone: "peach" },
-  { id: null, label: "Add event", icon: CalendarPlusIcon, tone: "brand" },
+  { id: "event", label: "Add event", icon: CalendarPlusIcon, tone: "brand" },
   { id: null, label: "Write note", icon: NotebookPenIcon, tone: "peach" },
 ] as const
 
@@ -20,6 +21,7 @@ const ACTIONS = [
 export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState<"task" | null>(null)
+  const router = useRouter()
   return (
     <Sheet
       open={open}
@@ -62,7 +64,13 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
               type="button"
               disabled={!id}
               title={id ? undefined : "Coming soon"}
-              onClick={() => id && setForm(id)}
+              onClick={() => {
+                if (id === "event") {
+                  // the event form needs the calendars; it opens on the Agenda page
+                  setOpen(false)
+                  router.push("/agenda?new=1")
+                } else if (id) setForm(id)
+              }}
               className={cn(
                 "flex h-[52px] items-center gap-2 rounded-md px-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-45",
                 tone === "brand" ? "bg-brand-soft text-brand-ink" : "bg-peach-soft text-peach-ink",

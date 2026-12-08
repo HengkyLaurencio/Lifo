@@ -1,0 +1,127 @@
+import { RRule } from "rrule"
+import { addDays, timeIn, todayIn, weekday, zonedToUtc } from "./dates"
+
+// Recurrence (AG-05/06): RRULE is expanded on the wall clock of the user's time zone ("floating"
+// dates in UTC), then each occurrence is turned back into a real instant, so a class at 9:00 AM
+// stays at 9:00 AM across DST changes.
+
+export type Series = {
+  id: string
+  title: string
+  location: string | null
+  startsAt: Date
+  endsAt: Date
+  allDay: boolean
+  recurrenceRule: string | null
+  recurrenceUntil: string | null
+}
+
+export type Exception = {
+  eventId: string
+  originalStart: Date
+  isCancelled: boolean
+  newStartsAt: Date | null
+  newEndsAt: Date | null
+  newTitle: string | null
+  newLocation: string | null
+}
+
+export type Occurrence = {
+  eventId: string
+  /** The start the rule gave this occurrence (identifies it for exceptions); null for one-off events. */
+  originalStart: Date | null
+  start: Date
+  end: Date
+  title: string
+  location: string | null
+  allDay: boolean
+}
+
+export const FREQS = ["none", "daily", "weekly", "monthly", "yearly"] as const
+export type Freq = (typeof FREQS)[number]
+export const WEEKDAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"] as const
+export type Weekday = (typeof WEEKDAYS)[number]
+/** AG-07: minutes before the start. */
+export const REMINDER_MINUTES = [0, 5, 15, 30, 60, 1440] as const
+
+/** "YYYY-MM-DD" + "HH:MM" in a time zone. */
+export function wallClock(instant: Date, tz: string) {
+  return { date: todayIn(tz, instant), time: timeIn(tz, instant) }
+}
+
+const floating = (date: string, time: string) => new Date(`${date}T${time}:00Z`)
+const floatingOf = (instant: Date, tz: string) => {
+  const w = wallClock(instant, tz)
+  return floating(w.date, w.time)
+}
+
+/** UI fields → RRULE (without DTSTART/UNTIL; the end of the series lives in `recurrence_until`). */
+export function buildRule(freq: Freq, days: Weekday[]) {
+  if (freq === "none") return null
+  const byDay = freq === "weekly" && days.length ? `;BYDAY=${WEEKDAYS.filter((d) => days.includes(d)).join(",")}` : ""
+  return `FREQ=${freq.toUpperCase()}${byDay}`
+}
+
+/** RRULE → UI fields; a weekly rule without BYDAY repeats on the start's weekday. */
+export function parseRule(rule: string | null, startDate: string): { freq: Freq; days: Weekday[] } {
+  const own = [WEEKDAYS[weekday(startDate)]]
+  if (!rule) return { freq: "none", days: own }
+  const freq = (rule.match(/FREQ=(\w+)/)?.[1].toLowerCase() ?? "none") as Freq
+  const days = rule.match(/BYDAY=([\w,]+)/)?.[1].split(",") as Weekday[] | undefined
+  return { freq: FREQS.includes(freq) ? freq : "none", days: days ?? own }
+}
+
+/** Occurrences of one event that overlap [from, to). */
+export function expand(s: Series, exceptions: Exception[], from: Date, to: Date, tz: string): Occurrence[] {
+  const overlaps = (start: Date, end: Date) => start < to && end > from
+  const base = { eventId: s.id, title: s.title, location: s.location, allDay: s.allDay }
+  if (!s.recurrenceRule) {
+    return overlaps(s.startsAt, s.endsAt) ? [{ ...base, originalStart: null, start: s.startsAt, end: s.endsAt }] : []
+  }
+  const duration = s.endsAt.getTime() - s.startsAt.getTime()
+  const rule = new RRule({
+    ...RRule.parseString(s.recurrenceRule),
+    dtstart: floatingOf(s.startsAt, tz),
+    until: s.recurrenceUntil ? floating(s.recurrenceUntil, "23:59") : null,
+  })
+  const own = exceptions.filter((e) => e.eventId === s.id)
+  const changed = new Set(own.map((e) => e.originalStart.getTime()))
+  const day = 86_400_000
+  const out: Occurrence[] = []
+  for (const f of rule.between(new Date(floatingOf(from, tz).getTime() - duration - day), new Date(floatingOf(to, tz).getTime() + day), true)) {
+    const iso = f.toISOString()
+    const start = zonedToUtc(iso.slice(0, 10), iso.slice(11, 16), tz)
+    const end = new Date(start.getTime() + duration)
+    if (!changed.has(start.getTime()) && overlaps(start, end)) out.push({ ...base, originalStart: start, start, end })
+  }
+  for (const e of own) {
+    if (e.isCancelled) continue
+    const start = e.newStartsAt ?? e.originalStart
+    const end = e.newEndsAt ?? new Date(start.getTime() + duration)
+    if (overlaps(start, end))
+      out.push({ ...base, originalStart: e.originalStart, start, end, title: e.newTitle ?? s.title, location: e.newLocation ?? s.location })
+  }
+  return out.sort((a, b) => a.start.getTime() - b.start.getTime())
+}
+
+/** Local dates an occurrence touches (AG: events crossing midnight show on both days). */
+export function daysOf(o: Pick<Occurrence, "start" | "end">, tz: string) {
+  const last = todayIn(tz, new Date(o.end.getTime() - 1))
+  const days: string[] = []
+  for (let d = todayIn(tz, o.start); d <= last && days.length < 366; d = addDays(d, 1)) days.push(d)
+  return days
+}
+
+/** First day of the week containing `date`; weekStart 1 = Monday … 7 = Sunday (ISO). */
+export function weekOf(date: string, weekStart: number) {
+  const back = (weekday(date) - (weekStart % 7) + 7) % 7
+  return addDays(date, -back)
+}
+
+/** "45 min", "2 hr", "1 hr 30 min" */
+export function formatDuration(ms: number) {
+  const min = Math.round(ms / 60_000)
+  const h = Math.floor(min / 60)
+  const m = min % 60
+  return [h && `${h} hr`, m && `${m} min`].filter(Boolean).join(" ") || "0 min"
+}
