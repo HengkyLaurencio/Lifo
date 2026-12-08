@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, or } from "drizzle-orm"
+import { asc, desc, inArray } from "drizzle-orm"
 import { CalendarDaysIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
@@ -6,8 +6,9 @@ import { EmptyState } from "@/components/empty-state"
 import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { buttonVariants } from "@/components/ui/button"
 import { withUser } from "@/db"
-import { calendars, eventExceptions, eventReminders, events } from "@/db/schema"
-import { daysOf, expand, formatDuration, parseRule, wallClock, weekOf } from "@/lib/agenda"
+import { calendars, eventReminders } from "@/db/schema"
+import { daysOf, formatDuration, parseRule, wallClock, weekOf } from "@/lib/agenda"
+import { occurrencesBetween } from "@/lib/agenda-db"
 import { addDays, formatTime, todayIn, zonedToUtc } from "@/lib/dates"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
@@ -30,30 +31,14 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
   const from = zonedToUtc(week, "00:00", tz)
   const to = zonedToUtc(addDays(week, 7), "00:00", tz)
 
-  const { cals, rows, exceptions, reminders } = await withUser(userId, async (tx) => {
+  const { cals, occurrences, reminders } = await withUser(userId, async (tx) => {
     const cals = await tx.select().from(calendars).orderBy(desc(calendars.isDefault), asc(calendars.createdAt))
-    const rows = await tx
-      .select({ event: events, tone: calendars.tone })
-      .from(events)
-      .innerJoin(calendars, eq(calendars.id, events.calendarId))
-      .where(
-        and(
-          eq(calendars.isVisible, true),
-          lt(events.startsAt, to),
-          or(
-            and(isNull(events.recurrenceRule), gt(events.endsAt, from)),
-            // a week of slack for occurrences that started before the window
-            and(isNotNull(events.recurrenceRule), or(isNull(events.recurrenceUntil), gte(events.recurrenceUntil, addDays(week, -7)))),
-          ),
-        ),
-      )
-    const ids = rows.map((r) => r.event.id)
-    const exceptions = ids.length ? await tx.select().from(eventExceptions).where(inArray(eventExceptions.eventId, ids)) : []
+    const occurrences = await occurrencesBetween(tx, from, to, tz)
+    const ids = [...new Set(occurrences.map((o) => o.eventId))]
     const reminders = ids.length ? await tx.select().from(eventReminders).where(inArray(eventReminders.eventId, ids)) : []
-    return { cals, rows, exceptions, reminders }
+    return { cals, occurrences, reminders }
   })
 
-  const occurrences = rows.flatMap((r) => expand(r.event, exceptions, from, to, tz).map((o) => ({ ...o, ...r })))
   const busy = new Set(occurrences.flatMap((o) => daysOf(o, tz)))
   const dayStart = zonedToUtc(date, "00:00", tz)
   const dayEnd = zonedToUtc(addDays(date, 1), "00:00", tz)

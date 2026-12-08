@@ -49,7 +49,7 @@ export function Donut({ rows, label }: { rows: { name: string; amount: number }[
   const starts = segments.map((_, i) => segments.slice(0, i).reduce((s, x) => s + (x.amount / total) * C, 0))
   const gap = segments.length > 1 ? 1.6 : 0
   return (
-    <div className="flex items-center gap-6">
+    <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-4">
       <div
         className="relative size-[132px] flex-none"
         role="img"
@@ -79,7 +79,7 @@ export function Donut({ rows, label }: { rows: { name: string; amount: number }[
           <small className="text-xs leading-4 font-medium text-ink-muted">spent</small>
         </div>
       </div>
-      <ul className="flex flex-1 flex-col gap-2 text-[13px] leading-[18px] font-medium">
+      <ul className="flex min-w-[160px] flex-1 flex-col gap-2 text-[13px] leading-[18px] font-medium">
         {segments.map((s, i) => (
           <li key={s.name} className="flex items-center gap-2">
             <i

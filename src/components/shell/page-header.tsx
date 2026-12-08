@@ -5,7 +5,7 @@ import { requireUnlocked } from "@/lib/session"
 
 /**
  * PageHeader: eyebrow + Bricolage title, then search, notifications, avatar.
- * Global search (AC-13) and the notification center (AC-09) come in a later phase.
+ * The notification center (AC-09) comes in a later phase.
  */
 export async function PageHeader({ eyebrow, children }: { eyebrow: string; children: React.ReactNode }) {
   const { user } = await requireUnlocked()
@@ -15,17 +15,23 @@ export async function PageHeader({ eyebrow, children }: { eyebrow: string; child
         <p className="text-[13px] leading-[18px] font-medium text-ink-muted">{eyebrow}</p>
         {children}
       </div>
-      <label className="relative hidden items-center lg:flex">
+      <form action="/search" role="search" className="relative hidden items-center lg:flex">
         <SearchIcon className="pointer-events-none absolute left-3.5 size-5 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
-        <span className="sr-only">Search</span>
         <input
           type="search"
-          disabled
+          name="q"
+          aria-label="Search everything"
           placeholder="Search tasks, transactions, notes…"
-          title="Search is coming in a later phase"
-          className="h-11 w-64 rounded-full border border-line bg-surface pr-4 pl-[42px] text-[15px] shadow-card placeholder:text-ink-muted disabled:cursor-not-allowed"
+          className="h-11 w-64 rounded-full border border-line bg-surface pr-4 pl-[42px] text-[15px] shadow-card placeholder:text-ink-muted"
         />
-      </label>
+      </form>
+      <Link
+        href="/search"
+        aria-label="Search"
+        className="grid size-10 place-items-center rounded-full border border-line bg-surface lg:hidden"
+      >
+        <SearchIcon className="size-5" strokeWidth={1.75} />
+      </Link>
       <button
         type="button"
         disabled

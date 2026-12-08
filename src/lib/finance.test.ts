@@ -7,6 +7,7 @@ describe("money", () => {
     expect(formatIDR(-25000)).toBe("−IDR 25,000")
     expect(formatIDRCompact(3_240_000)).toBe("IDR 3.24M")
     expect(formatIDRCompact(640_000)).toBe("IDR 640K")
+    expect(formatIDRCompact(223_490)).toBe("IDR 223K")
   })
   it("parses keypad text", () => {
     expect(parseAmount("25,000")).toBe(25000)

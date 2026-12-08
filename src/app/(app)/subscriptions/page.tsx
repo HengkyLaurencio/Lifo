@@ -11,7 +11,7 @@ import { formatDue, todayIn } from "@/lib/dates"
 import { formatIDR, formatIDRCompact } from "@/lib/finance"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
-import { canConfirm, cycleLabel, dueChip, monthlyCost } from "@/lib/subscriptions"
+import { canConfirm, cycleLabel, dueChip, monthlyCost, dueOf } from "@/lib/subscriptions"
 import { FinanceNav } from "../finance/parts"
 import { NewSubscriptionButton, SubscriptionRow, type SubForm, type SubView } from "./subscriptions-client"
 
@@ -71,9 +71,7 @@ export default async function SubscriptionsPage() {
 
   const views: (SubView & { due: string })[] = data.subs
     .map((s) => {
-      // an older pending bill (its transaction was deleted in Finance) comes before the next date
-      const older = data.pending.filter((c) => c.subscriptionId === s.id && c.dueDate < s.nextBillingDate).map((c) => c.dueDate).sort()[0]
-      const due = older ?? s.nextBillingDate
+      const due = dueOf(s.nextBillingDate, data.pending.filter((c) => c.subscriptionId === s.id).map((c) => c.dueDate))
       const active = s.status === "active"
       const form: SubForm = {
         name: s.name,

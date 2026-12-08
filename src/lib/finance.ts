@@ -18,8 +18,7 @@ const idrCompact = new Intl.NumberFormat("en-US", {
   currency: "IDR",
   currencyDisplay: "code",
   notation: "compact",
-  minimumFractionDigits: 0,
-  maximumFractionDigits: 2,
+  maximumSignificantDigits: 3,
 })
 
 /** "IDR 25,000" (no-break space normalised); negatives as "−IDR 25,000". */

@@ -25,6 +25,11 @@ export function cycleLabel(unit: CycleUnit, count: number) {
   return `Every ${count} ${unit}s`
 }
 
+/** The bill to show: an older pending charge (its transaction was deleted in Finance) comes before the next date. */
+export function dueOf(nextBillingDate: string, pendingDates: string[]) {
+  return pendingDates.filter((d) => d < nextBillingDate).sort()[0] ?? nextBillingDate
+}
+
 export const OVERDUE_AFTER_DAYS = 3
 
 /** SB-02 due chip: today or late → danger ("Overdue" after 3 days); within 7 days → peach; otherwise none. */
