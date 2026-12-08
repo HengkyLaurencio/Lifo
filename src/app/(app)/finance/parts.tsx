@@ -7,6 +7,8 @@ const TABS = [
   ["/finance/transactions", "Transactions"],
   ["/finance/budgets", "Budgets"],
   ["/finance/categories", "Categories"],
+  // Subscriptions has its own sidebar entry on desktop; on mobile it is reached from Finance
+  ["/subscriptions", "Subscriptions"],
 ] as const
 
 /** Finance sections, in the Segmented look (links, so each section has its own URL). */
