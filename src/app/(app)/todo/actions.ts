@@ -1,14 +1,16 @@
 "use server"
 
-import { and, asc, eq, gt, isNotNull, isNull, lt, sql } from "drizzle-orm"
+import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm"
 import { refresh } from "next/cache"
 import { z } from "zod"
 import { type Tx, withUser } from "@/db"
-import { notifications, taskLists, tasks } from "@/db/schema"
+import { notifications, taskLabels, taskLists, tasks } from "@/db/schema"
 import { addDays, formatDue, todayIn, zonedToUtc } from "@/lib/dates"
+import { labelIds } from "@/lib/labels-db"
 import { parseQuickAdd } from "@/lib/quick-add"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
+import { nextDue } from "@/lib/todo"
 
 type Result = { ok: true } | { ok: false; error: string }
 type Task = typeof tasks.$inferSelect
@@ -74,14 +76,15 @@ export async function quickAddTask(
   const p = parseQuickAdd(input.slice(0, 600), today)
   return withUser(userId, async (tx) => {
     let list: string | undefined
-    let title = p.title
+    let label: string | null = null
+    const title = p.title
     if (p.listName) {
       const [l] = await tx
         .select({ id: taskLists.id })
         .from(taskLists)
         .where(and(sql`lower(${taskLists.name}) = lower(${p.listName})`, isNull(taskLists.archivedAt)))
       list = l?.id
-      if (!list) title = `${title} #${p.listName}`.trim() // unknown list: keep the text
+      if (!list) label = p.listName // TD-09: "#thesis" that is not a list is a label
     }
     if (!title) return { ok: false, error: "Add a title" }
     if (title.length > 500) return { ok: false, error: "At most 500 characters" }
@@ -91,7 +94,7 @@ export async function quickAddTask(
       list = inbox.id
     }
     const dueDate = p.dueDate ?? (day === "today" ? today : day === "tomorrow" ? addDays(today, 1) : null)
-    await tx
+    const [t] = await tx
       .insert(tasks)
       .values({
         id: c.data?.id,
@@ -104,22 +107,76 @@ export async function quickAddTask(
         position: await nextPosition(tx, list),
       })
       .onConflictDoNothing()
+      .returning({ id: tasks.id })
+    if (t && label) {
+      const [labelId] = await labelIds(tx, userId, [label])
+      await tx.insert(taskLabels).values({ taskId: t.id, labelId })
+    }
     refresh()
     return { ok: true }
   })
 }
 
-/** TD-05 */
+/**
+ * TD-05, TD-11: finishing a recurring task creates the next one (history is kept);
+ * Undo removes that new task again, so the status is exactly as before.
+ */
 export async function setTaskDone(id: string, done: boolean): Promise<Result> {
   const { userId, tz } = await context()
   return withUser(userId, async (tx) => {
+    const [before] = await tx.select().from(tasks).where(and(eq(tasks.id, id), isNull(tasks.deletedAt))).for("update")
+    if (!before) return { ok: false, error: "Task not found" }
+    if ((before.status === "done") === done) return { ok: true }
     const [t] = await tx
       .update(tasks)
-      .set({ status: done ? "done" : "open", completedAt: done ? new Date() : null })
-      .where(and(eq(tasks.id, id), isNull(tasks.deletedAt)))
+      // now(): the same clock as the next task's created_at, which Undo matches on
+      .set({ status: done ? "done" : "open", completedAt: done ? sql`now()` : null })
+      .where(eq(tasks.id, id))
       .returning()
-    if (!t) return { ok: false, error: "Task not found" }
     await syncReminder(tx, t, tz)
+    if (t.recurrenceRule && t.dueDate) {
+      const next = and(
+        eq(tasks.listId, t.listId),
+        eq(tasks.title, t.title),
+        eq(tasks.recurrenceRule, t.recurrenceRule),
+        eq(tasks.dueDate, nextDue(t.recurrenceRule, t.dueDate)),
+        eq(tasks.status, "open"),
+        isNull(tasks.deletedAt),
+      )
+      if (done) {
+        const [exists] = await tx.select({ id: tasks.id }).from(tasks).where(next)
+        if (!exists) {
+          const [n] = await tx
+            .insert(tasks)
+            .values({
+              userId,
+              listId: t.listId,
+              eventId: t.eventId,
+              title: t.title,
+              notes: t.notes,
+              dueDate: nextDue(t.recurrenceRule, t.dueDate),
+              dueTime: t.dueTime,
+              priority: t.priority,
+              reminderMinutes: t.reminderMinutes,
+              recurrenceRule: t.recurrenceRule,
+              position: await nextPosition(tx, t.listId),
+            })
+            .returning()
+          const own = await tx.select({ labelId: taskLabels.labelId }).from(taskLabels).where(eq(taskLabels.taskId, t.id))
+          if (own.length) await tx.insert(taskLabels).values(own.map((l) => ({ taskId: n.id, labelId: l.labelId })))
+          await syncReminder(tx, n, tz)
+        }
+      } else if (before.completedAt) {
+        const gone = await tx
+          .delete(tasks)
+          .where(and(next, gte(tasks.createdAt, before.completedAt)))
+          .returning({ id: tasks.id })
+        if (gone.length)
+          await tx
+            .delete(notifications)
+            .where(and(eq(notifications.sourceType, "tasks"), inArray(notifications.sourceId, gone.map((g) => g.id)), isNull(notifications.sentAt)))
+      }
+    }
     refresh()
     return { ok: true }
   })
@@ -137,8 +194,14 @@ const taskInput = z
     priority: z.number().int().min(0).max(3),
     listId: z.uuid(),
     reminderMinutes: z.number().int().min(0).max(10_080).nullable(),
+    recurrenceRule: z
+      .string()
+      .regex(/^FREQ=(DAILY(;INTERVAL=\d{1,3})?|WEEKLY;BYDAY=(SU|MO|TU|WE|TH|FR|SA)(,(SU|MO|TU|WE|TH|FR|SA)){0,6}|MONTHLY;BYMONTHDAY=([1-9]|[12]\d|3[01]))$/)
+      .nullable(),
+    labels: z.array(z.string().trim().min(1).max(30, "Labels have at most 30 characters")).max(10, "At most 10 labels"),
   })
   .refine((v) => !v.dueTime || v.dueDate, "Pick a date for the time")
+  .refine((v) => !v.recurrenceRule || v.dueDate, "Pick a date to repeat from")
   .refine((v) => v.reminderMinutes == null || v.dueTime, "Reminders need a time")
 
 export type TaskInput = z.input<typeof taskInput>
@@ -150,13 +213,18 @@ export async function updateTask(id: string, input: TaskInput): Promise<Result> 
   if (!v.success) return { ok: false, error: v.error.issues[0].message }
   return withUser(userId, async (tx) => {
     if (!(await ownList(tx, v.data.listId))) return { ok: false, error: "List not found" }
+    const { labels, ...fields } = v.data
     const [t] = await tx
       .update(tasks)
-      .set({ ...v.data, notes: v.data.notes?.trim() || null })
+      .set({ ...fields, notes: fields.notes?.trim() || null })
       .where(and(eq(tasks.id, id), isNull(tasks.deletedAt)))
       .returning()
     if (!t) return { ok: false, error: "Task not found" }
     await syncReminder(tx, t, tz)
+    await tx.update(tasks).set({ listId: t.listId }).where(eq(tasks.parentTaskId, t.id)) // subtasks follow their parent
+    await tx.delete(taskLabels).where(eq(taskLabels.taskId, t.id))
+    const ids = await labelIds(tx, userId, labels)
+    if (ids.length) await tx.insert(taskLabels).values(ids.map((labelId) => ({ taskId: t.id, labelId })))
     refresh()
     return { ok: true }
   })
@@ -245,6 +313,65 @@ export async function setListArchived(id: string, archived: boolean): Promise<Re
       .set({ archivedAt: archived ? new Date() : null })
       .where(and(eq(taskLists.id, id), eq(taskLists.isInbox, false))),
   )
+  refresh()
+  return { ok: true }
+}
+
+/** TD-10: one level of subtasks; they live in the parent's list and have no date of their own. */
+export async function addSubtask(parentId: string, title: string): Promise<Result> {
+  const { userId } = await context()
+  const v = z.string().trim().min(1, "Add a title").max(500, "At most 500 characters").safeParse(title)
+  if (!v.success) return { ok: false, error: v.error.issues[0].message }
+  return withUser(userId, async (tx) => {
+    const [p] = await tx
+      .select()
+      .from(tasks)
+      .where(and(eq(tasks.id, parentId), isNull(tasks.parentTaskId), isNull(tasks.deletedAt)))
+    if (!p) return { ok: false, error: "Task not found" }
+    await tx.insert(tasks).values({ userId, listId: p.listId, parentTaskId: p.id, title: v.data, position: await nextPosition(tx, p.listId) })
+    refresh()
+    return { ok: true }
+  })
+}
+
+/**
+ * TD-12: move today's unfinished tasks to tomorrow (`back`: the given ones return to today, for Undo).
+ * Returns the moved ids.
+ */
+export async function moveToTomorrow(back?: string[]): Promise<Result & { ids?: string[] }> {
+  const { userId, tz } = await context()
+  const today = todayIn(tz)
+  const tomorrow = addDays(today, 1)
+  if (back && !z.array(z.uuid()).min(1).max(1000).safeParse(back).success) return { ok: false, error: "Tasks not found" }
+  return withUser(userId, async (tx) => {
+    const moved = await tx
+      .update(tasks)
+      .set({ dueDate: back ? today : tomorrow })
+      .where(
+        and(
+          eq(tasks.status, "open"),
+          isNull(tasks.deletedAt),
+          isNull(tasks.parentTaskId),
+          eq(tasks.dueDate, back ? tomorrow : today),
+          back ? inArray(tasks.id, back) : undefined,
+        ),
+      )
+      .returning()
+    for (const t of moved) await syncReminder(tx, t, tz)
+    refresh()
+    return { ok: true, ids: moved.map((t) => t.id) }
+  })
+}
+
+/** TD-13: manual order within a list (ids in their new order). */
+export async function reorderTasks(listId: string, ids: string[]): Promise<Result> {
+  const { userId } = await context()
+  const v = z.object({ listId: z.uuid(), ids: z.array(z.uuid()).max(1000) }).safeParse({ listId, ids })
+  if (!v.success) return { ok: false, error: "List not found" }
+  await withUser(userId, async (tx) => {
+    for (const [i, id] of v.data.ids.entries())
+      await tx.update(tasks).set({ position: i }).where(and(eq(tasks.id, id), eq(tasks.listId, v.data.listId)))
+  })
   refresh()
   return { ok: true }
 }

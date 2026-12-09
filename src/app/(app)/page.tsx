@@ -26,6 +26,7 @@ import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { dueChip, dueOf } from "@/lib/subscriptions"
 import { percentChange, weekGoal } from "@/lib/today"
+import { labelNames, withTaskDetails } from "@/lib/todo-db"
 import { cn } from "@/lib/utils"
 import { Donut } from "./finance/parts"
 import { TaskRow } from "./todo/todo-client"
@@ -54,7 +55,7 @@ export default async function TodayPage() {
   const month = monthOf(today)
   const name = user.nickname ?? user.name.split(" ")[0]
 
-  const live = and(isNull(taskLists.archivedAt), isNull(tasks.deletedAt))
+  const live = and(isNull(taskLists.archivedAt), isNull(tasks.deletedAt), isNull(tasks.parentTaskId)) // subtasks count through their parent
   const open = eq(tasks.status, "open")
   // the same set as Todo → Today: open and due today, plus anything checked off today
   const todayView = or(and(open, eq(tasks.dueDate, today)), gte(tasks.completedAt, todayStart))
@@ -74,13 +75,16 @@ export default async function TodayPage() {
         listId: tasks.listId,
         listName: taskLists.name,
         reminderMinutes: tasks.reminderMinutes,
+        recurrenceRule: tasks.recurrenceRule,
       })
       .from(tasks)
       .innerJoin(taskLists, eq(taskLists.id, tasks.listId))
       .where(and(live, or(and(open, lte(tasks.dueDate, today)), gte(tasks.completedAt, todayStart))))
       // overdue first, then today by time; checked-off ones last
       .orderBy(sql`${tasks.status} = 'done'`, sql`${tasks.dueDate} asc nulls last`, sql`${tasks.dueTime} asc nulls last`, asc(tasks.position))
-      .limit(5),
+      .limit(5)
+      .then((rows) => withTaskDetails(tx, rows)),
+    labelNames: await labelNames(tx),
     dayTasks: (
       await tx.select({ total: count, done: doneCount }).from(tasks).innerJoin(taskLists, eq(taskLists.id, tasks.listId)).where(and(live, todayView))
     )[0],
@@ -258,7 +262,7 @@ export default async function TodayPage() {
               {d.tasks.length ? (
                 <ul className="flex flex-col gap-2" aria-label="Tasks">
                   {d.tasks.map((t) => (
-                    <TaskRow key={t.id} task={t} today={today} now={timeIn(tz, now)} showList lists={lists} />
+                    <TaskRow key={t.id} task={t} today={today} now={timeIn(tz, now)} showList lists={lists} labels={d.labelNames} />
                   ))}
                 </ul>
               ) : (

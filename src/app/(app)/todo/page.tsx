@@ -1,14 +1,15 @@
-import { and, asc, desc, eq, gt, gte, isNotNull, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm"
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm"
 import { ListChecksIcon, Trash2Icon } from "lucide-react"
 import type { Metadata } from "next"
 import { EmptyState } from "@/components/empty-state"
 import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { withUser } from "@/db"
-import { taskLists, tasks } from "@/db/schema"
+import { labels, taskLabels, taskLists, tasks } from "@/db/schema"
 import { addDays, timeIn, todayIn, zonedToUtc } from "@/lib/dates"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
-import { ListMenu, QuickAddTask, TaskRow, TrashRow, ViewNav, type TaskView } from "./todo-client"
+import { withTaskDetails } from "@/lib/todo-db"
+import { ListMenu, MoveToTomorrowButton, QuickAddTask, SortableTasks, TaskRow, TrashRow, ViewNav, type TaskView } from "./todo-client"
 
 export const metadata: Metadata = { title: "Todo · Lifo" }
 
@@ -31,14 +32,24 @@ export default async function TodoPage({ searchParams }: PageProps<"/todo">) {
   const allLists = await withUser(userId, (tx) =>
     tx.select().from(taskLists).orderBy(desc(taskLists.isInbox), asc(taskLists.position)),
   )
+  const allLabels = await withUser(userId, (tx) =>
+    tx.select({ id: labels.id, name: labels.name }).from(labels).orderBy(sql`lower(${labels.name})`),
+  )
   const list = allLists.find((l) => l.id === sp.list)
-  const view: View = list ? "today" : ((Object.keys(VIEWS) as View[]).find((v) => v === sp.view) ?? "today")
+  const label = list ? undefined : allLabels.find((l) => l.id === sp.label)
+  const view: View = list || label ? "today" : ((Object.keys(VIEWS) as View[]).find((v) => v === sp.view) ?? "today")
 
   const open = eq(tasks.status, "open")
   const activeList = isNull(taskLists.archivedAt)
-  const where: SQL | undefined = list
+  const top = isNull(tasks.parentTaskId) // subtasks show inside their parent
+  const filter: SQL | undefined = list
     ? and(eq(tasks.listId, list.id), isNull(tasks.deletedAt))
-    : {
+    : label
+      ? and(
+          isNull(tasks.deletedAt),
+          inArray(tasks.id, sql`(select ${taskLabels.taskId} from ${taskLabels} where ${taskLabels.labelId} = ${label.id})`),
+        )
+      : {
         // today's open tasks, plus the ones checked off today (shown struck through at the bottom)
         today: and(
           activeList,
@@ -56,6 +67,7 @@ export default async function TodoPage({ searchParams }: PageProps<"/todo">) {
         done: and(activeList, isNull(tasks.deletedAt), eq(tasks.status, "done")),
         trash: and(isNotNull(tasks.deletedAt), gt(tasks.deletedAt, sql`now() - interval '30 days'`)),
       }[view]
+  const where = and(top, filter)
 
   const rows = await withUser(userId, (tx) =>
     tx
@@ -70,6 +82,7 @@ export default async function TodoPage({ searchParams }: PageProps<"/todo">) {
         listId: tasks.listId,
         listName: taskLists.name,
         reminderMinutes: tasks.reminderMinutes,
+        recurrenceRule: tasks.recurrenceRule,
       })
       .from(tasks)
       .innerJoin(taskLists, eq(taskLists.id, tasks.listId))
@@ -77,7 +90,9 @@ export default async function TodoPage({ searchParams }: PageProps<"/todo">) {
       .orderBy(
         ...(view === "trash"
           ? [desc(tasks.deletedAt)]
-          : [
+          : list // TD-13: a list keeps the order the user dragged it into
+            ? [sql`${tasks.status} = 'done'`, asc(tasks.position), desc(tasks.completedAt)]
+            : [
               sql`${tasks.status} = 'done'`,
               desc(tasks.completedAt),
               sql`${tasks.dueDate} asc nulls last`,
@@ -90,13 +105,16 @@ export default async function TodoPage({ searchParams }: PageProps<"/todo">) {
 
   const meta = VIEWS[view]
   const lists = allLists.map((l) => ({ id: l.id, name: l.name, isInbox: l.isInbox, archived: !!l.archivedAt }))
-  const items: TaskView[] = rows
+  const items: TaskView[] = await withUser(userId, (tx) => withTaskDetails(tx, rows))
+  const labelNames = allLabels.map((l) => l.name)
+  const dueToday = view === "today" && !list && !label && items.some((t) => t.status === "open" && t.dueDate === today)
 
   return (
     <>
-      <PageHeader eyebrow={list ? "List" : "Todo"}>
+      <PageHeader eyebrow={list ? "List" : label ? "Label" : "Todo"}>
         <div className="flex items-center gap-2">
-          <PageTitle>{list?.name ?? meta.label}</PageTitle>
+          <PageTitle>{list?.name ?? (label ? `#${label.name}` : meta.label)}</PageTitle>
+          {dueToday && <MoveToTomorrowButton />}
           {list && !list.isInbox && (
             <ListMenu id={list.id} name={list.name} archived={!!list.archivedAt} />
           )}
@@ -106,27 +124,30 @@ export default async function TodoPage({ searchParams }: PageProps<"/todo">) {
         <ViewNav
           views={Object.entries(VIEWS).map(([v, m]) => [v, m.label])}
           lists={lists}
-          current={list ? { list: list.id } : { view }}
+          labels={allLabels}
+          current={list ? { list: list.id } : label ? { label: label.id } : { view }}
         />
         <section className="flex min-w-0 flex-col gap-3">
-          {view !== "trash" && view !== "done" && (
+          {view !== "trash" && view !== "done" && !label && (
             <QuickAddTask listId={list?.id ?? null} defaultDay={!list && view === "today" ? "today" : null} />
           )}
           {items.length === 0 ? (
             <div className="rounded-lg bg-surface shadow-card">
               <EmptyState
                 icon={view === "trash" ? Trash2Icon : ListChecksIcon}
-                title={list ? "No tasks in this list" : meta.empty}
-                text={list ? "Add a task above to get started." : meta.text}
+                title={list ? "No tasks in this list" : label ? "No tasks with this label" : meta.empty}
+                text={list ? "Add a task above to get started." : label ? "Add a label from a task's details." : meta.text}
               />
             </div>
+          ) : list ? (
+            <SortableTasks key={items.map((t) => t.id).join()} listId={list.id} tasks={items} today={today} now={now} lists={lists} labels={labelNames} />
           ) : (
             <ul className="flex flex-col gap-2" aria-label="Tasks">
               {items.map((t) =>
                 view === "trash" ? (
                   <TrashRow key={t.id} task={t} />
                 ) : (
-                  <TaskRow key={t.id} task={t} today={today} now={now} showList={!list} lists={lists} />
+                  <TaskRow key={t.id} task={t} today={today} now={now} showList lists={lists} labels={labelNames} />
                 ),
               )}
             </ul>

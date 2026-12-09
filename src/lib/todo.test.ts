@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { addDays, formatDue, isOverdue, todayIn, zonedToUtc } from "./dates"
 import { parseQuickAdd } from "./quick-add"
+import type { Weekday } from "./agenda"
+import { buildTaskRule, moveItem, nextDue, parseTaskRule, type Repeat, repeatLabel } from "./todo"
 
 const today = "2026-12-08" // a Tuesday
 
@@ -51,5 +53,36 @@ describe("dates", () => {
     expect(isOverdue(today, "09:00:00", today, "09:30")).toBe(true)
     expect(isOverdue(today, "10:00:00", today, "09:30")).toBe(false)
     expect(isOverdue(null, null, today, "09:30")).toBe(false)
+  })
+})
+
+describe("recurring tasks (TD-11)", () => {
+  const f = (repeat: Repeat, days: Weekday[] = [], interval = 1) => ({ repeat, days, interval })
+  it.each([
+    [f("daily"), "2026-12-08", "FREQ=DAILY", "2026-12-09"],
+    [f("days", [], 3), "2026-12-08", "FREQ=DAILY;INTERVAL=3", "2026-12-11"],
+    [f("weekly", ["MO", "TH"]), "2026-12-08", "FREQ=WEEKLY;BYDAY=MO,TH", "2026-12-10"],
+    [f("weekly", ["MO"]), "2026-12-07", "FREQ=WEEKLY;BYDAY=MO", "2026-12-14"],
+    [f("weekly"), "2026-12-08", "FREQ=WEEKLY;BYDAY=TU", "2026-12-15"],
+    [f("monthly"), "2026-01-31", "FREQ=MONTHLY;BYMONTHDAY=31", "2026-02-28"],
+  ])("%o from %s", (fields, due, rule, next) => {
+    expect(buildTaskRule(fields, due)).toBe(rule)
+    expect(nextDue(rule, due)).toBe(next)
+    expect(parseTaskRule(rule, due).repeat).toBe(fields.repeat)
+  })
+
+  it("monthly keeps its day after a short month", () => {
+    expect(nextDue("FREQ=MONTHLY;BYMONTHDAY=31", "2026-02-28")).toBe("2026-03-31")
+  })
+
+  it("none has no rule", () => {
+    expect(buildTaskRule(f("none"), "2026-12-08")).toBeNull()
+    expect(repeatLabel(null, null)).toBeNull()
+    expect(repeatLabel("FREQ=WEEKLY;BYDAY=MO,WE", "2026-12-08")).toBe("Weekly · Mon, Wed")
+  })
+
+  it("moveItem", () => {
+    expect(moveItem(["a", "b", "c"], 0, 1)).toEqual(["b", "a", "c"])
+    expect(moveItem(["a", "b", "c"], 2, 0)).toEqual(["c", "a", "b"])
   })
 })

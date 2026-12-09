@@ -11,8 +11,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
+import { WeekdayPicker } from "@/components/weekday-picker"
 import { addDays, daysBetween } from "@/lib/dates"
-import { REMINDER_MINUTES, WEEKDAYS, type Freq, type Weekday } from "@/lib/agenda"
+import { REMINDER_MINUTES, type Freq, type Weekday } from "@/lib/agenda"
 import { cn } from "@/lib/utils"
 import { createEvent, deleteCalendar, deleteEvent, saveCalendar, setCalendarVisible, updateEvent, type Scope } from "./actions"
 
@@ -60,8 +61,6 @@ const FREQ_LABELS: [Freq, string][] = [
   ["monthly", "Every month"],
   ["yearly", "Every year"],
 ]
-const DAY_LABELS: Record<Weekday, string> = { SU: "S", MO: "M", TU: "T", WE: "W", TH: "T", FR: "F", SA: "S" }
-const DAY_NAMES: Record<Weekday, string> = { SU: "Sunday", MO: "Monday", TU: "Tuesday", WE: "Wednesday", TH: "Thursday", FR: "Friday", SA: "Saturday" }
 const reminderLabel = (m: number) => (m === 0 ? "At start" : m === 1440 ? "1 day" : m === 60 ? "1 hr" : `${m} min`)
 
 const floating = (d: string, t: string) => Date.parse(`${d}T${t}:00Z`)
@@ -247,20 +246,7 @@ function EventSheet({
           {f.freq === "weekly" && (
             <div className="flex flex-col gap-1.5">
               <span className={fieldLabel}>On</span>
-              <div role="group" aria-label="Repeat on" className={track}>
-                {WEEKDAYS.map((d) => (
-                  <button
-                    key={d}
-                    type="button"
-                    aria-label={DAY_NAMES[d]}
-                    aria-pressed={f.days.includes(d)}
-                    className={pill}
-                    onClick={() => set({ days: f.days.includes(d) ? f.days.filter((x) => x !== d) : [...f.days, d] })}
-                  >
-                    {DAY_LABELS[d]}
-                  </button>
-                ))}
-              </div>
+              <WeekdayPicker value={f.days} onChange={(days) => set({ days })} />
             </div>
           )}
           {f.freq !== "none" && (

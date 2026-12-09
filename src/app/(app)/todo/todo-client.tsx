@@ -1,9 +1,9 @@
 "use client"
 
-import { CheckIcon, MoreHorizontalIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { CheckIcon, GripVerticalIcon, MoreHorizontalIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useOptimistic, useState, useTransition } from "react"
+import { useOptimistic, useRef, useState, useTransition } from "react"
 import { toast } from "sonner"
 import { Segmented } from "@/components/segmented"
 import { Button } from "@/components/ui/button"
@@ -11,13 +11,18 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
+import { WeekdayPicker } from "@/components/weekday-picker"
 import { formatDue, isOverdue } from "@/lib/dates"
 import { OFFLINE_SAVED, orQueue } from "@/lib/offline"
+import { buildTaskRule, moveItem, parseTaskRule, type Repeat, repeatLabel } from "@/lib/todo"
 import { cn } from "@/lib/utils"
 import {
+  addSubtask,
   createList,
   moveList,
+  moveToTomorrow,
   quickAddTask,
+  reorderTasks,
   renameList,
   setListArchived,
   setTaskDeleted,
@@ -36,6 +41,9 @@ export type TaskView = {
   listId: string
   listName: string
   reminderMinutes: number | null
+  recurrenceRule: string | null
+  labels: string[]
+  subtasks: { id: string; title: string; done: boolean }[]
 }
 type ListOption = { id: string; name: string; isInbox: boolean; archived: boolean }
 
@@ -58,6 +66,13 @@ const REMINDERS = [
   ["60", "1 hour before"],
   ["1440", "1 day before"],
 ] as const
+const REPEAT_OPTIONS: [Repeat, string][] = [
+  ["none", "Does not repeat"],
+  ["daily", "Daily"],
+  ["weekly", "Weekly"],
+  ["monthly", "Monthly"],
+  ["days", "Every x days"],
+]
 
 /** TD-01: one line; the text may carry a date, time, #list and !priority. */
 export function QuickAddTask({
@@ -132,12 +147,19 @@ export function TaskRow({
   now,
   showList,
   lists,
+  labels,
+  handle,
+  dragging,
 }: {
   task: TaskView
   today: string
   now: string
   showList: boolean
   lists: ListOption[]
+  labels: string[]
+  /** TD-13: drag handle, in a list's manual order */
+  handle?: React.ReactNode
+  dragging?: boolean
 }) {
   const [done, setDone] = useOptimistic(task.status === "done")
   const [, start] = useTransition()
@@ -146,6 +168,9 @@ export function TaskRow({
   const meta = [
     task.dueDate && (late ? "Overdue · " : "") + formatDue(task.dueDate, task.dueTime, today),
     showList && task.listName,
+    repeatLabel(task.recurrenceRule, task.dueDate),
+    task.subtasks.length > 0 && `${task.subtasks.filter((t) => t.done).length}/${task.subtasks.length}`,
+    ...task.labels.map((l) => `#${l}`),
   ]
     .filter(Boolean)
     .join(" · ")
@@ -163,7 +188,11 @@ export function TaskRow({
     })
 
   return (
-    <li className="flex items-center gap-3 rounded-md bg-surface px-4 py-3 shadow-card">
+    <li
+      data-sort-id={handle ? task.id : undefined}
+      className={cn("flex items-center gap-3 rounded-md bg-surface px-4 py-3 shadow-card", dragging && "relative z-10 shadow-fab")}
+    >
+      {handle}
       <button
         type="button"
         role="checkbox"
@@ -189,7 +218,7 @@ export function TaskRow({
           Important
         </span>
       )}
-      <TaskSheet key={String(open)} task={task} lists={lists} open={open} onOpenChange={setOpen} />
+      <TaskSheet key={String(open)} task={task} lists={lists} labels={labels} open={open} onOpenChange={setOpen} />
     </li>
   )
 }
@@ -197,11 +226,13 @@ export function TaskRow({
 function TaskSheet({
   task,
   lists,
+  labels,
   open,
   onOpenChange,
 }: {
   task: TaskView
   lists: ListOption[]
+  labels: string[]
   open: boolean
   onOpenChange: (o: boolean) => void
 }) {
@@ -213,6 +244,8 @@ function TaskSheet({
     priority: task.priority,
     listId: task.listId,
     reminder: task.reminderMinutes == null ? "" : String(task.reminderMinutes),
+    ...parseTaskRule(task.recurrenceRule, task.dueDate),
+    labels: task.labels,
   })
   const [error, setError] = useState<string>()
   const [pending, start] = useTransition()
@@ -229,6 +262,8 @@ function TaskSheet({
         priority: f.priority,
         listId: f.listId,
         reminderMinutes: hasTime && f.reminder !== "" ? Number(f.reminder) : null,
+        recurrenceRule: f.dueDate ? buildTaskRule(f, f.dueDate) : null,
+        labels: f.labels,
       })
       if (!r.ok) return setError(r.error)
       onOpenChange(false)
@@ -323,6 +358,38 @@ function TaskSheet({
               {!hasTime && <span className={hint}>Set a time to get a reminder.</span>}
             </label>
           </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="flex flex-col gap-1.5">
+              <span className={fieldLabel}>Repeat</span>
+              <select
+                className={select}
+                value={f.dueDate ? f.repeat : "none"}
+                disabled={!f.dueDate}
+                onChange={(e) => set({ repeat: e.target.value as Repeat })}
+              >
+                {REPEAT_OPTIONS.map(([v, label]) => (
+                  <option key={v} value={v}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              {!f.dueDate && <span className={hint}>Set a date to repeat.</span>}
+            </label>
+            {f.dueDate && f.repeat === "days" && (
+              <label className="flex flex-col gap-1.5">
+                <span className={fieldLabel}>Every (days)</span>
+                <Input type="number" min={2} max={365} value={f.interval} onChange={(e) => set({ interval: Number(e.target.value) })} />
+              </label>
+            )}
+          </div>
+          {f.dueDate && f.repeat === "weekly" && (
+            <div className="flex flex-col gap-1.5">
+              <span className={fieldLabel}>On</span>
+              <WeekdayPicker value={f.days} onChange={(days) => set({ days })} />
+            </div>
+          )}
+          <LabelField value={f.labels} options={labels} onChange={(l) => set({ labels: l })} />
+          <Subtasks task={task} />
           <p role="alert" className="min-h-4 text-xs text-negative">
             {error}
           </p>
@@ -366,12 +433,22 @@ export function TrashRow({ task }: { task: TaskView }) {
   )
 }
 
-type Current = { view: string } | { list: string }
+type Current = { view: string } | { list: string } | { label: string }
 
 /** Quick views and lists: a card on desktop, a dropdown on mobile (more than 4 options). */
-export function ViewNav({ views, lists, current }: { views: [string, string][]; lists: ListOption[]; current: Current }) {
+export function ViewNav({
+  views,
+  lists,
+  labels,
+  current,
+}: {
+  views: [string, string][]
+  lists: ListOption[]
+  labels: { id: string; name: string }[]
+  current: Current
+}) {
   const router = useRouter()
-  const value = "list" in current ? `list=${current.list}` : `view=${current.view}`
+  const value = "list" in current ? `list=${current.list}` : "label" in current ? `label=${current.label}` : `view=${current.view}`
   const active = lists.filter((l) => !l.archived)
   const archived = lists.filter((l) => l.archived)
   const link =
@@ -413,6 +490,15 @@ export function ViewNav({ views, lists, current }: { views: [string, string][]; 
               ))}
             </optgroup>
           )}
+          {labels.length > 0 && (
+            <optgroup label="Labels">
+              {labels.map((l) => (
+                <option key={l.id} value={`label=${l.id}`}>
+                  #{l.name}
+                </option>
+              ))}
+            </optgroup>
+          )}
         </select>
         <NewListButton iconOnly />
       </div>
@@ -427,6 +513,12 @@ export function ViewNav({ views, lists, current }: { views: [string, string][]; 
           <>
             <span className="mt-3 px-3 text-xs font-semibold tracking-[.04em] text-ink-muted uppercase">Archived</span>
             {archived.map((l) => item(`list=${l.id}`, l.name))}
+          </>
+        )}
+        {labels.length > 0 && (
+          <>
+            <span className="mt-3 px-3 text-xs font-semibold tracking-[.04em] text-ink-muted uppercase">Labels</span>
+            {labels.map((l) => item(`label=${l.id}`, `#${l.name}`))}
           </>
         )}
       </nav>
@@ -550,5 +642,278 @@ function NameDialog({
         </form>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** TD-09: free labels shared with Notes; type a name and press Enter. */
+export function LabelField({ value, options, onChange }: { value: string[]; options: string[]; onChange: (labels: string[]) => void }) {
+  const [text, setText] = useState("")
+  const add = () => {
+    const name = text.trim().replace(/^#/, "").slice(0, 30)
+    if (name && !value.some((v) => v.toLowerCase() === name.toLowerCase()) && value.length < 10) onChange([...value, name])
+    setText("")
+  }
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor="labels-input" className={fieldLabel}>
+        Labels
+      </label>
+      {value.length > 0 && (
+        <ul className="flex flex-wrap gap-1.5" aria-label="Labels">
+          {value.map((l) => (
+            <li key={l} className="inline-flex h-8 items-center gap-1 rounded-full bg-brand-soft pr-1 pl-3 text-xs font-semibold text-brand-ink">
+              #{l}
+              <button
+                type="button"
+                aria-label={`Remove label ${l}`}
+                className="grid size-6 place-items-center rounded-full hover:bg-surface"
+                onClick={() => onChange(value.filter((v) => v !== l))}
+              >
+                <XIcon className="size-3.5" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Input
+        id="labels-input"
+        list="label-options"
+        placeholder="Add a label, e.g. thesis"
+        value={text}
+        maxLength={31}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === ",") {
+            e.preventDefault()
+            add()
+          }
+        }}
+        onBlur={add}
+      />
+      <datalist id="label-options">
+        {options.filter((o) => !value.includes(o)).map((o) => (
+          <option key={o} value={o} />
+        ))}
+      </datalist>
+    </div>
+  )
+}
+
+/** TD-10: one level of subtasks; checked and added right away (not part of Save). */
+function Subtasks({ task }: { task: TaskView }) {
+  const [title, setTitle] = useState("")
+  const [pending, start] = useTransition()
+  const run = (fn: () => Promise<{ ok: boolean; error?: string }>) =>
+    start(async () => {
+      const r = await fn()
+      if (!r.ok) toast.error(r.error ?? "Something went wrong")
+    })
+  const done = task.subtasks.filter((t) => t.done).length
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className={fieldLabel}>
+        Subtasks{task.subtasks.length > 0 && ` · ${done}/${task.subtasks.length}`}
+      </span>
+      {task.subtasks.length > 0 && (
+        <ul className="flex flex-col gap-1" aria-label="Subtasks">
+          {task.subtasks.map((t) => (
+            <li key={t.id} className="flex min-h-10 items-center gap-3">
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={t.done}
+                aria-label={`Done: ${t.title}`}
+                disabled={pending}
+                onClick={() => run(() => setTaskDone(t.id, !t.done))}
+                className="grid size-5 flex-none place-items-center rounded-full border-2 border-line-strong text-transparent aria-checked:border-action aria-checked:bg-action aria-checked:text-on-action"
+              >
+                <CheckIcon className="size-3" strokeWidth={2.5} />
+              </button>
+              <span className={cn("min-w-0 flex-1 truncate text-sm", t.done && "text-ink-muted line-through")}>{t.title}</span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={`Delete subtask ${t.title}`}
+                disabled={pending}
+                onClick={() => run(() => setTaskDeleted(t.id, true))}
+              >
+                <XIcon />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex gap-2">
+        <Input
+          aria-label="New subtask"
+          placeholder="Add a subtask"
+          value={title}
+          maxLength={500}
+          onChange={(e) => setTitle(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return
+            e.preventDefault()
+            if (title.trim()) run(async () => {
+              const r = await addSubtask(task.id, title)
+              if (r.ok) setTitle("")
+              return r
+            })
+          }}
+        />
+        <Button
+          type="button"
+          variant="soft"
+          size="icon"
+          aria-label="Add subtask"
+          disabled={pending || !title.trim()}
+          onClick={() =>
+            run(async () => {
+              const r = await addSubtask(task.id, title)
+              if (r.ok) setTitle("")
+              return r
+            })
+          }
+        >
+          <PlusIcon />
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+/** TD-12: all of today's unfinished tasks to tomorrow, with Undo. */
+export function MoveToTomorrowButton() {
+  const [pending, start] = useTransition()
+  return (
+    <Button
+      size="sm"
+      variant="soft"
+      className="ml-auto"
+      disabled={pending}
+      onClick={() =>
+        start(async () => {
+          const r = await moveToTomorrow()
+          if (!r.ok) return void toast.error(r.error)
+          const ids = r.ids ?? []
+          toast(`${ids.length} ${ids.length === 1 ? "task" : "tasks"} moved to tomorrow`, {
+            duration: 5000,
+            action: ids.length ? { label: "Undo", onClick: () => void moveToTomorrow(ids) } : undefined,
+          })
+        })
+      }
+    >
+      Move to tomorrow
+    </Button>
+  )
+}
+
+/**
+ * TD-13: drag open tasks by the handle (mouse, touch or pen) or move them with the arrow keys.
+ * Done tasks stay below, in the order they were finished.
+ */
+export function SortableTasks({
+  listId,
+  tasks,
+  today,
+  now,
+  lists,
+  labels,
+}: {
+  listId: string
+  tasks: TaskView[]
+  today: string
+  now: string
+  lists: ListOption[]
+  labels: string[]
+}) {
+  const initial = tasks.filter((t) => t.status === "open").map((t) => t.id)
+  const [order, setOrder] = useState(initial)
+  const [dragging, setDragging] = useState<string | null>(null)
+  const listRef = useRef<HTMLUListElement>(null)
+  const [, start] = useTransition()
+  const byId = new Map(tasks.map((t) => [t.id, t]))
+
+  const save = (next: string[]) => {
+    if (next.join() === initial.join()) return
+    start(async () => {
+      const r = await reorderTasks(listId, next)
+      if (!r.ok) {
+        setOrder(initial)
+        toast.error(r.error)
+      }
+    })
+  }
+  const step = (id: string, by: number) => {
+    const from = order.indexOf(id)
+    const to = Math.min(order.length - 1, Math.max(0, from + by))
+    if (from === to) return
+    const next = moveItem(order, from, to)
+    setOrder(next)
+    save(next)
+  }
+  const onMove = (e: React.PointerEvent, id: string) => {
+    if (dragging !== id || !listRef.current) return
+    // the new index = how many other rows sit above the pointer
+    const to = [...listRef.current.querySelectorAll<HTMLElement>("[data-sort-id]")].filter((r) => {
+      if (r.dataset.sortId === id) return false
+      const b = r.getBoundingClientRect()
+      return b.top + b.height / 2 < e.clientY
+    }).length
+    setOrder((o) => (o.indexOf(id) === to ? o : moveItem(o, o.indexOf(id), to)))
+  }
+
+  return (
+    <ul ref={listRef} className="flex flex-col gap-2" aria-label="Tasks">
+      {order.map((id) => {
+        const t = byId.get(id)!
+        return (
+          <TaskRow
+            key={id}
+            task={t}
+            today={today}
+            now={now}
+            showList={false}
+            lists={lists}
+            labels={labels}
+            dragging={dragging === id}
+            handle={
+              <button
+                type="button"
+                aria-label={`Reorder ${t.title}. Use the up and down arrow keys.`}
+                className="-ml-2 grid size-10 flex-none cursor-grab touch-none place-items-center rounded-md text-ink-muted hover:bg-sunken active:cursor-grabbing"
+                onPointerDown={(e) => {
+                  e.preventDefault()
+                  e.currentTarget.setPointerCapture(e.pointerId)
+                  setDragging(id)
+                }}
+                onPointerMove={(e) => onMove(e, id)}
+                onPointerUp={() => {
+                  setDragging(null)
+                  save(order)
+                }}
+                onPointerCancel={() => {
+                  setDragging(null)
+                  setOrder(initial)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                    e.preventDefault()
+                    step(id, e.key === "ArrowUp" ? -1 : 1)
+                  }
+                }}
+              >
+                <GripVerticalIcon className="size-[18px]" />
+              </button>
+            }
+          />
+        )
+      })}
+      {tasks
+        .filter((t) => t.status === "done")
+        .map((t) => (
+          <TaskRow key={t.id} task={t} today={today} now={now} showList={false} lists={lists} labels={labels} />
+        ))}
+    </ul>
   )
 }
