@@ -9,7 +9,7 @@ import { withUser } from "@/db"
 import { calendars, eventReminders, notes, subscriptions, tasks } from "@/db/schema"
 import { daysOf, formatDuration, parseRule, wallClock, weekOf } from "@/lib/agenda"
 import { occurrencesBetween } from "@/lib/agenda-db"
-import { addDays, formatDue, formatTime, todayIn, zonedToUtc } from "@/lib/dates"
+import { addDays, formatTime, todayIn, zonedToUtc } from "@/lib/dates"
 import { formatIDR } from "@/lib/finance"
 import { displayTitle } from "@/lib/notes"
 import { requireUnlocked } from "@/lib/session"
@@ -237,7 +237,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
                     <Link href="/todo?view=upcoming" className="flex min-h-10 items-center gap-3 rounded-sm text-sm hover:bg-sunken">
                       <CheckSquareIcon className="size-[18px] flex-none text-brand-ink" aria-hidden="true" />
                       <span className="min-w-0 flex-1 truncate font-semibold">{t.title}</span>
-                      <span className="text-[13px] text-ink-muted">{formatDue(date, t.dueTime, date)}</span>
+                      <span className="text-[13px] text-ink-muted">{t.dueTime ? formatTime(t.dueTime) : "Any time"}</span>
                     </Link>
                   </li>
                 ))}

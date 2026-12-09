@@ -484,7 +484,7 @@ function EventNotes({ event }: { event: EventView }) {
   const [pending, start] = useTransition()
   return (
     <div className="flex flex-col gap-1.5">
-      <span className={fieldLabel}>Notes</span>
+      <span className={fieldLabel}>Meeting notes</span>
       {event.notes.length > 0 && (
         <ul className="flex flex-col gap-1" aria-label="Linked notes">
           {event.notes.map((n) => (
