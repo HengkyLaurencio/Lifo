@@ -13,6 +13,7 @@ import { daysBetween, formatDue } from "@/lib/dates"
 import { CYCLE_UNITS, type CycleUnit, OVERDUE_AFTER_DAYS } from "@/lib/subscriptions"
 import { cn } from "@/lib/utils"
 import { deleteSubscription, resolveCharge, saveSubscription, setSubscriptionStatus, undoCharge } from "./actions"
+import { fieldLabel, grabber, select } from "@/components/form"
 
 type Tone = "brand" | "peach"
 type Status = "active" | "paused" | "cancelled"
@@ -44,9 +45,6 @@ export type SubView = {
 }
 export type Choices = { wallets: { id: string; name: string }[]; categories: { id: string; name: string }[] }
 
-const fieldLabel = "text-[13px] leading-[18px] font-semibold"
-const select =
-  "h-11 w-full rounded-sm border border-line-strong bg-surface px-4 text-[15px] text-ink focus:border-ring focus:outline-2 focus:outline-offset-1 focus:outline-ring"
 const UNIT_LABELS: Record<CycleUnit, string> = { week: "week(s)", month: "month(s)", year: "year(s)" }
 const REMIND = [
   [0, "On the day only"],
@@ -171,7 +169,7 @@ function SubscriptionSheet({
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="bottom" className="mx-auto max-h-[90dvh] max-w-lg gap-4 overflow-y-auto px-5 pt-3">
-        <span aria-hidden="true" className="mx-auto h-1 w-10 flex-none rounded-full bg-line-strong" />
+        {grabber}
         <SheetTitle className="text-xl leading-7 font-bold text-ink">{sub ? "Edit subscription" : "Add subscription"}</SheetTitle>
         <SheetDescription className="sr-only">Name, amount, cycle and next billing date</SheetDescription>
         <form

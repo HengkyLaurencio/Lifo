@@ -11,8 +11,9 @@ import { parseQuickAdd } from "@/lib/quick-add"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { nextDue } from "@/lib/todo"
+import { firstIssue } from "@/lib/result"
 
-type Result = { ok: true } | { ok: false; error: string }
+type Result = { ok: true } | { ok: false; error: string; field?: string }
 type Task = typeof tasks.$inferSelect
 
 async function context() {
@@ -210,7 +211,7 @@ export type TaskInput = z.input<typeof taskInput>
 export async function updateTask(id: string, input: TaskInput): Promise<Result> {
   const { userId, tz } = await context()
   const v = taskInput.safeParse(input)
-  if (!v.success) return { ok: false, error: v.error.issues[0].message }
+  if (!v.success) return firstIssue(v.error)
   return withUser(userId, async (tx) => {
     if (!(await ownList(tx, v.data.listId))) return { ok: false, error: "List not found" }
     const { labels, ...fields } = v.data
@@ -252,7 +253,7 @@ const listName = z.string().trim().min(1, "Add a name").max(50, "At most 50 char
 export async function createList(name: string): Promise<Result & { id?: string }> {
   const { userId } = await context()
   const v = listName.safeParse(name)
-  if (!v.success) return { ok: false, error: v.error.issues[0].message }
+  if (!v.success) return firstIssue(v.error)
   return withUser(userId, async (tx) => {
     const [r] = await tx.select({ p: sql<number>`coalesce(max(${taskLists.position}), 0) + 1` }).from(taskLists)
     const [l] = await tx
@@ -267,7 +268,7 @@ export async function createList(name: string): Promise<Result & { id?: string }
 export async function renameList(id: string, name: string): Promise<Result> {
   const { userId } = await context()
   const v = listName.safeParse(name)
-  if (!v.success) return { ok: false, error: v.error.issues[0].message }
+  if (!v.success) return firstIssue(v.error)
   await withUser(userId, (tx) =>
     tx
       .update(taskLists)
@@ -321,7 +322,7 @@ export async function setListArchived(id: string, archived: boolean): Promise<Re
 export async function addSubtask(parentId: string, title: string): Promise<Result> {
   const { userId } = await context()
   const v = z.string().trim().min(1, "Add a title").max(500, "At most 500 characters").safeParse(title)
-  if (!v.success) return { ok: false, error: v.error.issues[0].message }
+  if (!v.success) return firstIssue(v.error)
   return withUser(userId, async (tx) => {
     const [p] = await tx
       .select()

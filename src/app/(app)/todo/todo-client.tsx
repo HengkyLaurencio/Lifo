@@ -30,6 +30,7 @@ import {
   setTaskDone,
   updateTask,
 } from "./actions"
+import { fieldLabel, grabber, hint, select } from "@/components/form"
 
 export type TaskView = {
   id: string
@@ -48,10 +49,6 @@ export type TaskView = {
 }
 type ListOption = { id: string; name: string; isInbox: boolean; archived: boolean }
 
-const fieldLabel = "text-[13px] leading-[18px] font-semibold"
-const hint = "text-xs leading-4 text-ink-muted"
-const select =
-  "h-11 w-full rounded-sm border border-line-strong bg-surface px-4 text-[15px] text-ink focus:border-ring focus:outline-2 focus:outline-offset-1 focus:outline-ring disabled:cursor-not-allowed disabled:opacity-45"
 const PRIORITIES = [
   [0, "None"],
   [1, "Low"],
@@ -285,7 +282,7 @@ function TaskSheet({
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="bottom" className="mx-auto max-h-[90dvh] max-w-lg gap-4 overflow-y-auto px-5 pt-3">
-        <span aria-hidden="true" className="mx-auto h-1 w-10 flex-none rounded-full bg-line-strong" />
+        {grabber}
         <SheetTitle className="text-xl leading-7 font-bold text-ink">Edit task</SheetTitle>
         <SheetDescription className="sr-only">Change the details of this task</SheetDescription>
         <form

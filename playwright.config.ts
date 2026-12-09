@@ -1,0 +1,21 @@
+import { config } from "dotenv"
+import { defineConfig, devices } from "@playwright/test"
+
+config({ path: ".env.local", quiet: true })
+process.env.E2E = "1" // e2e/db.ts refuses to create test users outside this config
+
+// `pnpm e2e`: signs in as a seeded test user (e2e/setup.ts) against the dev server and database in .env.local.
+export default defineConfig({
+  testDir: "e2e",
+  timeout: 60_000,
+  fullyParallel: false,
+  workers: 1,
+  globalSetup: "./e2e/setup.ts",
+  globalTeardown: "./e2e/teardown.ts",
+  use: { baseURL: "http://localhost:3000", storageState: "e2e/.auth.json", trace: "retain-on-failure" },
+  projects: [
+    { name: "desktop", use: { ...devices["Desktop Chrome"] } },
+    { name: "mobile", use: { ...devices["Pixel 7"] } },
+  ],
+  webServer: { command: "pnpm dev", url: "http://localhost:3000/sign-in", reuseExistingServer: true, timeout: 180_000 },
+})

@@ -8,6 +8,7 @@ import { Switch } from "@/components/ui/switch"
 import { PUSH_TYPES } from "@/lib/notify"
 import { disablePush, enablePush, pushSubscription, pushSupported } from "@/lib/push-client"
 import { saveNotificationPrefs } from "../notifications/actions"
+import { hint } from "@/components/form"
 
 type Prefs = {
   task: boolean
@@ -20,7 +21,6 @@ type Prefs = {
   summaryTime: string
 }
 
-const hint = "text-xs leading-4 text-ink-muted"
 
 /** AC-11 push on this device + AC-10 types and quiet hours. */
 export function NotificationSettings({ initial }: { initial: Prefs }) {

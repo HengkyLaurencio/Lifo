@@ -7,11 +7,11 @@ import { type Tx, withUser } from "@/db"
 import { budgets, categories, notifications, transactions, wallets } from "@/db/schema"
 import { addMonths, CATEGORY_ICONS, crossedThreshold, formatMonth, monthEnd, monthOf, WALLET_TYPES } from "@/lib/finance"
 import { requireUnlocked } from "@/lib/session"
+import { firstIssue } from "@/lib/result"
 
-type Result = { ok: true } | { ok: false; error: string }
+type Result = { ok: true } | { ok: false; error: string; field?: string }
 
 const MAX = 1e15
-const firstIssue = (e: z.ZodError) => ({ ok: false as const, error: e.issues[0].message })
 const isUnique = (e: unknown) => (e as { cause?: { code?: string }; code?: string })?.cause?.code === "23505" || (e as { code?: string })?.code === "23505"
 
 // RLS hides other users' rows, but FK checks do not: check ownership with an RLS select first.
@@ -311,7 +311,7 @@ const importInput = z.object({
 export async function importStatement(input: z.input<typeof importInput>): Promise<Result & { added?: number; duplicates?: number }> {
   const { userId } = await requireUnlocked()
   const v = importInput.safeParse(input)
-  if (!v.success) return { ok: false, error: v.error.issues[0].message }
+  if (!v.success) return firstIssue(v.error)
   const { walletId, expenseCategoryId, incomeCategoryId, rows } = v.data
   return withUser(userId, async (tx) => {
     if (!(await ownWallet(tx, walletId))) return { ok: false, error: "Account not found" }

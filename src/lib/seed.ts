@@ -1,4 +1,3 @@
-import "server-only"
 import { withUser } from "@/db"
 import { calendars, categories, taskLists, userSettings } from "@/db/schema"
 

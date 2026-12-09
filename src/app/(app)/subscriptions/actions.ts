@@ -10,8 +10,9 @@ import { formatIDR } from "@/lib/finance"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { canConfirm, CYCLE_UNITS, nextBillingDate, reminderDates } from "@/lib/subscriptions"
+import { firstIssue } from "@/lib/result"
 
-type Result = { ok: true } | { ok: false; error: string }
+type Result = { ok: true } | { ok: false; error: string; field?: string }
 type Sub = typeof subscriptions.$inferSelect
 
 async function context() {
@@ -93,7 +94,7 @@ export type SubscriptionInput = z.input<typeof subInput>
 export async function saveSubscription(id: string | null, input: SubscriptionInput): Promise<Result> {
   const { userId, tz } = await context()
   const v = subInput.safeParse(input)
-  if (!v.success) return { ok: false, error: v.error.issues[0].message }
+  if (!v.success) return firstIssue(v.error)
   return withUser(userId, async (tx) => {
     // RLS hides other users' rows; FK checks alone would not
     const [w] = await tx.select({ id: wallets.id }).from(wallets).where(eq(wallets.id, v.data.walletId))

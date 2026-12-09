@@ -10,11 +10,8 @@ import { formatIDR } from "@/lib/finance"
 import { DATE_FORMATS, type DateFormat, guessDateFormat, type Mapping, parseCsv, toStatementRows } from "@/lib/statement"
 import { importStatement } from "./actions"
 import type { Options } from "./finance-client"
+import { fieldLabel, hint, select } from "@/components/form"
 
-const fieldLabel = "text-[13px] leading-[18px] font-semibold"
-const hint = "text-xs leading-4 text-ink-muted"
-const select =
-  "h-11 w-full rounded-sm border border-line-strong bg-surface px-4 text-[15px] text-ink focus:border-ring focus:outline-2 focus:outline-offset-1 focus:outline-ring"
 
 /** The first column whose header matches, e.g. "Tanggal" or "Date". */
 const find = (header: string[], re: RegExp) => header.findIndex((h) => re.test(h))

@@ -18,11 +18,8 @@ import { pinSchema } from "@/lib/pin"
 import { cn } from "@/lib/utils"
 import { changePin } from "../../(auth)/actions"
 import { deleteLabel, disableBiometric, renameLabel, revokeSession, saveRegional, saveTheme, saveTodayPrefs, updateNickname } from "./actions"
+import { fieldLabel, hint, select } from "@/components/form"
 
-const fieldLabel = "text-[13px] leading-[18px] font-semibold"
-const hint = "text-xs leading-4 text-ink-muted"
-const select =
-  "h-11 w-full rounded-sm border border-line-strong bg-surface px-4 text-[15px] text-ink focus:border-ring focus:outline-2 focus:outline-offset-1 focus:outline-ring"
 
 export function NicknameForm({ nickname }: { nickname: string }) {
   const [value, setValue] = useState(nickname)

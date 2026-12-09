@@ -39,6 +39,7 @@ import {
   updateTransaction,
 } from "./actions"
 import { Amount } from "./parts"
+import { fieldLabel, grabber, select, sheetBody } from "@/components/form"
 
 type TxType = "expense" | "income" | "transfer"
 type Tone = "brand" | "peach"
@@ -62,13 +63,8 @@ export type TxView = {
 }
 type Result = { ok: boolean; error?: string }
 
-const fieldLabel = "text-[13px] leading-[18px] font-semibold"
-const select =
-  "h-11 w-full rounded-sm border border-line-strong bg-surface px-4 text-[15px] text-ink focus:border-ring focus:outline-2 focus:outline-offset-1 focus:outline-ring disabled:cursor-not-allowed disabled:opacity-45"
 const choice =
   "inline-flex h-10 items-center gap-2 rounded-full border border-line pr-3.5 pl-1 text-sm font-semibold text-ink-muted transition-colors duration-150 hover:bg-sunken aria-pressed:border-action aria-pressed:bg-brand-soft aria-pressed:text-brand-ink"
-const sheetBody = "mx-auto max-h-[90dvh] max-w-lg gap-4 overflow-y-auto px-5 pt-3"
-const grabber = <span aria-hidden="true" className="mx-auto h-1 w-10 flex-none rounded-full bg-line-strong" />
 
 /** Keeps the run-then-toast boilerplate in one place. */
 function useAction() {

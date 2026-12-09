@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils"
 import { createEventNote } from "../notes/actions"
 import { createEventTask } from "../todo/actions"
 import { createEvent, deleteCalendar, deleteEvent, saveCalendar, setCalendarVisible, updateEvent, type Scope } from "./actions"
+import { fieldLabel, grabber, hint, select } from "@/components/form"
 
 export type EventForm = {
   title: string
@@ -51,10 +52,6 @@ export type EventView = {
 }
 export type CalendarOption = { id: string; name: string; tone: "brand" | "peach"; isDefault: boolean; isVisible: boolean }
 
-const fieldLabel = "text-[13px] leading-[18px] font-semibold"
-const hint = "text-xs leading-4 text-ink-muted"
-const select =
-  "h-11 w-full rounded-sm border border-line-strong bg-surface px-4 text-[15px] text-ink focus:border-ring focus:outline-2 focus:outline-offset-1 focus:outline-ring disabled:cursor-not-allowed disabled:opacity-45"
 // the Segmented look, for multi-select toggles
 const track = "flex flex-wrap gap-1 rounded-[22px] bg-sunken p-1"
 const pill =
@@ -177,7 +174,7 @@ export function EventSheet({
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="bottom" className="mx-auto max-h-[90dvh] max-w-lg gap-4 overflow-y-auto px-5 pt-3">
-        <span aria-hidden="true" className="mx-auto h-1 w-10 flex-none rounded-full bg-line-strong" />
+        {grabber}
         <SheetTitle className="text-xl leading-7 font-bold text-ink">{event ? "Edit event" : "New event"}</SheetTitle>
         <SheetDescription className="sr-only">Title, time, repeat and reminders</SheetDescription>
         <form

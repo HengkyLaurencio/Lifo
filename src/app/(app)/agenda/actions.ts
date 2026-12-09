@@ -10,8 +10,9 @@ import { addDays, todayIn, zonedToUtc } from "@/lib/dates"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { syncEventReminders } from "@/lib/agenda-db"
+import { firstIssue } from "@/lib/result"
 
-type Result = { ok: true } | { ok: false; error: string }
+type Result = { ok: true } | { ok: false; error: string; field?: string }
 export type Scope = "all" | "this" | "following"
 
 async function context() {
@@ -75,14 +76,14 @@ function toRow(v: z.output<typeof eventInput>, tz: string) {
 
 function parse(input: EventInput) {
   const v = eventInput.safeParse(input)
-  return v.success ? { data: v.data } : { error: v.error.issues[0].message }
+  return v.success ? { data: v.data, error: undefined } : { ...firstIssue(v.error), data: undefined }
 }
 
 /** AG-01/05/07 */
 export async function createEvent(input: EventInput): Promise<Result> {
   const { userId, tz } = await context()
   const v = parse(input)
-  if (!v.data) return { ok: false, error: v.error }
+  if (!v.data) return v
   const row = toRow(v.data, tz)
   return withUser(userId, async (tx) => {
     if (!(await ownCalendar(tx, row.calendarId))) return { ok: false, error: "Calendar not found" }
@@ -117,7 +118,7 @@ async function truncate(tx: Tx, e: typeof events.$inferSelect, original: Date, t
 export async function updateEvent(id: string, input: EventInput, scope: Scope, originalStart: string | null): Promise<Result> {
   const { userId, tz } = await context()
   const v = parse(input)
-  if (!v.data) return { ok: false, error: v.error }
+  if (!v.data) return v
   const row = toRow(v.data, tz)
   return withUser(userId, async (tx) => {
     if (!(await ownCalendar(tx, row.calendarId))) return { ok: false, error: "Calendar not found" }
@@ -185,7 +186,7 @@ const calendarInput = z.object({
 export async function saveCalendar(id: string | null, input: z.input<typeof calendarInput>): Promise<Result> {
   const { userId } = await context()
   const v = calendarInput.safeParse(input)
-  if (!v.success) return { ok: false, error: v.error.issues[0].message }
+  if (!v.success) return firstIssue(v.error)
   await withUser(userId, (tx) =>
     id
       ? tx.update(calendars).set(v.data).where(eq(calendars.id, id))

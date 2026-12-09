@@ -8,8 +8,9 @@ import { events, noteImages, noteLabels, notes } from "@/db/schema"
 import { labelIds } from "@/lib/labels-db"
 import { MAX_BODY } from "@/lib/notes"
 import { requireUnlocked } from "@/lib/session"
+import { firstIssue } from "@/lib/result"
 
-type Result = { ok: true } | { ok: false; error: string }
+type Result = { ok: true } | { ok: false; error: string; field?: string }
 
 const noteInput = z.object({
   title: z.string().max(500, "Title is too long"),
@@ -28,7 +29,7 @@ export async function saveNote(
 ): Promise<Result & { id?: string; savedAt?: string; stale?: true }> {
   const { userId } = await requireUnlocked()
   const v = noteInput.safeParse(input)
-  if (!v.success) return { ok: false, error: v.error.issues[0].message }
+  if (!v.success) return firstIssue(v.error)
   if (id && !z.uuid().safeParse(id).success) return { ok: false, error: "Note not found" }
   const title = v.data.title.trim() || null
   const body = v.data.body
@@ -97,7 +98,7 @@ export async function setNoteLabels(id: string, names: string[]): Promise<Result
   const v = z
     .object({ id: z.uuid(), names: z.array(z.string().trim().min(1).max(30, "Labels have at most 30 characters")).max(10, "At most 10 labels") })
     .safeParse({ id, names })
-  if (!v.success) return { ok: false, error: v.error.issues[0].message }
+  if (!v.success) return firstIssue(v.error)
   return withUser(userId, async (tx) => {
     const [n] = await tx.select({ id: notes.id }).from(notes).where(eq(notes.id, v.data.id))
     if (!n) return { ok: false, error: "Note not found" }

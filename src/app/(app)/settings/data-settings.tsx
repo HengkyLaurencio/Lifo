@@ -9,8 +9,8 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { authClient } from "@/lib/auth-client"
 import { requestAccountDeletion } from "./actions"
+import { hint } from "@/components/form"
 
-const hint = "text-xs leading-4 text-ink-muted"
 
 /** AC-14: the PIN unlocks a ZIP download (data.json + CSV per module). */
 export function ExportData() {

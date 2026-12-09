@@ -40,3 +40,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+e2e/.auth.json
+e2e/.user.json
+test-results/
+playwright-report/
