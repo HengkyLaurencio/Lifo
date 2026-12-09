@@ -1,11 +1,11 @@
 "use server"
 
-import { and, asc, eq, isNull } from "drizzle-orm"
+import { and, asc, eq, gte, isNull } from "drizzle-orm"
 import { refresh } from "next/cache"
 import { z } from "zod"
 import { type Tx, withUser } from "@/db"
 import { categories, notifications, subscriptionCharges, subscriptions, transactions, wallets } from "@/db/schema"
-import { formatDue, todayIn, zonedToUtc } from "@/lib/dates"
+import { addDays, formatDue, todayIn, zonedToUtc } from "@/lib/dates"
 import { formatIDR } from "@/lib/finance"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
@@ -37,6 +37,25 @@ async function syncReminders(tx: Tx, s: Sub, tz: string) {
     .delete(notifications)
     .where(and(eq(notifications.sourceType, "subscriptions"), eq(notifications.sourceId, s.id), isNull(notifications.sentAt)))
   if (s.status !== "active") return
+  // SB-08: x days before (at least 1) the free trial turns into a paid plan, at 8:00 AM
+  if (s.trialEndsOn) {
+    const day = addDays(s.trialEndsOn, -Math.max(1, s.reminderDaysBefore))
+    const at = zonedToUtc(day, "08:00", tz)
+    const when = formatDue(s.trialEndsOn, null, day)
+    if (at.getTime() > Date.now())
+      await tx
+        .insert(notifications)
+        .values({
+          userId: s.userId,
+          type: "subscription",
+          sourceType: "subscriptions",
+          sourceId: s.id,
+          title: s.name,
+          body: `Your ${s.name} free trial ends ${when === "Tomorrow" ? "tomorrow" : `on ${when}`}`,
+          scheduledFor: at,
+        })
+        .onConflictDoNothing()
+  }
   const due = s.nextBillingDate
   const rows = reminderDates(due, s.reminderDaysBefore)
     .map((d) => ({ d, at: zonedToUtc(d, "08:00", tz) }))
@@ -66,6 +85,7 @@ const subInput = z.object({
   categoryId: z.uuid("Pick a category"),
   reminderDaysBefore: z.number().int().min(0).max(30),
   tone: z.enum(["brand", "peach"]),
+  trialEndsOn: z.union([z.iso.date(), z.literal("")]).transform((v) => v || null),
 })
 export type SubscriptionInput = z.input<typeof subInput>
 
@@ -89,6 +109,11 @@ export async function saveSubscription(id: string | null, input: SubscriptionInp
       ? await tx.update(subscriptions).set(row).where(eq(subscriptions.id, id)).returning()
       : await tx.insert(subscriptions).values({ userId, ...row }).returning()
     if (!s) return { ok: false, error: "Subscription not found" }
+    // SB-09: a new price applies from the next bill on; resolved bills keep what was charged
+    await tx
+      .update(subscriptionCharges)
+      .set({ amount: s.amount })
+      .where(and(eq(subscriptionCharges.subscriptionId, s.id), eq(subscriptionCharges.status, "pending"), gte(subscriptionCharges.dueDate, s.nextBillingDate)))
     await syncReminders(tx, s, tz)
     refresh()
     return { ok: true }

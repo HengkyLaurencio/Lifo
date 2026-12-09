@@ -9,7 +9,8 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { formatIDR, groupDigits, parseAmount } from "@/lib/finance"
-import { CYCLE_UNITS, type CycleUnit } from "@/lib/subscriptions"
+import { daysBetween, formatDue } from "@/lib/dates"
+import { CYCLE_UNITS, type CycleUnit, OVERDUE_AFTER_DAYS } from "@/lib/subscriptions"
 import { cn } from "@/lib/utils"
 import { deleteSubscription, resolveCharge, saveSubscription, setSubscriptionStatus, undoCharge } from "./actions"
 
@@ -25,6 +26,7 @@ export type SubForm = {
   categoryId: string
   reminderDaysBefore: number
   tone: Tone
+  trialEndsOn: string
 }
 export type SubView = {
   id: string
@@ -38,6 +40,7 @@ export type SubView = {
   /** the bill Paid/Skip acts on, when it is offered */
   confirmDue: string | null
   form: SubForm
+  history: { dueDate: string; amount: number; status: "pending" | "paid" | "skipped" }[]
 }
 export type Choices = { wallets: { id: string; name: string }[]; categories: { id: string; name: string }[] }
 
@@ -185,6 +188,7 @@ function SubscriptionSheet({
           <label className="flex flex-col gap-1.5">
             <span className={fieldLabel}>Amount per bill</span>
             <Input inputMode="numeric" placeholder="IDR 0" value={f.amount ? `IDR ${groupDigits(f.amount)}` : ""} onChange={(e) => set({ amount: parseAmount(e.target.value) })} />
+            {sub && f.amount !== sub.amount && <span className="text-xs leading-4 text-ink-muted">The new price applies from the next bill; past bills keep theirs.</span>}
           </label>
           <div className="flex flex-col gap-1.5">
             <span className={fieldLabel}>Billed every</span>
@@ -242,6 +246,11 @@ function SubscriptionSheet({
               </select>
             </label>
           </div>
+          <label className="flex flex-col gap-1.5">
+            <span className={fieldLabel}>Free trial ends (optional)</span>
+            <input type="date" className={select} value={f.trialEndsOn} onChange={(e) => set({ trialEndsOn: e.target.value })} />
+            <span className="text-xs leading-4 text-ink-muted">We remind you before the trial turns into a paid plan.</span>
+          </label>
           <div className="flex flex-col gap-1.5">
             <span className={fieldLabel}>Logo color</span>
             <Segmented label="Logo color" full value={f.tone} onChange={(tone) => set({ tone })} options={[["brand", "Teal"], ["peach", "Peach"]]} />
@@ -274,6 +283,34 @@ function SubscriptionSheet({
               <Trash2Icon /> Delete
             </Button>
           </div>
+        )}
+        {sub && sub.history.length > 0 && (
+          <section aria-labelledby="history-title" className="flex flex-col gap-1 border-t border-line pt-4">
+            <h3 id="history-title" className={fieldLabel}>
+              Billing history
+            </h3>
+            <ul>
+              {sub.history.map((c) => {
+                const late = c.status === "pending" && daysBetween(c.dueDate, today) > OVERDUE_AFTER_DAYS
+                return (
+                  <li key={c.dueDate} className="flex min-h-10 items-center gap-3 text-sm">
+                    <span className="flex-1 font-semibold">{formatDue(c.dueDate, null, today)}</span>
+                    <span className="tabular-nums">{formatIDR(c.amount)}</span>
+                    <span
+                      className={cn(
+                        "inline-flex h-6 w-20 items-center justify-center rounded-full text-xs font-semibold",
+                        c.status === "paid" && "bg-brand-soft text-brand-ink",
+                        c.status === "skipped" && "bg-sunken text-ink-muted",
+                        c.status === "pending" && (late ? "bg-negative text-on-negative" : "bg-peach-soft text-peach-ink"),
+                      )}
+                    >
+                      {late ? "Overdue" : c.status[0].toUpperCase() + c.status.slice(1)}
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
         )}
         {sub && (
           <>

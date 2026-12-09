@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull } from "drizzle-orm"
+import { and, asc, desc, eq, isNull } from "drizzle-orm"
 import { RepeatIcon } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
@@ -25,10 +25,16 @@ export default async function SubscriptionsPage() {
   const today = todayIn(timezone)
   const data = await withUser(userId, async (tx) => ({
     subs: await tx.select().from(subscriptions),
-    pending: await tx
-      .select({ subscriptionId: subscriptionCharges.subscriptionId, dueDate: subscriptionCharges.dueDate })
+    // SB-07: billing history, newest first (pending ones also decide which bill is open)
+    charges: await tx
+      .select({
+        subscriptionId: subscriptionCharges.subscriptionId,
+        dueDate: subscriptionCharges.dueDate,
+        amount: subscriptionCharges.amount,
+        status: subscriptionCharges.status,
+      })
       .from(subscriptionCharges)
-      .where(eq(subscriptionCharges.status, "pending")),
+      .orderBy(desc(subscriptionCharges.dueDate)),
     wallets: await tx
       .select({ id: wallets.id, name: wallets.name })
       .from(wallets)
@@ -71,7 +77,9 @@ export default async function SubscriptionsPage() {
 
   const views: (SubView & { due: string })[] = data.subs
     .map((s) => {
-      const due = dueOf(s.nextBillingDate, data.pending.filter((c) => c.subscriptionId === s.id).map((c) => c.dueDate))
+      const history = data.charges.filter((c) => c.subscriptionId === s.id)
+      const due = dueOf(s.nextBillingDate, history.filter((c) => c.status === "pending").map((c) => c.dueDate))
+      const trial = s.trialEndsOn && s.trialEndsOn >= today ? `free trial until ${formatDue(s.trialEndsOn, null, today)}` : null
       const active = s.status === "active"
       const form: SubForm = {
         name: s.name,
@@ -83,8 +91,10 @@ export default async function SubscriptionsPage() {
         categoryId: s.categoryId,
         reminderDaysBefore: s.reminderDaysBefore,
         tone: s.tone,
+        trialEndsOn: s.trialEndsOn ?? "",
       }
       return {
+        history: history.slice(0, 24).map(({ dueDate, amount, status }) => ({ dueDate, amount, status })),
         id: s.id,
         name: s.name,
         initial: s.initial ?? s.name[0].toUpperCase(),
@@ -92,7 +102,7 @@ export default async function SubscriptionsPage() {
         amount: s.amount,
         status: s.status,
         meta: `${cycleLabel(s.cycleUnit, s.cycleCount)} · ${
-          s.status === "paused" ? "paused" : s.status === "cancelled" ? `cancelled ${formatDue(s.endedOn ?? today, null, today)}` : formatDue(due, null, today)
+          s.status === "paused" ? "paused" : s.status === "cancelled" ? `cancelled ${formatDue(s.endedOn ?? today, null, today)}` : (trial ?? formatDue(due, null, today))
         }`,
         chip: active ? dueChip(due, today) : null,
         confirmDue: active && canConfirm(due, today) ? due : null,
@@ -114,6 +124,7 @@ export default async function SubscriptionsPage() {
     categoryId: (data.categories.find((c) => c.isSystem && c.name === "Subscriptions") ?? data.categories[0])?.id ?? "",
     reminderDaysBefore: 1,
     tone: "brand",
+    trialEndsOn: "",
   }
 
   return (
