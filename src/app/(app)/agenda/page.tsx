@@ -17,6 +17,9 @@ import { getSettings } from "@/lib/settings"
 import { cn } from "@/lib/utils"
 import { CalendarList, EventRow, NewEventButton, type EventForm, type EventView } from "./agenda-client"
 
+// Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
+export const instant = false
+
 export const metadata: Metadata = { title: "Agenda · Lifo" }
 
 const isDate = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s))

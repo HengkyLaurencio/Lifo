@@ -4,6 +4,9 @@ import { Suspense } from "react"
 import { biometricAvailable, requireSignedIn } from "@/lib/session"
 import { UnlockForm } from "./unlock-form"
 
+// Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
+export const instant = false
+
 export const metadata: Metadata = { title: "Unlock Lifo" }
 
 async function Gate() {

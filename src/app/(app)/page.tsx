@@ -34,6 +34,9 @@ import { TaskRow } from "./todo/todo-client"
 import { TodayCards } from "./today-cards"
 import { BalanceCard } from "./today-client"
 
+// Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
+export const instant = false
+
 export const metadata: Metadata = { title: "Today · Lifo" }
 
 const fmt = (date: string, o: Intl.DateTimeFormatOptions) =>

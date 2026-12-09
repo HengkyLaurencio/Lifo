@@ -12,6 +12,9 @@ import { getSettings } from "@/lib/settings"
 import { FirstWallet, NewTransactionButton, TransactionRow, WalletList } from "./finance-client"
 import { Bars, Donut, FinanceNav } from "./parts"
 
+// Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
+export const instant = false
+
 export const metadata: Metadata = { title: "Finance · Lifo" }
 
 export default async function FinancePage({ searchParams }: PageProps<"/finance">) {

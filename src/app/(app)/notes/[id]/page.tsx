@@ -9,6 +9,9 @@ import { getSettings } from "@/lib/settings"
 import { labelNames } from "@/lib/todo-db"
 import { NoteEditor } from "../editor-loader"
 
+// Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
+export const instant = false
+
 export const metadata: Metadata = { title: "Note · Lifo" }
 
 export default async function NotePage({ params }: PageProps<"/notes/[id]">) {

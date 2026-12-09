@@ -14,6 +14,9 @@ import { getSettings } from "@/lib/settings"
 import { cn } from "@/lib/utils"
 import { RestoreNoteButton } from "./notes-client"
 
+// Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
+export const instant = false
+
 export const metadata: Metadata = { title: "Notes · Lifo" }
 
 /** NT-03/04/05/06 */

@@ -14,6 +14,9 @@ import { getSettings } from "@/lib/settings"
 import { BudgetRow, CopyBudgetsButton } from "../finance-client"
 import { FinanceNav } from "../parts"
 
+// Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
+export const instant = false
+
 export const metadata: Metadata = { title: "Budgets · Lifo" }
 
 /** FN-06: a limit per expense category per month, progress from that month's expenses. */

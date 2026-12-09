@@ -11,6 +11,9 @@ import { getSettings } from "@/lib/settings"
 import { withTaskDetails } from "@/lib/todo-db"
 import { ListMenu, MoveToTomorrowButton, QuickAddTask, SortableTasks, TaskRow, TrashRow, ViewNav, type TaskView } from "./todo-client"
 
+// Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
+export const instant = false
+
 export const metadata: Metadata = { title: "Todo · Lifo" }
 
 const VIEWS = {

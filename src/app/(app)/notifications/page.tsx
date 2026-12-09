@@ -12,6 +12,9 @@ import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { MarkAllRead, NotificationRow } from "./notifications-client"
 
+// Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
+export const instant = false
+
 export const metadata: Metadata = { title: "Notifications · Lifo" }
 
 /** AC-09: the latest 100 notifications that are due; newest first. */

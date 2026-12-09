@@ -2,6 +2,9 @@ import type { Metadata } from "next"
 import { Suspense } from "react"
 import { GoogleSignIn } from "./google-sign-in"
 
+// Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
+export const instant = false
+
 export const metadata: Metadata = { title: "Sign in · Lifo" }
 
 /** After AC-15: the deletion just happened in the sign-in hook. */

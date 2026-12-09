@@ -5,6 +5,9 @@ import { Button } from "@/components/ui/button"
 import { getAuthState } from "@/lib/session"
 import { restoreAccount, signOutDeleted } from "../actions"
 
+// Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
+export const instant = false
+
 export const metadata: Metadata = { title: "Restore account · Lifo" }
 
 async function Gate() {

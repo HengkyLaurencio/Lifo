@@ -15,6 +15,9 @@ import { canConfirm, cycleLabel, dueChip, monthlyCost, dueOf, suggestSubscriptio
 import { FinanceNav } from "../finance/parts"
 import { NewSubscriptionButton, SubscriptionRow, type SubForm, type SubView } from "./subscriptions-client"
 
+// Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
+export const instant = false
+
 export const metadata: Metadata = { title: "Subscriptions · Lifo" }
 
 const ORDER = { active: 0, paused: 1, cancelled: 2 } as const

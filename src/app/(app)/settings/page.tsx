@@ -11,6 +11,9 @@ import { DeleteAccount, ExportData } from "./data-settings"
 import { NotificationSettings } from "./notification-settings"
 import { BiometricSwitch, ChangePin, DeviceList, LabelManager, NicknameForm, RegionalForm, SignOutButton, ThemeForm, TodayForm } from "./settings-forms"
 
+// Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
+export const instant = false
+
 export const metadata: Metadata = { title: "Settings · Lifo" }
 
 export default async function SettingsPage() {

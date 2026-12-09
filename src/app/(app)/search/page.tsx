@@ -15,6 +15,9 @@ import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { Amount } from "../finance/parts"
 
+// Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
+export const instant = false
+
 export const metadata: Metadata = { title: "Search · Lifo" }
 
 const LIMIT = 5

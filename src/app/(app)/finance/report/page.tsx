@@ -12,6 +12,9 @@ import { getSettings } from "@/lib/settings"
 import { cn } from "@/lib/utils"
 import { FinanceNav } from "../parts"
 
+// Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
+export const instant = false
+
 export const metadata: Metadata = { title: "Report · Lifo" }
 
 /** FN-10: one month's income, spending, difference and biggest categories; CSV of its transactions. */
