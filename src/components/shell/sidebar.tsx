@@ -32,7 +32,7 @@ function SidebarNav({ profile, pathname }: { profile: React.ReactNode; pathname:
   return (
     <nav
       aria-label="Main navigation"
-      className="sticky top-4 hidden h-[calc(100dvh-2rem)] w-[72px] flex-none flex-col gap-1 rounded-lg bg-inverse p-4 text-on-inverse md:flex lg:w-[220px]"
+      className="sticky top-6 hidden h-[calc(100dvh-3rem)] w-[72px] flex-none flex-col gap-1 rounded-lg bg-inverse p-4 text-on-inverse md:flex lg:w-[220px]"
     >
       <Link href="/" className="px-2 pb-6 max-lg:px-0 max-lg:self-center" aria-label="Lifo, Today">
         <Logo className="text-on-inverse max-lg:hidden" />

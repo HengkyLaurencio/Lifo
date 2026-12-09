@@ -7,7 +7,7 @@ import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { buttonVariants } from "@/components/ui/button"
 import { withUser } from "@/db"
 import { calendars, eventReminders, notes, subscriptions, tasks } from "@/db/schema"
-import { daysOf, formatDuration, parseRule, wallClock, weekOf } from "@/lib/agenda"
+import { daysOf, formatDuration, newEventForm, parseRule, wallClock, weekOf } from "@/lib/agenda"
 import { occurrencesBetween } from "@/lib/agenda-db"
 import { addDays, formatTime, todayIn, zonedToUtc } from "@/lib/dates"
 import { formatIDR } from "@/lib/finance"
@@ -124,24 +124,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
       }
     })
 
-  // new events start at the next full hour today, 9:00 AM on other days
-  const hour = date === today ? Math.min(Number(wallClock(now, tz).time.slice(0, 2)) + 1, 23) : 9
-  const pad = (h: number) => `${String(h).padStart(2, "0")}:00`
-  const defaults: EventForm = {
-    title: "",
-    location: "",
-    description: "",
-    calendarId: cals.find((c) => c.isDefault)?.id ?? cals[0]?.id ?? "",
-    allDay: false,
-    startDate: date,
-    startTime: pad(hour),
-    endDate: hour === 23 ? addDays(date, 1) : date,
-    endTime: pad((hour + 1) % 24),
-    freq: "none",
-    days: parseRule(null, date).days,
-    until: "",
-    reminders: [15],
-  }
+  const defaults = newEventForm(cals.find((c) => c.isDefault)?.id ?? cals[0]?.id ?? "", date, today, now, tz)
   const calendarOptions = cals.map((c) => ({ id: c.id, name: c.name, tone: c.tone, isDefault: c.isDefault, isVisible: c.isVisible }))
   const nav = buttonVariants({ variant: "ghost", size: "icon" })
 

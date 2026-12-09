@@ -1,4 +1,5 @@
 import { RRule } from "rrule"
+import type { EventForm } from "@/app/(app)/agenda/agenda-client"
 import { addDays, timeIn, todayIn, weekday, zonedToUtc } from "./dates"
 
 // Recurrence (AG-05/06): RRULE is expanded on the wall clock of the user's time zone ("floating"
@@ -124,4 +125,25 @@ export function formatDuration(ms: number) {
   const h = Math.floor(min / 60)
   const m = min % 60
   return [h && `${h} hr`, m && `${m} min`].filter(Boolean).join(" ") || "0 min"
+}
+
+/** A new event on `date`: the next full hour today, 9:00 AM on other days. */
+export function newEventForm(calendarId: string, date: string, today: string, now: Date, tz: string): EventForm {
+  const hour = date === today ? Math.min(Number(wallClock(now, tz).time.slice(0, 2)) + 1, 23) : 9
+  const pad = (h: number) => `${String(h).padStart(2, "0")}:00`
+  return {
+    title: "",
+    location: "",
+    description: "",
+    calendarId,
+    allDay: false,
+    startDate: date,
+    startTime: pad(hour),
+    endDate: hour === 23 ? addDays(date, 1) : date,
+    endTime: pad((hour + 1) % 24),
+    freq: "none",
+    days: parseRule(null, date).days,
+    until: "",
+    reminders: [15],
+  }
 }

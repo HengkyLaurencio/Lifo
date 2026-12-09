@@ -119,7 +119,7 @@ function CategoryPicker({ categories, value, onChange }: { categories: CategoryO
 }
 
 /** FN-02/08: add or edit one transaction. */
-function TransactionSheet({
+export function TransactionSheet({
   open,
   onOpenChange,
   options,

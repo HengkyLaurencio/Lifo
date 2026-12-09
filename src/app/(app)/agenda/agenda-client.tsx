@@ -48,7 +48,7 @@ export type EventView = {
   notes: { id: string; title: string }[]
   noteTitle: string
 }
-type CalendarOption = { id: string; name: string; tone: "brand" | "peach"; isDefault: boolean; isVisible: boolean }
+export type CalendarOption = { id: string; name: string; tone: "brand" | "peach"; isDefault: boolean; isVisible: boolean }
 
 const fieldLabel = "text-[13px] leading-[18px] font-semibold"
 const hint = "text-xs leading-4 text-ink-muted"
@@ -129,7 +129,7 @@ export function NewEventButton({ initial, calendars, autoOpen }: { initial: Even
   )
 }
 
-function EventSheet({
+export function EventSheet({
   open,
   onOpenChange,
   initial,

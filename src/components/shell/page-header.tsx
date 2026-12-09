@@ -11,7 +11,8 @@ export async function PageHeader({ eyebrow, children }: { eyebrow: string; child
   const { user, userId } = await requireUnlocked()
   const unread = await unreadCount(userId)
   return (
-    <header className="flex items-center gap-3">
+    // sticky: search, notifications and the avatar stay in reach while the page scrolls
+    <header className="sticky top-0 z-30 -mx-4 -mt-4 flex items-center gap-3 bg-canvas px-4 pt-4 pb-2 md:-mx-6 md:-mt-6 md:px-6 md:pt-6">
       <div className="min-w-0 flex-1">
         <p className="text-[13px] leading-[18px] font-medium text-ink-muted">{eyebrow}</p>
         {children}

@@ -20,6 +20,9 @@ type Tone = "none" | "brand" | "peach"
 type Draft = Content & { at: number }
 type Status = "saved" | "saving" | "local" | "error"
 
+// a new note moves to /notes/{id} on its first save; a refresh then remounts the editor, which keeps the mode
+let lastMode: { id: string | null; mode: "write" | "preview" } = { id: null, mode: "write" }
+
 const draftKey = (id: string | null) => `${NOTE_DRAFT}${id ?? "new"}`
 function readDraft(id: string | null): Draft | null {
   try {
@@ -71,7 +74,7 @@ export function NoteEditor({
   })
   const [status, setStatus] = useState<Status>("saved")
   const [error, setError] = useState<string>()
-  const [mode, setMode] = useState<"write" | "preview">("write")
+  const [mode, setMode] = useState<"write" | "preview">(lastMode.id && lastMode.id === initialId ? lastMode.mode : "write")
   const [pinned, setPinned] = useState(initialPinned)
   const [labels, setLabels] = useState(initialLabels)
   const [tone, setTone] = useState<Tone>(initialTone)
@@ -234,7 +237,10 @@ export function NoteEditor({
           <Segmented
             label="Mode"
             value={mode}
-            onChange={setMode}
+            onChange={(m) => {
+              setMode(m)
+              lastMode = { id: idRef.current, mode: m }
+            }}
             options={[
               ["write", "Write"],
               ["preview", "Preview"],
