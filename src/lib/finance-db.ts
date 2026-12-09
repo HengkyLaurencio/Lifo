@@ -44,6 +44,17 @@ export async function spendingByMonth(tx: Tx, month: string, count: number) {
   })
 }
 
+/** FN-10: income and spending in one month (transfers are neither). */
+export async function monthTotals(tx: Tx, month: string) {
+  const rows = await tx
+    .select({ type: transactions.type, amount: spent })
+    .from(transactions)
+    .where(and(isNull(transactions.deletedAt), gte(transactions.occurredOn, month), lte(transactions.occurredOn, monthEnd(month))))
+    .groupBy(transactions.type)
+  const of = (t: string) => rows.find((r) => r.type === t)?.amount ?? 0
+  return { income: of("income"), spending: of("expense") }
+}
+
 const toWallet = alias(wallets, "to_wallet")
 
 /** FN-05: transactions with their category and accounts, newest first. */
@@ -63,6 +74,7 @@ export function transactionRows(tx: Tx, where: SQL | undefined, limit: number) {
       categoryName: categories.name,
       icon: categories.icon,
       tone: categories.tone,
+      hasReceipt: sql<boolean>`${transactions.receiptUrl} is not null`,
     })
     .from(transactions)
     .innerJoin(wallets, eq(wallets.id, transactions.walletId))

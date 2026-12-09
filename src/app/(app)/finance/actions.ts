@@ -4,8 +4,8 @@ import { and, eq, isNotNull, isNull, sql } from "drizzle-orm"
 import { refresh } from "next/cache"
 import { z } from "zod"
 import { type Tx, withUser } from "@/db"
-import { budgets, categories, transactions, wallets } from "@/db/schema"
-import { addMonths, CATEGORY_ICONS, WALLET_TYPES } from "@/lib/finance"
+import { budgets, categories, notifications, transactions, wallets } from "@/db/schema"
+import { addMonths, CATEGORY_ICONS, crossedThreshold, formatMonth, monthEnd, monthOf, WALLET_TYPES } from "@/lib/finance"
 import { requireUnlocked } from "@/lib/session"
 
 type Result = { ok: true } | { ok: false; error: string }
@@ -52,6 +52,9 @@ export async function setWalletArchived(id: string, archived: boolean): Promise<
   return { ok: true }
 }
 
+// shortcut: receipts live in the row as a data URL (≈ 200 KB each); move to object storage if they pile up
+const RECEIPT_MAX = 700_000
+
 const txInput = z
   .object({
     type: z.enum(["expense", "income", "transfer"]),
@@ -61,17 +64,69 @@ const txInput = z
     categoryId: z.uuid().nullable(),
     occurredOn: z.iso.date("Pick a date"),
     note: z.string().trim().max(500, "At most 500 characters"),
+    // FN-09: one photo as a data URL (resized on the device); null removes it, absent keeps it
+    receipt: z
+      .string()
+      .max(RECEIPT_MAX, "The photo is too large")
+      .regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/, "Pick a photo")
+      .nullable()
+      .optional(),
   })
   .refine((v) => v.type !== "transfer" || (v.toWalletId && v.toWalletId !== v.walletId), "Pick a different account to transfer to")
   .refine((v) => v.type === "transfer" || v.categoryId, "Pick a category")
-  .transform((v) =>
-    v.type === "transfer" ? { ...v, categoryId: null, note: v.note || null } : { ...v, toWalletId: null, note: v.note || null },
-  )
+  .transform(({ receipt, ...v }) => ({
+    ...(v.type === "transfer" ? { ...v, categoryId: null, note: v.note || null } : { ...v, toWalletId: null, note: v.note || null }),
+    ...(receipt === undefined ? {} : { receiptUrl: receipt }),
+  }))
 export type TransactionInput = z.input<typeof txInput>
 
 async function checkRefs(tx: Tx, v: z.output<typeof txInput>) {
   if (!(await ownWallet(tx, v.walletId)) || (v.toWalletId && !(await ownWallet(tx, v.toWalletId)))) return "Account not found"
   if (v.categoryId && (await ownCategory(tx, v.categoryId)) !== v.type) return "Category not found"
+}
+
+async function spentIn(tx: Tx, categoryId: string, month: string) {
+  const [r] = await tx
+    .select({ n: sql<number>`coalesce(sum(${transactions.amount}), 0)`.mapWith(Number) })
+    .from(transactions)
+    .where(
+      and(
+        eq(transactions.type, "expense"),
+        eq(transactions.categoryId, categoryId),
+        isNull(transactions.deletedAt),
+        sql`${transactions.occurredOn} between ${month} and ${monthEnd(month)}`,
+      ),
+    )
+  return r.n
+}
+
+/** FN-11: run `write`; if it pushed an expense category past 80 % or 100 % of its budget, notify once. */
+async function withBudgetAlert<T>(tx: Tx, userId: string, v: { type: string; categoryId: string | null; occurredOn: string }, write: () => Promise<T>) {
+  if (v.type !== "expense" || !v.categoryId) return write()
+  const month = monthOf(v.occurredOn)
+  const [b] = await tx
+    .select({ id: budgets.id, amount: budgets.amount, name: categories.name })
+    .from(budgets)
+    .innerJoin(categories, eq(categories.id, budgets.categoryId))
+    .where(and(eq(budgets.categoryId, v.categoryId), eq(budgets.month, month)))
+  if (!b) return write()
+  const before = await spentIn(tx, v.categoryId, month)
+  const result = await write()
+  const t = crossedThreshold(before, await spentIn(tx, v.categoryId, month), b.amount)
+  if (t)
+    await tx
+      .insert(notifications)
+      .values({
+        userId,
+        type: "budget",
+        sourceType: "budgets",
+        sourceId: b.id,
+        title: `${b.name} budget`,
+        body: t === 100 ? `${b.name} has used all of its ${formatMonth(month)} budget` : `${b.name} has used 80% of its ${formatMonth(month)} budget`,
+        scheduledFor: new Date(),
+      })
+      .onConflictDoNothing()
+  return result
 }
 
 /** FN-02/08. `clientId` makes an offline replay idempotent. */
@@ -83,10 +138,12 @@ export async function createTransaction(input: TransactionInput, clientId?: stri
   return withUser(userId, async (tx) => {
     const bad = await checkRefs(tx, v.data)
     if (bad) return { ok: false, error: bad }
-    await tx
-      .insert(transactions)
-      .values({ id, userId, ...v.data })
-      .onConflictDoNothing()
+    await withBudgetAlert(tx, userId, v.data, () =>
+      tx
+        .insert(transactions)
+        .values({ id, userId, ...v.data })
+        .onConflictDoNothing(),
+    )
     refresh()
     return { ok: true }
   })
@@ -99,11 +156,13 @@ export async function updateTransaction(id: string, input: TransactionInput): Pr
   return withUser(userId, async (tx) => {
     const bad = await checkRefs(tx, v.data)
     if (bad) return { ok: false, error: bad }
-    const [t] = await tx
-      .update(transactions)
-      .set(v.data)
-      .where(and(eq(transactions.id, id), isNull(transactions.deletedAt)))
-      .returning({ id: transactions.id })
+    const [t] = await withBudgetAlert(tx, userId, v.data, () =>
+      tx
+        .update(transactions)
+        .set(v.data)
+        .where(and(eq(transactions.id, id), isNull(transactions.deletedAt)))
+        .returning({ id: transactions.id }),
+    )
     if (!t) return { ok: false, error: "Transaction not found" }
     refresh()
     return { ok: true }

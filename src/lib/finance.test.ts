@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { addMonths, budgetProgress, donutSegments, formatIDR, formatIDRCompact, groupDigits, monthEnd, monthOf, parseAmount } from "./finance"
+import { addMonths, budgetProgress, crossedThreshold, donutSegments, formatIDR, formatIDRCompact, groupDigits, monthEnd, monthOf, parseAmount } from "./finance"
 
 describe("money", () => {
   it("formats rupiah", () => {
@@ -61,4 +61,17 @@ describe("budgetProgress", () => {
     expect(budgetProgress(640_000, 800_000)).toEqual({ pct: 80, over: false, left: 160_000 })
     expect(budgetProgress(900_000, 800_000)).toMatchObject({ pct: 113, over: true })
   })
+})
+
+describe("budget alerts (FN-11)", () => {
+  it.each([
+    [0, 79_999, 100_000, null],
+    [0, 80_000, 100_000, 80],
+    [79_000, 85_000, 100_000, 80],
+    [85_000, 99_000, 100_000, null],
+    [85_000, 100_000, 100_000, 100],
+    [10_000, 150_000, 100_000, 100],
+    [120_000, 130_000, 100_000, null],
+    [90_000, 50_000, 100_000, null],
+  ])("%i → %i of %i", (before, after, limit, want) => expect(crossedThreshold(before, after, limit)).toBe(want))
 })

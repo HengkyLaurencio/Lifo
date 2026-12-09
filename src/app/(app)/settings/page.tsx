@@ -51,6 +51,8 @@ export default async function SettingsPage() {
               task: settings.notifyPrefs.task,
               event: settings.notifyPrefs.event,
               subscription: settings.notifyPrefs.subscription,
+              budget: settings.notifyPrefs.budget,
+              summary: settings.notifyPrefs.summary,
               quietStart: settings.quietStart.slice(0, 5),
               quietEnd: settings.quietEnd.slice(0, 5),
             }}

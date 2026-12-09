@@ -36,6 +36,8 @@ const prefsInput = z.object({
   task: z.boolean(),
   event: z.boolean(),
   subscription: z.boolean(),
+  budget: z.boolean(),
+  summary: z.boolean(),
   quietStart: time,
   quietEnd: time,
 })

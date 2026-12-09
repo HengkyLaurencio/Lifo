@@ -81,3 +81,9 @@ export function budgetProgress(spent: number, limit: number) {
   const pct = limit > 0 ? Math.round((spent / limit) * 100) : 0
   return { pct, over: spent > limit, left: limit - spent }
 }
+
+/** FN-11: the budget threshold (80 or 100 %) that spending crossed, or null. */
+export function crossedThreshold(before: number, after: number, limit: number): 80 | 100 | null {
+  for (const t of [100, 80] as const) if (before * 100 < t * limit && after * 100 >= t * limit) return t
+  return null
+}

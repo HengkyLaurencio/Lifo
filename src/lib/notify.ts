@@ -1,10 +1,11 @@
 import { addDays, timeIn, todayIn, zonedToUtc } from "./dates"
 
-/** Types with a sender in P0 (budget alerts FN-11 and the evening summary TY-11 are P1). */
+/** AC-10 notification types, as shown in Settings. */
 export const PUSH_TYPES = [
   ["task", "Tasks", "Deadlines and task reminders"],
   ["event", "Events", "Reminders before events"],
   ["subscription", "Subscriptions", "Bills before they are charged"],
+  ["budget", "Budget", "When a category reaches 80% and 100%"],
 ] as const
 
 const hm = (t: string) => t.slice(0, 5)
@@ -35,5 +36,6 @@ export function stripMoney(text: string) {
 
 /** Where tapping a notification goes (AC-09). */
 export function notificationHref(sourceType: string | null) {
-  return sourceType === "tasks" ? "/todo" : sourceType === "events" ? "/agenda" : sourceType === "subscriptions" ? "/subscriptions" : "/"
+  const to: Record<string, string> = { tasks: "/todo", events: "/agenda", subscriptions: "/subscriptions", budgets: "/finance/budgets" }
+  return (sourceType && to[sourceType]) || "/"
 }

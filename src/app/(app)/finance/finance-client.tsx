@@ -1,6 +1,6 @@
 "use client"
 
-import { MoreHorizontalIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { CameraIcon, MoreHorizontalIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useState, useTransition } from "react"
 import { toast } from "sonner"
@@ -57,6 +57,7 @@ export type TxView = {
   categoryName: string | null
   icon: string | null
   tone: Tone | null
+  hasReceipt: boolean
 }
 type Result = { ok: boolean; error?: string }
 
@@ -140,6 +141,8 @@ function TransactionSheet({
     categoryId: tx?.categoryId ?? null,
     occurredOn: tx?.occurredOn ?? today,
     note: tx?.note ?? "",
+    // undefined = keep the saved photo, null = remove it, a data URL = new photo
+    receipt: undefined as string | null | undefined,
   })
   const [error, setError] = useState<string>()
   const [pending, start] = useTransition()
@@ -158,6 +161,7 @@ function TransactionSheet({
         categoryId: f.type === "transfer" ? null : f.categoryId,
         occurredOn: f.occurredOn,
         note: f.note,
+        receipt: f.receipt,
       }
       const r = tx
         ? await updateTransaction(tx.id, input)
@@ -250,6 +254,11 @@ function TransactionSheet({
             <span className={fieldLabel}>Note</span>
             <Input value={f.note} maxLength={500} placeholder="e.g. Weekly groceries" onChange={(e) => set({ note: e.target.value })} />
           </label>
+          <ReceiptField
+            saved={f.receipt === undefined && tx?.hasReceipt ? `/api/receipts/${tx.id}` : null}
+            value={f.receipt ?? null}
+            onChange={(receipt) => set({ receipt })}
+          />
           <p role="alert" className="min-h-4 text-xs text-negative">
             {error}
           </p>
@@ -672,5 +681,61 @@ function CategoryForm({ category, onDone }: { category?: CategoryOption; onDone:
         {category ? "Save" : "Create"}
       </Button>
     </form>
+  )
+}
+
+/** Longest side 1280 px, JPEG: a receipt stays readable at ~150 KB. */
+async function shrinkPhoto(file: File) {
+  const img = await createImageBitmap(file)
+  const scale = Math.min(1, 1280 / Math.max(img.width, img.height))
+  const canvas = document.createElement("canvas")
+  canvas.width = Math.round(img.width * scale)
+  canvas.height = Math.round(img.height * scale)
+  canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height)
+  return canvas.toDataURL("image/jpeg", 0.7)
+}
+
+/** FN-09: one receipt photo per transaction (camera on phones). */
+function ReceiptField({ saved, value, onChange }: { saved: string | null; value: string | null; onChange: (v: string | null) => void }) {
+  const [error, setError] = useState<string>()
+  const shown = value ?? saved
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className={fieldLabel}>Receipt</span>
+      {shown ? (
+        <div className="flex items-center gap-3">
+          <a href={shown} target="_blank" rel="noreferrer" className="flex-none">
+            {/* eslint-disable-next-line @next/next/no-img-element -- a private data/API image, not for next/image */}
+            <img src={shown} alt="Receipt photo" className="size-16 rounded-sm object-cover shadow-card" />
+          </a>
+          <Button type="button" variant="ghost" size="sm" onClick={() => onChange(null)}>
+            <Trash2Icon /> Remove
+          </Button>
+        </div>
+      ) : (
+        <label className="flex h-11 cursor-pointer items-center justify-center gap-2 rounded-sm border border-dashed border-line-strong text-sm font-semibold text-ink-muted focus-within:outline-2 focus-within:outline-ring hover:bg-sunken">
+          <CameraIcon className="size-[18px]" aria-hidden="true" />
+          Attach a photo
+          <input
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="sr-only"
+            onChange={async (e) => {
+              const file = e.target.files?.[0]
+              e.target.value = ""
+              if (!file) return
+              try {
+                setError(undefined)
+                onChange(await shrinkPhoto(file))
+              } catch {
+                setError("This photo can't be read. Try another one.")
+              }
+            }}
+          />
+        </label>
+      )}
+      {error && <span className="text-xs text-negative">{error}</span>}
+    </div>
   )
 }

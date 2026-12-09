@@ -9,7 +9,7 @@ import { PUSH_TYPES } from "@/lib/notify"
 import { disablePush, enablePush, pushSubscription, pushSupported } from "@/lib/push-client"
 import { saveNotificationPrefs } from "../notifications/actions"
 
-type Prefs = { task: boolean; event: boolean; subscription: boolean; quietStart: string; quietEnd: string }
+type Prefs = { task: boolean; event: boolean; subscription: boolean; budget: boolean; summary: boolean; quietStart: string; quietEnd: string }
 
 const hint = "text-xs leading-4 text-ink-muted"
 
