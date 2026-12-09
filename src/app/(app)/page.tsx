@@ -30,6 +30,7 @@ import { labelNames, withTaskDetails } from "@/lib/todo-db"
 import { cn } from "@/lib/utils"
 import { Donut } from "./finance/parts"
 import { TaskRow } from "./todo/todo-client"
+import { TodayCards } from "./today-cards"
 import { BalanceCard } from "./today-client"
 
 export const metadata: Metadata = { title: "Today · Lifo" }
@@ -45,7 +46,7 @@ const card = "rounded-lg bg-surface p-5 shadow-card"
 /** Read-only summary of every module (TY-01…08); writes happen in the source modules. */
 export default async function TodayPage() {
   const { user, userId } = await requireUnlocked()
-  const { timezone: tz, weekStart } = await getSettings(userId)
+  const { timezone: tz, weekStart, weeklyTaskTarget, hideBalance } = await getSettings(userId)
   const now = new Date()
   const today = todayIn(tz, now)
   const todayStart = zonedToUtc(today, "00:00", tz)
@@ -166,7 +167,7 @@ export default async function TodayPage() {
     .filter((s) => s.chip)
     .sort((a, b) => a.date.localeCompare(b.date))
 
-  const goal = weekGoal(d.weekTasks.done, d.weekTasks.total, name)
+  const goal = weekGoal(d.weekTasks.done, d.weekTasks.total, name, weeklyTaskTarget)
   const lists = d.lists.map((l) => ({ id: l.id, name: l.name, isInbox: l.isInbox, archived: !!l.archivedAt }))
   const tiles: { href: string; icon: LucideIcon; value: string; label: string; peach?: boolean; desktop?: boolean }[] = [
     { href: "/todo", icon: ListChecksIcon, value: `${d.dayTasks.done}/${d.dayTasks.total}`, label: "Tasks done" },
@@ -189,67 +190,74 @@ export default async function TodayPage() {
           <span className="rounded-full bg-peach px-[.2em] text-on-peach [box-decoration-break:clone]">{name}</span>
         </h1>
       </PageHeader>
-      <div className="grid gap-4 md:gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
-        <div className="flex min-w-0 flex-col gap-4 md:gap-6">
-          <nav aria-label="Today at a glance" className="grid grid-cols-3 gap-2 md:grid-cols-4 md:gap-3">
-            {tiles.map((t) => (
-              <Link
-                key={t.label}
-                href={t.href}
-                className={cn(
-                  "flex min-w-0 flex-col gap-2 rounded-lg bg-surface p-3 shadow-card transition-shadow duration-150 hover:shadow-pop md:gap-3 md:p-4",
-                  t.desktop && "max-md:hidden",
-                )}
-              >
-                <span
-                  aria-hidden="true"
+      <TodayCards
+        main={[
+          { id: "tiles", label: "At a glance", wide: true, node: (
+            <>
+            <nav aria-label="Today at a glance" className="grid grid-cols-3 gap-2 md:grid-cols-4 md:gap-3">
+              {tiles.map((t) => (
+                <Link
+                  key={t.label}
+                  href={t.href}
                   className={cn(
-                    "grid size-9 place-items-center rounded-full",
-                    t.peach ? "bg-peach-soft text-peach-ink" : "bg-brand-soft text-brand-ink",
+                    "flex min-w-0 flex-col gap-2 rounded-lg bg-surface p-3 shadow-card transition-shadow duration-150 hover:shadow-pop md:gap-3 md:p-4",
+                    t.desktop && "max-md:hidden",
                   )}
                 >
-                  <t.icon className="size-[18px]" strokeWidth={1.75} />
-                </span>
-                <span>
-                  <b className="block truncate font-display text-lg leading-6 font-bold tracking-[-0.02em] tabular-nums md:text-[26px] md:leading-[30px]">
-                    {t.value}
-                  </b>
-                  <span className="block truncate text-[13px] leading-[18px] font-medium text-ink-muted">{t.label}</span>
-                </span>
-              </Link>
-            ))}
-          </nav>
-
-          <section aria-label="This week's goal" className="relative overflow-hidden rounded-lg bg-brand p-5 text-on-brand">
-            <p className="flex items-center gap-1.5 text-xs leading-4 font-semibold tracking-[.04em] uppercase">
-              <TargetIcon className="size-4" strokeWidth={1.75} aria-hidden="true" />
-              This week&apos;s goal
-            </p>
-            <h2 className="mt-2 mb-1 pr-12 font-display text-2xl leading-7 font-bold tracking-[-0.02em]">{goal.title}</h2>
-            <p className="text-sm leading-5">{goal.sub}</p>
-            <div className="mt-4 flex items-center gap-3 text-[13px] font-bold tabular-nums">
-              <div
-                role="progressbar"
-                aria-valuenow={goal.pct}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-label="Tasks done this week"
-                className="h-2 flex-1 overflow-hidden rounded-full bg-on-brand/16"
-              >
-                <span className="block h-full rounded-full bg-on-brand" style={{ width: `${Math.min(goal.pct, 100)}%` }} />
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "grid size-9 place-items-center rounded-full",
+                      t.peach ? "bg-peach-soft text-peach-ink" : "bg-brand-soft text-brand-ink",
+                    )}
+                  >
+                    <t.icon className="size-[18px]" strokeWidth={1.75} />
+                  </span>
+                  <span>
+                    <b className="block truncate font-display text-lg leading-6 font-bold tracking-[-0.02em] tabular-nums md:text-[26px] md:leading-[30px]">
+                      {t.value}
+                    </b>
+                    <span className="block truncate text-[13px] leading-[18px] font-medium text-ink-muted">{t.label}</span>
+                  </span>
+                </Link>
+              ))}
+            </nav>
+            </>
+          ) },
+          { id: "goal", label: "This week's goal", wide: true, node: (
+            <>
+            <section aria-label="This week's goal" className="relative overflow-hidden rounded-lg bg-brand p-5 text-on-brand">
+              <p className="flex items-center gap-1.5 text-xs leading-4 font-semibold tracking-[.04em] uppercase">
+                <TargetIcon className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                This week&apos;s goal
+              </p>
+              <h2 className="mt-2 mb-1 pr-12 font-display text-2xl leading-7 font-bold tracking-[-0.02em]">{goal.title}</h2>
+              <p className="text-sm leading-5">{goal.sub}</p>
+              <div className="mt-4 flex items-center gap-3 text-[13px] font-bold tabular-nums">
+                <div
+                  role="progressbar"
+                  aria-valuenow={goal.pct}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label="Tasks done this week"
+                  className="h-2 flex-1 overflow-hidden rounded-full bg-on-brand/16"
+                >
+                  <span className="block h-full rounded-full bg-on-brand" style={{ width: `${Math.min(goal.pct, 100)}%` }} />
+                </div>
+                {goal.pct}%
               </div>
-              {goal.pct}%
-            </div>
-            <Link
-              href="/todo?view=upcoming"
-              aria-label="View this week's tasks"
-              className="absolute top-5 right-5 grid size-10 place-items-center rounded-full bg-on-brand text-brand"
-            >
-              <ArrowRightIcon className="size-5" strokeWidth={2} />
-            </Link>
-          </section>
-
-          <div className="grid gap-4 md:gap-6 xl:grid-cols-[1.25fr_1fr]">
+              <Link
+                href="/todo?view=upcoming"
+                aria-label="View this week's tasks"
+                className="absolute top-5 right-5 grid size-10 place-items-center rounded-full bg-on-brand text-brand"
+              >
+                <ArrowRightIcon className="size-5" strokeWidth={2} />
+              </Link>
+            </section>
+            </>
+          ) },
+          { id: "tasks", label: "Today's tasks", node: (
+            <>
             <section aria-labelledby="tasks-title" className="flex min-w-0 flex-col gap-3">
               <div className="flex items-center justify-between">
                 <h2 id="tasks-title" className="text-lg leading-6 font-bold">
@@ -280,7 +288,10 @@ export default async function TodayPage() {
                 </div>
               )}
             </section>
-
+            </>
+          ) },
+          { id: "spending", label: "Spending", node: (
+            <>
             <section aria-labelledby="spending-title" className={cn(card, "min-w-0")}>
               <div className="mb-3 flex items-center justify-between gap-2">
                 <h2 id="spending-title" className="text-base leading-6 font-bold">
@@ -300,136 +311,146 @@ export default async function TodayPage() {
               </div>
               <Donut rows={d.byCategory} label="This month's spending by category" />
             </section>
-          </div>
-        </div>
-
-        <aside aria-label="Money, agenda and bills" className="flex min-w-0 flex-col gap-4 md:gap-6">
-          {d.wallets.length ? (
-            <BalanceCard total={total} delta={delta} />
-          ) : (
-            <section className="rounded-lg bg-surface shadow-card">
-              <EmptyState
-                icon={WalletIcon}
-                title="No accounts yet"
-                text="Add your first account to see your balance here."
-                action={
-                  <Link href="/finance" className={buttonVariants({ variant: "soft" })}>
-                    Add an account
-                  </Link>
-                }
-              />
-            </section>
-          )}
-
-          <section aria-labelledby="agenda-title" className={card}>
-            <div className="mb-3 flex items-center justify-between">
-              <h2 id="agenda-title" className="text-base leading-6 font-bold">
-                Agenda
-              </h2>
-              <Link href="/agenda" className={linkCls}>
-                {fmt(today, { month: "long" })}
-              </Link>
-            </div>
-            <nav aria-label="This week" className="mb-4 grid grid-cols-7 gap-1">
-              {Array.from({ length: 7 }, (_, i) => addDays(week, i)).map((day) => (
-                <Link
-                  key={day}
-                  href={`/agenda?date=${day}`}
-                  aria-current={day === today ? "date" : undefined}
-                  aria-label={`${fmt(day, { weekday: "long", month: "long", day: "numeric" })}${busy.has(day) ? ", has events" : ""}`}
-                  className="flex flex-col items-center gap-0.5 rounded-md py-2 text-xs leading-4 font-semibold text-ink-muted transition-colors duration-150 hover:bg-sunken aria-[current=date]:bg-action aria-[current=date]:text-on-action"
-                >
-                  {fmt(day, { weekday: "short" })}
-                  <b className={day === today ? "text-base leading-[22px]" : "text-base leading-[22px] text-ink"}>{Number(day.slice(8))}</b>
-                  <span
-                    aria-hidden="true"
-                    className={busy.has(day) ? (day === today ? "size-1 rounded-full bg-on-action" : "size-1 rounded-full bg-brand-ink") : "size-1"}
-                  />
+            </>
+          ) },
+        ]}
+        side={[
+          { id: "balance", label: "Balance", node: (
+            <>
+            {d.wallets.length ? (
+              <BalanceCard total={total} delta={delta} masked={hideBalance} />
+            ) : (
+              <section className="rounded-lg bg-surface shadow-card">
+                <EmptyState
+                  icon={WalletIcon}
+                  title="No accounts yet"
+                  text="Add your first account to see your balance here."
+                  action={
+                    <Link href="/finance" className={buttonVariants({ variant: "soft" })}>
+                      Add an account
+                    </Link>
+                  }
+                />
+              </section>
+            )}
+            </>
+          ) },
+          { id: "agenda", label: "Agenda", node: (
+            <>
+            <section aria-labelledby="agenda-title" className={card}>
+              <div className="mb-3 flex items-center justify-between">
+                <h2 id="agenda-title" className="text-base leading-6 font-bold">
+                  Agenda
+                </h2>
+                <Link href="/agenda" className={linkCls}>
+                  {fmt(today, { month: "long" })}
                 </Link>
-              ))}
-            </nav>
-            {events.length ? (
-              <ul aria-label="Today's events" className="flex flex-col">
-                {events.map((ev) => (
-                  <li
-                    key={ev.key}
-                    className="relative pb-4 last:pb-0 [&:not(:last-child)]:before:absolute [&:not(:last-child)]:before:top-[18px] [&:not(:last-child)]:before:bottom-0.5 [&:not(:last-child)]:before:left-[81px] [&:not(:last-child)]:before:w-0.5 [&:not(:last-child)]:before:rounded-full [&:not(:last-child)]:before:bg-line"
+              </div>
+              <nav aria-label="This week" className="mb-4 grid grid-cols-7 gap-1">
+                {Array.from({ length: 7 }, (_, i) => addDays(week, i)).map((day) => (
+                  <Link
+                    key={day}
+                    href={`/agenda?date=${day}`}
+                    aria-current={day === today ? "date" : undefined}
+                    aria-label={`${fmt(day, { weekday: "long", month: "long", day: "numeric" })}${busy.has(day) ? ", has events" : ""}`}
+                    className="flex flex-col items-center gap-0.5 rounded-md py-2 text-xs leading-4 font-semibold text-ink-muted transition-colors duration-150 hover:bg-sunken aria-[current=date]:bg-action aria-[current=date]:text-on-action"
                   >
-                    <Link
-                      href={`/agenda?date=${today}`}
-                      className="grid grid-cols-[64px_12px_1fr] gap-x-3 rounded-sm"
-                      aria-label={`${ev.title}, ${ev.time}${ev.isNow ? ", happening now" : ""}`}
+                    {fmt(day, { weekday: "short" })}
+                    <b className={day === today ? "text-base leading-[22px]" : "text-base leading-[22px] text-ink"}>{Number(day.slice(8))}</b>
+                    <span
+                      aria-hidden="true"
+                      className={busy.has(day) ? (day === today ? "size-1 rounded-full bg-on-action" : "size-1 rounded-full bg-brand-ink") : "size-1"}
+                    />
+                  </Link>
+                ))}
+              </nav>
+              {events.length ? (
+                <ul aria-label="Today's events" className="flex flex-col">
+                  {events.map((ev) => (
+                    <li
+                      key={ev.key}
+                      className="relative pb-4 last:pb-0 [&:not(:last-child)]:before:absolute [&:not(:last-child)]:before:top-[18px] [&:not(:last-child)]:before:bottom-0.5 [&:not(:last-child)]:before:left-[81px] [&:not(:last-child)]:before:w-0.5 [&:not(:last-child)]:before:rounded-full [&:not(:last-child)]:before:bg-line"
                     >
-                      <span className="text-[13px] leading-5 font-semibold text-ink-muted tabular-nums">{ev.time}</span>
+                      <Link
+                        href={`/agenda?date=${today}`}
+                        className="grid grid-cols-[64px_12px_1fr] gap-x-3 rounded-sm"
+                        aria-label={`${ev.title}, ${ev.time}${ev.isNow ? ", happening now" : ""}`}
+                      >
+                        <span className="text-[13px] leading-5 font-semibold text-ink-muted tabular-nums">{ev.time}</span>
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "mt-1 size-3 rounded-full border-[3px]",
+                            ev.tone === "peach" ? "border-peach-ink" : "border-brand-ink",
+                            ev.isNow && (ev.tone === "peach" ? "bg-peach-ink" : "bg-brand-ink"),
+                          )}
+                        />
+                        <span className="min-w-0">
+                          <span className="block truncate text-[15px] leading-5 font-semibold">{ev.title}</span>
+                          {ev.meta && <span className="block truncate text-[13px] leading-[18px] text-ink-muted">{ev.meta}</span>}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm leading-5 text-ink-muted">No events today.</p>
+              )}
+            </section>
+            </>
+          ) },
+          { id: "due", label: "Due soon", node: (
+            <>
+            <section aria-labelledby="due-title" className={cn(card, "pt-4 pb-1")}>
+              <div className="flex items-center justify-between">
+                <h2 id="due-title" className="text-base leading-6 font-bold">
+                  Due soon
+                </h2>
+                <Link href="/subscriptions" className={linkCls}>
+                  Subscriptions
+                </Link>
+              </div>
+              {due.length ? (
+                <ul>
+                  {due.slice(0, 3).map((s) => (
+                    <li key={s.id} className="flex items-center gap-3 py-3 [&+&]:border-t [&+&]:border-line">
                       <span
                         aria-hidden="true"
                         className={cn(
-                          "mt-1 size-3 rounded-full border-[3px]",
-                          ev.tone === "peach" ? "border-peach-ink" : "border-brand-ink",
-                          ev.isNow && (ev.tone === "peach" ? "bg-peach-ink" : "bg-brand-ink"),
-                        )}
-                      />
-                      <span className="min-w-0">
-                        <span className="block truncate text-[15px] leading-5 font-semibold">{ev.title}</span>
-                        {ev.meta && <span className="block truncate text-[13px] leading-[18px] text-ink-muted">{ev.meta}</span>}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm leading-5 text-ink-muted">No events today.</p>
-            )}
-          </section>
-
-          <section aria-labelledby="due-title" className={cn(card, "pt-4 pb-1")}>
-            <div className="flex items-center justify-between">
-              <h2 id="due-title" className="text-base leading-6 font-bold">
-                Due soon
-              </h2>
-              <Link href="/subscriptions" className={linkCls}>
-                Subscriptions
-              </Link>
-            </div>
-            {due.length ? (
-              <ul>
-                {due.slice(0, 3).map((s) => (
-                  <li key={s.id} className="flex items-center gap-3 py-3 [&+&]:border-t [&+&]:border-line">
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "grid size-10 flex-none place-items-center rounded-md text-base font-bold",
-                        s.tone === "peach" ? "bg-peach-soft text-peach-ink" : "bg-brand-soft text-brand-ink",
-                      )}
-                    >
-                      {s.initial ?? s.name[0].toUpperCase()}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[15px] leading-[22px] font-semibold">{s.name}</span>
-                      <span className="block truncate text-[13px] leading-[18px] font-medium text-ink-muted">
-                        {formatDue(s.date, null, today)}
-                      </span>
-                    </span>
-                    <span className="flex flex-col items-end gap-1">
-                      <span className="text-[15px] font-bold whitespace-nowrap tabular-nums">{formatIDR(s.amount)}</span>
-                      <span
-                        className={cn(
-                          "inline-flex h-[22px] items-center rounded-full px-2 text-[11px] font-semibold whitespace-nowrap",
-                          s.chip!.tone === "danger" ? "bg-negative text-on-negative" : "bg-peach-soft text-peach-ink",
+                          "grid size-10 flex-none place-items-center rounded-md text-base font-bold",
+                          s.tone === "peach" ? "bg-peach-soft text-peach-ink" : "bg-brand-soft text-brand-ink",
                         )}
                       >
-                        {s.chip!.label}
+                        {s.initial ?? s.name[0].toUpperCase()}
                       </span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="pt-2 pb-4 text-sm leading-5 text-ink-muted">No bills in the next 7 days.</p>
-            )}
-          </section>
-        </aside>
-      </div>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[15px] leading-[22px] font-semibold">{s.name}</span>
+                        <span className="block truncate text-[13px] leading-[18px] font-medium text-ink-muted">
+                          {formatDue(s.date, null, today)}
+                        </span>
+                      </span>
+                      <span className="flex flex-col items-end gap-1">
+                        <span className="text-[15px] font-bold whitespace-nowrap tabular-nums">{formatIDR(s.amount)}</span>
+                        <span
+                          className={cn(
+                            "inline-flex h-[22px] items-center rounded-full px-2 text-[11px] font-semibold whitespace-nowrap",
+                            s.chip!.tone === "danger" ? "bg-negative text-on-negative" : "bg-peach-soft text-peach-ink",
+                          )}
+                        >
+                          {s.chip!.label}
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="pt-2 pb-4 text-sm leading-5 text-ink-muted">No bills in the next 7 days.</p>
+              )}
+            </section>
+            </>
+          ) },
+        ]}
+      />
     </>
   )
 }

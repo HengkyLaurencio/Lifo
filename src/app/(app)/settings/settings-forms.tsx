@@ -16,7 +16,7 @@ import { formatDateTime } from "@/lib/format"
 import { tellServiceWorker } from "@/lib/offline"
 import { pinSchema } from "@/lib/pin"
 import { changePin } from "../../(auth)/actions"
-import { disableBiometric, revokeSession, saveRegional, saveTheme, updateNickname } from "./actions"
+import { disableBiometric, revokeSession, saveRegional, saveTheme, saveTodayPrefs, updateNickname } from "./actions"
 
 const fieldLabel = "text-[13px] leading-[18px] font-semibold"
 const hint = "text-xs leading-4 text-ink-muted"
@@ -256,5 +256,57 @@ export function SignOutButton() {
     >
       <LogOutIcon /> Sign out
     </Button>
+  )
+}
+
+/** AC-16 / AC-17 */
+export function TodayForm({ target, hideBalance }: { target: number; hideBalance: boolean }) {
+  const [goal, setGoal] = useState(target)
+  const [hidden, setHidden] = useState(hideBalance)
+  const [pending, start] = useTransition()
+  const save = (g: number, h: boolean) =>
+    start(async () => {
+      const r = await saveTodayPrefs(g, h)
+      if (r.ok) toast.success("Today settings saved")
+      else toast.error(r.error)
+    })
+  return (
+    <>
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          save(goal, hidden)
+        }}
+      >
+        <label className="flex flex-col gap-1.5">
+          <span className={fieldLabel}>Weekly goal</span>
+          <div className="flex items-center gap-2">
+            <Input type="number" min={10} max={100} step={5} value={goal} onChange={(e) => setGoal(Number(e.target.value))} className="w-24" />
+            <span className="text-sm text-ink-muted">% of this week&apos;s tasks done</span>
+          </div>
+        </label>
+        <Button type="submit" className="self-start" disabled={pending || goal === target}>
+          Save
+        </Button>
+      </form>
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <p id="hide-balance-label" className="text-sm font-semibold">
+            Hide balance
+          </p>
+          <p className={hint}>The balance on Today stays masked until you tap the eye.</p>
+        </div>
+        <Switch
+          aria-labelledby="hide-balance-label"
+          checked={hidden}
+          disabled={pending}
+          onCheckedChange={(on) => {
+            setHidden(on)
+            save(goal === target ? goal : target, on)
+          }}
+        />
+      </div>
+    </>
   )
 }

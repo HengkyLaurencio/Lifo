@@ -71,3 +71,16 @@ export async function requestAccountDeletion(pin: string): Promise<PinResult> {
   if (r.ok) await db.update(users).set({ deleteRequestedAt: new Date() }).where(eq(users.id, userId))
   return r
 }
+
+/** AC-16 weekly goal (percent of this week's tasks) and AC-17 hide the balance until tapped. */
+export async function saveTodayPrefs(weeklyTaskTarget: number, hideBalance: boolean): Promise<Result> {
+  const { userId } = await requireUnlocked()
+  const v = z.object({ weeklyTaskTarget: z.number().int().min(10, "At least 10%").max(100, "At most 100%"), hideBalance: z.boolean() }).safeParse({
+    weeklyTaskTarget,
+    hideBalance,
+  })
+  if (!v.success) return { ok: false, error: v.error.issues[0].message }
+  await withUser(userId, (tx) => tx.update(userSettings).set(v.data).where(eq(userSettings.userId, userId)))
+  refresh()
+  return { ok: true }
+}

@@ -9,7 +9,16 @@ import { PUSH_TYPES } from "@/lib/notify"
 import { disablePush, enablePush, pushSubscription, pushSupported } from "@/lib/push-client"
 import { saveNotificationPrefs } from "../notifications/actions"
 
-type Prefs = { task: boolean; event: boolean; subscription: boolean; budget: boolean; summary: boolean; quietStart: string; quietEnd: string }
+type Prefs = {
+  task: boolean
+  event: boolean
+  subscription: boolean
+  budget: boolean
+  summary: boolean
+  quietStart: string
+  quietEnd: string
+  summaryTime: string
+}
 
 const hint = "text-xs leading-4 text-ink-muted"
 
@@ -81,6 +90,17 @@ export function NotificationSettings({ initial }: { initial: Prefs }) {
           </li>
         ))}
       </ul>
+      {prefs.summary && (
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[13px] leading-[18px] font-semibold">Evening summary at</span>
+          <Input
+            type="time"
+            value={prefs.summaryTime}
+            onChange={(e) => e.target.value && save({ ...prefs, summaryTime: e.target.value })}
+            className="w-36"
+          />
+        </label>
+      )}
       <fieldset className="flex flex-col gap-1.5">
         <legend className="mb-1.5 text-[13px] leading-[18px] font-semibold">Quiet hours</legend>
         <div className="flex items-center gap-2">

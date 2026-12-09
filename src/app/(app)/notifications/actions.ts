@@ -40,6 +40,7 @@ const prefsInput = z.object({
   summary: z.boolean(),
   quietStart: time,
   quietEnd: time,
+  summaryTime: time,
 })
 
 /** AC-10: on/off per type + quiet hours. */
@@ -47,12 +48,12 @@ export async function saveNotificationPrefs(input: z.input<typeof prefsInput>): 
   const { userId } = await requireUnlocked()
   const p = prefsInput.safeParse(input)
   if (!p.success) return { ok: false, error: p.error.issues[0].message }
-  const { quietStart, quietEnd, ...types } = p.data
+  const { quietStart, quietEnd, summaryTime, ...types } = p.data
   await withUser(userId, async (tx) => {
     const [s] = await tx.select({ prefs: userSettings.notifyPrefs }).from(userSettings).where(eq(userSettings.userId, userId))
     await tx
       .update(userSettings)
-      .set({ notifyPrefs: { ...s.prefs, ...types }, quietStart, quietEnd })
+      .set({ notifyPrefs: { ...s.prefs, ...types }, quietStart, quietEnd, dailySummaryTime: summaryTime })
       .where(eq(userSettings.userId, userId))
   })
   refresh()

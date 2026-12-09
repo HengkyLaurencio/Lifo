@@ -2,22 +2,13 @@
 
 import { ArrowDownRightIcon, ArrowRightIcon, ArrowUpRightIcon, EyeIcon, EyeOffIcon, WalletIcon } from "lucide-react"
 import Link from "next/link"
-import { useSyncExternalStore } from "react"
+import { useState } from "react"
 import { formatIDR } from "@/lib/finance"
 
-const KEY = "lifo:hide-balance"
-const subscribe = (cb: () => void) => {
-  window.addEventListener("storage", cb)
-  return () => window.removeEventListener("storage", cb)
-}
-
-/** TY-04: total balance + change vs the end of last month; the eye hides it on this device. */
-export function BalanceCard({ total, delta }: { total: number; delta: number | null }) {
-  const hidden = useSyncExternalStore(subscribe, () => localStorage.getItem(KEY) === "1", () => false)
-  const toggle = () => {
-    localStorage.setItem(KEY, hidden ? "0" : "1")
-    window.dispatchEvent(new StorageEvent("storage", { key: KEY }))
-  }
+/** TY-04: total balance + change vs the end of last month. AC-17: masked until tapped when "Hide balance" is on. */
+export function BalanceCard({ total, delta, masked }: { total: number; delta: number | null; masked: boolean }) {
+  const [hidden, setHidden] = useState(masked)
+  const toggle = () => setHidden(!hidden)
   const Delta = delta != null && delta < 0 ? ArrowDownRightIcon : ArrowUpRightIcon
   return (
     <section aria-label="Total balance" className="relative rounded-lg bg-inverse p-5 text-on-inverse">

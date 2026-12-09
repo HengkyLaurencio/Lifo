@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto"
 import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm"
 import { sendNotification, type WebPushError } from "web-push"
-import { db, withUser } from "@/db"
+import { db, type Tx, withUser } from "@/db"
 import {
   budgets,
   eventReminders,
@@ -18,8 +18,8 @@ import {
   userSettings,
 } from "@/db/schema"
 import { syncEventReminders } from "./agenda-db"
-import { daysBetween, timeIn, todayIn } from "./dates"
-import { inQuietHours, notificationHref, quietEndsAt, stripMoney } from "./notify"
+import { daysBetween, timeIn, todayIn, zonedToUtc } from "./dates"
+import { inQuietHours, notificationHref, quietEndsAt, stripMoney, summaryText } from "./notify"
 
 const DAY = 86_400_000
 /** A reminder this late is only kept in the notification center, not pushed. */
@@ -58,6 +58,7 @@ export async function runSend(now = new Date(), only?: string[]) {
     const batch = await withUser(u.id, async (tx) => {
       const s = await settingsOf(tx, u.id)
       if (!s) return null
+      await queueSummary(tx, u.id, s, now)
       const due = await tx
         .select()
         .from(notifications)
@@ -111,6 +112,32 @@ export async function runSend(now = new Date(), only?: string[]) {
     if (gone.size) await withUser(u.id, (tx) => tx.delete(pushDevices).where(inArray(pushDevices.id, [...gone])))
   }
   return { pushed }
+}
+
+/**
+ * TY-11: within an hour after the user's summary time, one notification with today's unfinished
+ * tasks and spending (the unique source index keeps it to one per day). Tapping it opens Todo,
+ * where "Move to tomorrow" is one tap.
+ */
+async function queueSummary(tx: Tx, userId: string, s: typeof userSettings.$inferSelect, now: Date) {
+  if (s.notifyPrefs.summary === false) return
+  const today = todayIn(s.timezone, now)
+  const at = zonedToUtc(today, s.dailySummaryTime.slice(0, 5), s.timezone)
+  if (now < at || now.getTime() - at.getTime() >= STALE_MS) return
+  const [open] = await tx
+    .select({ n: sql<number>`count(*)`.mapWith(Number) })
+    .from(tasks)
+    .where(and(eq(tasks.status, "open"), lte(tasks.dueDate, today), isNull(tasks.deletedAt), isNull(tasks.parentTaskId)))
+  const [spent] = await tx
+    .select({ n: sql<number>`coalesce(sum(${transactions.amount}), 0)`.mapWith(Number) })
+    .from(transactions)
+    .where(and(eq(transactions.type, "expense"), eq(transactions.occurredOn, today), isNull(transactions.deletedAt)))
+  const body = summaryText(open.n, spent.n)
+  if (body)
+    await tx
+      .insert(notifications)
+      .values({ userId, type: "summary", sourceType: "summary", sourceId: userId, title: "Evening summary", body, scheduledFor: at })
+      .onConflictDoNothing()
 }
 
 /** Daily: pending charges for bills entering their reminder window (SB rules) + top up event reminders. */

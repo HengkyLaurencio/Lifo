@@ -9,7 +9,7 @@ import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { DeleteAccount, ExportData } from "./data-settings"
 import { NotificationSettings } from "./notification-settings"
-import { BiometricSwitch, ChangePin, DeviceList, NicknameForm, RegionalForm, SignOutButton, ThemeForm } from "./settings-forms"
+import { BiometricSwitch, ChangePin, DeviceList, NicknameForm, RegionalForm, SignOutButton, ThemeForm, TodayForm } from "./settings-forms"
 
 export const metadata: Metadata = { title: "Settings · Lifo" }
 
@@ -45,6 +45,9 @@ export default async function SettingsPage() {
         <Card title="Regional">
           <RegionalForm timezone={settings.timezone} weekStart={settings.weekStart} zones={Intl.supportedValuesOf("timeZone")} />
         </Card>
+        <Card title="Today">
+          <TodayForm target={settings.weeklyTaskTarget} hideBalance={settings.hideBalance} />
+        </Card>
         <Card title="Notifications">
           <NotificationSettings
             initial={{
@@ -55,6 +58,7 @@ export default async function SettingsPage() {
               summary: settings.notifyPrefs.summary,
               quietStart: settings.quietStart.slice(0, 5),
               quietEnd: settings.quietEnd.slice(0, 5),
+              summaryTime: settings.dailySummaryTime.slice(0, 5),
             }}
           />
         </Card>

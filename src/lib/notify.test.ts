@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { inQuietHours, notificationHref, quietEndsAt, stripMoney } from "./notify"
+import { inQuietHours, notificationHref, quietEndsAt, stripMoney, summaryText } from "./notify"
 
 describe("quiet hours", () => {
   it("wraps past midnight", () => {
@@ -34,5 +34,17 @@ describe("notificationHref", () => {
     expect(notificationHref("tasks")).toBe("/todo")
     expect(notificationHref("subscriptions")).toBe("/subscriptions")
     expect(notificationHref(null)).toBe("/")
+  })
+})
+
+describe("summaryText (TY-11)", () => {
+  it("says what is left and what was spent", () => {
+    expect(summaryText(3, 120_000)).toBe("3 tasks still open · IDR 120,000 spent today")
+    expect(summaryText(1, 0)).toBe("1 task still open")
+    expect(summaryText(0, 25_000)).toBe("All of today's tasks are done · IDR 25,000 spent today")
+    expect(summaryText(0, 0)).toBeNull()
+  })
+  it("loses the amount on a lock screen", () => {
+    expect(stripMoney(summaryText(3, 120_000)!)).toBe("3 tasks still open · spent today")
   })
 })
