@@ -1,8 +1,8 @@
 // Gemini REST API over fetch (no SDK). Server only: the key is the user's own (AI-12).
 const BASE = "https://generativelanguage.googleapis.com/v1beta"
-// gemini-2.5-flash is deprecated (routed elsewhere since Dec 1, 2026); 3.8 Flash is the current stable Flash with function calling.
-// Set GEMINI_MODEL to try another, e.g. gemini-4-hydrogen.
-export const MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash"
+// Google's pick for new projects; fast and handles our tools. gemini-3.8-flash gave 503s/60 s stalls on a free key (Dec 2026).
+// Set GEMINI_MODEL to try another, e.g. gemini-3.8-flash or gemini-4-hydrogen.
+export const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite"
 
 export type Part =
   | { text: string }
@@ -52,7 +52,8 @@ export async function generate(
     systemInstruction: { parts: [{ text: req.system }] },
     contents: req.contents,
     ...(req.tools?.length ? { tools: [{ functionDeclarations: req.tools }] } : {}),
-    ...(req.json ? { generationConfig: { responseMimeType: "application/json" } } : {}),
+    // Gemini 3+ thinks at length by default; short app commands don't need it and it can run past the timeout
+    generationConfig: { thinkingConfig: { thinkingLevel: "LOW" }, ...(req.json ? { responseMimeType: "application/json" } : {}) },
   }
   const r = (await call(apiKey, `/models/${encodeURIComponent(MODEL)}:generateContent`, { method: "POST", body: JSON.stringify(body) })) as {
     candidates?: { content?: Content }[]
