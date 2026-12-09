@@ -1,0 +1,69 @@
+// Offline writes (cross-module "Offline" rule): adds made without a connection wait in localStorage
+// and are replayed in order once online. Each item carries a client id, so a replay never duplicates.
+import type { TransactionInput } from "@/app/(app)/finance/actions"
+
+type TaskAdd = { kind: "task"; text: string; listId: string | null; day: "today" | "tomorrow" | null }
+type TransactionAdd = { kind: "transaction"; input: TransactionInput }
+type QueuedInput = TaskAdd | TransactionAdd
+export type Queued = QueuedInput & { id: string; at: number }
+
+const KEY = "lifo:queue"
+export const OFFLINE_SAVED = "Saved offline · syncs when you're back online"
+export const NOTE_DRAFT = "lifo:note:"
+/** Note drafts an open editor is saving itself; the background sync leaves them alone. */
+export const openDrafts = new Set<string>()
+
+export function readQueue(): Queued[] {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) ?? "[]")
+  } catch {
+    return []
+  }
+}
+const writeQueue = (q: Queued[]) => (q.length ? localStorage.setItem(KEY, JSON.stringify(q)) : localStorage.removeItem(KEY))
+
+/** The request never reached the server (as opposed to the server answering with an error). */
+export const isNetworkError = (e: unknown) => globalThis.navigator?.onLine === false || e instanceof TypeError
+
+type Result = { ok: true } | { ok: false; error: string }
+
+/** Run `call` with a fresh client id; if the network is down, queue the item instead. */
+export async function orQueue(item: QueuedInput, call: (id: string, at: number) => Promise<Result>): Promise<Result & { queued?: true }> {
+  const full: Queued = { ...item, id: crypto.randomUUID(), at: Date.now() }
+  try {
+    return await call(full.id, full.at)
+  } catch (e) {
+    if (!isNetworkError(e)) throw e
+    writeQueue([...readQueue(), full])
+    return { ok: true, queued: true }
+  }
+}
+
+/**
+ * Replay in order. "keep" (still offline) stops the run so the order holds; an item the server
+ * refuses is dropped and reported, so one bad item can't block the rest forever.
+ */
+export async function drainQueue(run: (q: Queued) => Promise<Result>) {
+  const q = readQueue()
+  let synced = 0
+  const failed: string[] = []
+  while (q.length) {
+    let r: Result
+    try {
+      r = await run(q[0])
+    } catch (e) {
+      if (isNetworkError(e)) break
+      r = { ok: false, error: "Could not be saved" }
+    }
+    if (!r) break // the server redirected (e.g. locked): try again after unlocking
+    if (r.ok) synced++
+    else failed.push(r.error)
+    q.shift()
+    writeQueue(q)
+  }
+  return { synced, failed, left: q.length }
+}
+
+export function tellServiceWorker(type: "alive" | "locked" | "signed-out" | "warm") {
+  if (typeof navigator !== "undefined") navigator.serviceWorker?.controller?.postMessage({ type })
+}

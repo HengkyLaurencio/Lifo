@@ -7,6 +7,7 @@ import { PinInput } from "@/components/pin-input"
 import { Button } from "@/components/ui/button"
 import { authClient } from "@/lib/auth-client"
 import { unlockWithBiometric } from "@/lib/biometric"
+import { tellServiceWorker } from "@/lib/offline"
 import { forgotPin, unlockWithPin } from "../actions"
 
 export function UnlockForm({ name, biometric }: { name: string; biometric: boolean }) {
@@ -63,6 +64,7 @@ export function UnlockForm({ name, biometric }: { name: string; biometric: boole
           onClick={() =>
             start(async () => {
               await forgotPin()
+              tellServiceWorker("signed-out")
               await authClient.signIn.social({ provider: "google", callbackURL: "/create-pin" })
             })
           }

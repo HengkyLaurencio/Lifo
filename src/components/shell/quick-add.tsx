@@ -49,10 +49,10 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
             listId={null}
             defaultDay="today"
             autoFocus
-            onAdded={() => {
+            onAdded={(queued) => {
               setOpen(false)
               setForm(null)
-              toast.success("Task added")
+              if (!queued) toast.success("Task added")
             }}
           />
         ) : (

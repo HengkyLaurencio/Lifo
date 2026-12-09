@@ -55,10 +55,22 @@ async function nextPosition(tx: Tx, listId: string) {
   return Number(r.p)
 }
 
-/** TD-01: one line of text, parsed for date, time, #list and !priority. */
-export async function quickAddTask(input: string, listId: string | null, day: "today" | "tomorrow" | null): Promise<Result> {
+const clientAdd = z.object({ id: z.uuid(), at: z.number().int() })
+
+/**
+ * TD-01: one line of text, parsed for date, time, #list and !priority.
+ * `client` (id + time typed) makes offline replays idempotent and keeps "today"/"tomorrow" as they were meant.
+ */
+export async function quickAddTask(
+  input: string,
+  listId: string | null,
+  day: "today" | "tomorrow" | null,
+  client?: { id: string; at: number },
+): Promise<Result> {
   const { userId, tz } = await context()
-  const today = todayIn(tz)
+  const c = clientAdd.safeParse(client)
+  // a typed time in the future (clock skew) counts as now
+  const today = todayIn(tz, c.data ? new Date(Math.min(c.data.at, Date.now())) : undefined)
   const p = parseQuickAdd(input.slice(0, 600), today)
   return withUser(userId, async (tx) => {
     let list: string | undefined
@@ -79,15 +91,19 @@ export async function quickAddTask(input: string, listId: string | null, day: "t
       list = inbox.id
     }
     const dueDate = p.dueDate ?? (day === "today" ? today : day === "tomorrow" ? addDays(today, 1) : null)
-    await tx.insert(tasks).values({
-      userId,
-      listId: list,
-      title,
-      dueDate,
-      dueTime: p.dueTime,
-      priority: p.priority ?? 0,
-      position: await nextPosition(tx, list),
-    })
+    await tx
+      .insert(tasks)
+      .values({
+        id: c.data?.id,
+        userId,
+        listId: list,
+        title,
+        dueDate,
+        dueTime: p.dueTime,
+        priority: p.priority ?? 0,
+        position: await nextPosition(tx, list),
+      })
+      .onConflictDoNothing()
     refresh()
     return { ok: true }
   })

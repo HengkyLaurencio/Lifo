@@ -9,6 +9,7 @@ import { Markdown } from "@/components/markdown"
 import { Segmented } from "@/components/segmented"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { MAX_BODY, prefixLines, wrapSelection } from "@/lib/notes"
+import { NOTE_DRAFT, openDrafts } from "@/lib/offline"
 import { cn } from "@/lib/utils"
 import { saveNote, setNoteDeleted, setNotePinned } from "./actions"
 
@@ -16,7 +17,7 @@ type Content = { title: string; body: string }
 type Draft = Content & { at: number }
 type Status = "saved" | "saving" | "local" | "error"
 
-const draftKey = (id: string | null) => `lifo:note:${id ?? "new"}`
+const draftKey = (id: string | null) => `${NOTE_DRAFT}${id ?? "new"}`
 function readDraft(id: string | null): Draft | null {
   try {
     return JSON.parse(localStorage.getItem(draftKey(id)) ?? "null")
@@ -87,6 +88,7 @@ export function NoteEditor({
         if (r.id && !idRef.current) {
           localStorage.removeItem(draftKey(null))
           idRef.current = r.id
+          openDrafts.add(draftKey(r.id))
           window.history.replaceState(null, "", `/notes/${r.id}`)
           setHasId(true)
         }
@@ -112,11 +114,16 @@ export function NoteEditor({
     // a restored draft is saved right away; leaving the page or the app saves what is pending
     if (JSON.stringify(latest.current) !== saved.current) void flush()
     else localStorage.removeItem(draftKey(idRef.current)) // an older draft the server already has
+    const keys = [draftKey(idRef.current)]
+    openDrafts.add(keys[0])
     const hide = () => document.visibilityState === "hidden" && void flush()
+    const online = () => void flush()
     document.addEventListener("visibilitychange", hide)
+    window.addEventListener("online", online)
     return () => {
       document.removeEventListener("visibilitychange", hide)
-      void flush()
+      window.removeEventListener("online", online)
+      void flush().finally(() => [...keys, draftKey(idRef.current)].forEach((k) => openDrafts.delete(k)))
     }
   }, [])
 

@@ -13,6 +13,7 @@ import { Switch } from "@/components/ui/switch"
 import { authClient } from "@/lib/auth-client"
 import { biometricSupported, enableBiometric } from "@/lib/biometric"
 import { formatDateTime } from "@/lib/format"
+import { tellServiceWorker } from "@/lib/offline"
 import { pinSchema } from "@/lib/pin"
 import { changePin } from "../../(auth)/actions"
 import { disableBiometric, revokeSession, saveRegional, saveTheme, updateNickname } from "./actions"
@@ -248,6 +249,7 @@ export function SignOutButton() {
       onClick={() =>
         start(async () => {
           await authClient.signOut()
+          tellServiceWorker("signed-out") // drop the pages kept for offline reading
           router.replace("/sign-in")
         })
       }

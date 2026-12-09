@@ -74,15 +74,19 @@ async function checkRefs(tx: Tx, v: z.output<typeof txInput>) {
   if (v.categoryId && (await ownCategory(tx, v.categoryId)) !== v.type) return "Category not found"
 }
 
-/** FN-02/08 */
-export async function createTransaction(input: TransactionInput): Promise<Result> {
+/** FN-02/08. `clientId` makes an offline replay idempotent. */
+export async function createTransaction(input: TransactionInput, clientId?: string): Promise<Result> {
   const { userId } = await requireUnlocked()
   const v = txInput.safeParse(input)
   if (!v.success) return firstIssue(v.error)
+  const id = z.uuid().safeParse(clientId).data
   return withUser(userId, async (tx) => {
     const bad = await checkRefs(tx, v.data)
     if (bad) return { ok: false, error: bad }
-    await tx.insert(transactions).values({ userId, ...v.data })
+    await tx
+      .insert(transactions)
+      .values({ id, userId, ...v.data })
+      .onConflictDoNothing()
     refresh()
     return { ok: true }
   })

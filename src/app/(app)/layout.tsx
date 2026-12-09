@@ -2,6 +2,7 @@ import { Suspense } from "react"
 import { Avatar } from "@/components/avatar"
 import { BottomNav } from "@/components/shell/bottom-nav"
 import { LockGuard } from "@/components/shell/lock-guard"
+import { OfflineSync } from "@/components/shell/offline-sync"
 import { QuickAdd } from "@/components/shell/quick-add"
 import { Sidebar } from "@/components/shell/sidebar"
 import { ThemeSync } from "@/components/shell/theme-sync"
@@ -16,6 +17,7 @@ async function Gate({ children }: { children: React.ReactNode }) {
     <>
       {children}
       <LockGuard />
+      <OfflineSync />
       <ThemeSync theme={settings.theme} />
     </>
   )

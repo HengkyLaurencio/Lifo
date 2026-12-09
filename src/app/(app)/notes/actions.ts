@@ -18,8 +18,13 @@ const noteInput = z.object({
 /**
  * NT-01 autosave. A new note is created on its first non-empty save (an empty note is never stored);
  * an existing note that is emptied goes to Trash, so nothing is lost.
+ * `editedAt` (an offline draft's time): last write wins, so a newer server copy is kept.
  */
-export async function saveNote(id: string | null, input: z.input<typeof noteInput>): Promise<Result & { id?: string; savedAt?: string }> {
+export async function saveNote(
+  id: string | null,
+  input: z.input<typeof noteInput>,
+  editedAt?: number,
+): Promise<Result & { id?: string; savedAt?: string; stale?: true }> {
   const { userId } = await requireUnlocked()
   const v = noteInput.safeParse(input)
   if (!v.success) return { ok: false, error: v.error.issues[0].message }
@@ -32,6 +37,10 @@ export async function saveNote(id: string | null, input: z.input<typeof noteInpu
       if (empty) return { ok: true }
       const [n] = await tx.insert(notes).values({ userId, title, body }).returning({ id: notes.id, updatedAt: notes.updatedAt })
       return { ok: true, id: n.id, savedAt: n.updatedAt.toISOString() }
+    }
+    if (typeof editedAt === "number") {
+      const [cur] = await tx.select({ updatedAt: notes.updatedAt }).from(notes).where(and(eq(notes.id, id), isNull(notes.deletedAt)))
+      if (cur && cur.updatedAt.getTime() > editedAt) return { ok: true, id, savedAt: cur.updatedAt.toISOString(), stale: true }
     }
     const [n] = await tx
       .update(notes)

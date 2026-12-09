@@ -12,6 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { formatDue, isOverdue } from "@/lib/dates"
+import { OFFLINE_SAVED, orQueue } from "@/lib/offline"
 import { cn } from "@/lib/utils"
 import {
   createList,
@@ -67,7 +68,7 @@ export function QuickAddTask({
 }: {
   listId: string | null
   defaultDay: "today" | null
-  onAdded?: () => void
+  onAdded?: (queued: boolean) => void
   autoFocus?: boolean
 }) {
   const [text, setText] = useState("")
@@ -80,11 +81,13 @@ export function QuickAddTask({
       onSubmit={(e) => {
         e.preventDefault()
         start(async () => {
-          const r = await quickAddTask(text, listId, day === "none" ? null : day)
+          const d = day === "none" ? null : day
+          const r = await orQueue({ kind: "task", text, listId, day: d }, (id, at) => quickAddTask(text, listId, d, { id, at }))
           if (!r.ok) return setError(r.error)
           setText("")
           setError(undefined)
-          onAdded?.()
+          if (r.queued) toast(OFFLINE_SAVED)
+          onAdded?.(!!r.queued)
         })
       }}
     >

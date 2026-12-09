@@ -12,6 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { formatDue } from "@/lib/dates"
+import { OFFLINE_SAVED, orQueue } from "@/lib/offline"
 import {
   budgetProgress,
   CATEGORY_ICONS,
@@ -158,10 +159,13 @@ function TransactionSheet({
         occurredOn: f.occurredOn,
         note: f.note,
       }
-      const r = tx ? await updateTransaction(tx.id, input) : await createTransaction(input)
+      const r = tx
+        ? await updateTransaction(tx.id, input)
+        : await orQueue({ kind: "transaction", input }, (id) => createTransaction(input, id))
       if (!r.ok) return setError(r.error)
       onOpenChange(false)
-      toast.success(tx ? "Transaction saved" : "Transaction logged")
+      if ("queued" in r && r.queued) toast(OFFLINE_SAVED)
+      else toast.success(tx ? "Transaction saved" : "Transaction logged")
     })
 
   const remove = () =>

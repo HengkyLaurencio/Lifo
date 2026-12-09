@@ -1,6 +1,12 @@
-// Lifo service worker: web push (AC-11) and an offline page. Full offline is P1.
-const CACHE = "lifo-v1"
+// Lifo service worker: web push (AC-11) and offline reading of pages already seen while unlocked.
+const CACHE = "lifo-v2"
+const PAGES = "lifo-pages" // user data: dropped on sign-out
 const OFFLINE = "/offline.html"
+const ALIVE = "/__lifo/alive" // last moment the app was in use while unlocked
+const LOCK_MS = 60_000 // same rule as the server: ≥ 1 minute away → locked
+const AUTH = /^\/(sign-in|unlock|create-pin|restore)(\/|$)/
+const WARM = ["/", "/todo", "/agenda", "/finance", "/finance?new=1", "/subscriptions", "/notes", "/notes/new"]
+let warmedAt = 0
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll([OFFLINE, "/icons/icon-192.png"])))
@@ -11,15 +17,84 @@ self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== PAGES).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   )
 })
 
-// Pages always come from the network (the PIN lock must run); the offline page only when it is unreachable.
+const isHtml = (res) => (res.headers.get("content-type") || "").includes("text/html")
+const dropPages = () => caches.delete(PAGES)
+
+async function unlocked() {
+  const r = await (await caches.open(PAGES)).match(ALIVE)
+  return !!r && Date.now() - Number(await r.text()) < LOCK_MS
+}
+
+/** Keep a copy of a page the server rendered for an unlocked session. */
+async function keep(url, res) {
+  const path = new URL(res.url || url).pathname
+  if (/^\/(sign-in|restore)(\/|$)/.test(path)) return dropPages() // signed out
+  if (!res.ok || res.redirected || AUTH.test(path) || !isHtml(res)) return
+  await (await caches.open(PAGES)).put(url, res)
+}
+
+// Pages come from the network (the PIN lock runs there). Offline, a cached copy is shown only while
+// the session would still be unlocked; otherwise the offline page, since the PIN needs the server.
 self.addEventListener("fetch", (e) => {
+  const url = new URL(e.request.url)
+  if (url.origin !== self.location.origin || e.request.method !== "GET") return
+  if (url.pathname.startsWith("/_next/static/")) {
+    e.respondWith(
+      caches.match(e.request).then(
+        (hit) =>
+          hit ||
+          fetch(e.request).then((res) => {
+            if (res.ok) e.waitUntil(caches.open(CACHE).then((c) => c.put(e.request, res.clone())))
+            return res
+          }),
+      ),
+    )
+    return
+  }
   if (e.request.mode !== "navigate") return
-  e.respondWith(fetch(e.request).catch(() => caches.match(OFFLINE)))
+  e.respondWith(
+    fetch(e.request).then(
+      (res) => {
+        e.waitUntil(keep(url.href, res.clone()))
+        return res
+      },
+      async () => {
+        if (await unlocked()) {
+          const c = await caches.open(PAGES)
+          const hit = (await c.match(url.href, { ignoreVary: true })) || (await c.match(url.href, { ignoreSearch: true, ignoreVary: true }))
+          if (hit) return hit
+        }
+        return caches.match(OFFLINE)
+      },
+    ),
+  )
+})
+
+// Messages from LockGuard (components/shell/lock-guard.tsx).
+self.addEventListener("message", (e) => {
+  const type = e.data && e.data.type
+  if (type === "alive") e.waitUntil(caches.open(PAGES).then((c) => c.put(ALIVE, new Response(String(Date.now())))))
+  if (type === "locked") e.waitUntil(caches.open(PAGES).then((c) => c.delete(ALIVE)))
+  if (type === "signed-out") e.waitUntil(dropPages())
+  if (type === "warm" && Date.now() - warmedAt > 10 * 60_000) {
+    warmedAt = Date.now()
+    // the main screens, so they can be read offline before they were opened
+    e.waitUntil(
+      WARM.reduce(
+        (p, path) =>
+          p.then(() => {
+            const u = new URL(path, self.location.origin).href
+            return fetch(u, { credentials: "same-origin" }).then((res) => keep(u, res), () => {})
+          }),
+        Promise.resolve(),
+      ),
+    )
+  }
 })
 
 self.addEventListener("push", (e) => {
