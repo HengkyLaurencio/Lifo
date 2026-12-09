@@ -1,8 +1,8 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-/* Single token source: design-system/tokens.json → build.py → tokens.css */
-@import "../../design-system/tokens.css";
+/* Design tokens: colors (light/dark), typography, spacing, radius, shadows */
+@import "./tokens.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 

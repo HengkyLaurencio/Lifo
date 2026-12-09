@@ -3,7 +3,7 @@
 import { Switch as SwitchPrimitive } from "@base-ui/react/switch"
 import { cn } from "cn"
 
-// Lifo Switch: 44×26, thumb 20px (design-system/components/Switch)
+// Lifo Switch: 44×26, thumb 20px
 function Switch({ className, ...props }: SwitchPrimitive.Root.Props) {
   return (
     <SwitchPrimitive.Root

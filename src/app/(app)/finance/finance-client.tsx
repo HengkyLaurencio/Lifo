@@ -320,7 +320,7 @@ export function NewTransactionButton({
   )
 }
 
-/** TransactionRow (design-system/components/TransactionRow); opens the edit sheet. */
+/** One transaction; opens the edit sheet. */
 export function TransactionRow({ tx, options, today }: { tx: TxView; options: Options; today: string }) {
   const [open, setOpen] = useState(false)
   const transfer = tx.type === "transfer"

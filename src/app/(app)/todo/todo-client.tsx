@@ -141,7 +141,7 @@ export function QuickAddTask({
   )
 }
 
-/** TaskItem (design-system/components/TaskItem) + detail sheet. */
+/** One task + its detail sheet. */
 export function TaskRow({
   task,
   today,

@@ -74,7 +74,7 @@ const fromFloating = (ms: number) => {
   return { date: iso.slice(0, 10), time: iso.slice(11, 16) }
 }
 
-/** AG-02/03: one timeline row (design-system/components/Agenda .hr-event); opens the event sheet. */
+/** AG-02/03: one timeline row; opens the event sheet. */
 export function EventRow({ ev, calendars }: { ev: EventView; calendars: CalendarOption[] }) {
   const [open, setOpen] = useState(false)
   const dot = ev.tone === "peach" ? "border-peach-ink" : "border-brand-ink"

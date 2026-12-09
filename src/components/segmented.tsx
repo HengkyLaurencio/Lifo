@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/utils"
 
-/** Segmented (design-system/components/Segmented): 2–4 options in a sunken pill track. */
+/** Segmented: 2–4 options in a sunken pill track. */
 export function Segmented<T extends string | number>({
   label,
   options,

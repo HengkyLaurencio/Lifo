@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils"
 
-/** Lifo mark (design-system/components/Logo): teal square, white L, orange dot. */
+/** Lifo mark: teal square, white L, orange dot. */
 export function LogoMark({ size = 30, className }: { size?: number; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true" className={cn("block flex-none", className)}>
