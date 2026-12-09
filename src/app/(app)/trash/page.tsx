@@ -69,7 +69,7 @@ export default async function TrashPage() {
       </PageHeader>
       <p className="text-sm text-ink-muted">Items here are deleted for good 30 days after you delete them.</p>
       {groups.length ? (
-        <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
           {groups.map((g) => (
             <section key={g.kind} aria-labelledby={`trash-${g.kind}`} className="rounded-lg bg-surface px-5 pt-4 pb-1 shadow-card">
               <h2 id={`trash-${g.kind}`} className="text-base leading-6 font-bold">

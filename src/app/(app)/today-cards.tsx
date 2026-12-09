@@ -37,8 +37,8 @@ export function TodayCards({ main, side, saved: initial }: { main: TodayCard[]; 
 
   return (
     <>
-      <div className="grid gap-4 md:gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
-        <div className="grid min-w-0 gap-4 md:gap-6 xl:grid-cols-[1.25fr_1fr]">
+      <div className="grid grid-cols-1 gap-4 md:gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+        <div className="grid grid-cols-1 min-w-0 gap-4 md:gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
           {shown(layout.main).map((c) => (
             <div key={c.id} className={cn("min-w-0", c.wide && "xl:col-span-2")}>
               {c.node}

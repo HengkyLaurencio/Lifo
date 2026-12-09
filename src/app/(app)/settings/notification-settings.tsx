@@ -99,11 +99,11 @@ export function NotificationSettings({ initial }: { initial: Prefs }) {
             type="time"
             value={prefs.summaryTime}
             onChange={(e) => e.target.value && save({ ...prefs, summaryTime: e.target.value })}
-            className="w-36"
+            className="min-w-0 flex-1 sm:w-36 sm:flex-none"
           />
         </label>
       )}
-      <fieldset className="flex flex-col gap-1.5">
+      <fieldset className="flex min-w-0 flex-col gap-1.5">
         <legend className="mb-1.5 text-[13px] leading-[18px] font-semibold">Quiet hours</legend>
         <div className="flex items-center gap-2">
           <Input
@@ -111,7 +111,7 @@ export function NotificationSettings({ initial }: { initial: Prefs }) {
             aria-label="Quiet hours start"
             value={prefs.quietStart}
             onChange={(e) => e.target.value && save({ ...prefs, quietStart: e.target.value })}
-            className="w-36"
+            className="min-w-0 flex-1 sm:w-36 sm:flex-none"
           />
           <span className="text-ink-muted">to</span>
           <Input
@@ -119,7 +119,7 @@ export function NotificationSettings({ initial }: { initial: Prefs }) {
             aria-label="Quiet hours end"
             value={prefs.quietEnd}
             onChange={(e) => e.target.value && save({ ...prefs, quietEnd: e.target.value })}
-            className="w-36"
+            className="min-w-0 flex-1 sm:w-36 sm:flex-none"
           />
         </div>
         <p className={hint}>Push waits until quiet hours end, except reminders for events that start during them.</p>

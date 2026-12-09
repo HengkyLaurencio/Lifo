@@ -64,7 +64,7 @@ export default async function FinancePage({ searchParams }: PageProps<"/finance"
         {/* the balance card is this screen's highlight, so the main button is soft */}
         <NewTransactionButton key={String(sp.new === "1")} options={data.options} today={today} autoOpen={sp.new === "1"} variant="soft" />
       </div>
-      <div className="grid gap-4 lg:grid-cols-[1fr_340px] lg:items-start">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
         <div className="flex min-w-0 flex-col gap-4">
           <section aria-label="Total balance" className="rounded-lg bg-inverse p-5 text-on-inverse">
             <p className="flex items-center gap-1.5 text-xs leading-4 font-semibold tracking-[.04em] text-on-inverse-muted uppercase">
@@ -78,7 +78,7 @@ export default async function FinancePage({ searchParams }: PageProps<"/finance"
               Across {active} {active === 1 ? "account" : "accounts"}
             </p>
           </section>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <section aria-labelledby="donut-title" className="rounded-lg bg-surface p-5 shadow-card">
               <h2 id="donut-title" className="mb-3 text-base leading-6 font-bold">
                 {formatMonth(month, "short")} spending

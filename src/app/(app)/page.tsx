@@ -556,7 +556,7 @@ function FocusView({
   taskProps: Omit<Parameters<typeof TaskRow>[0], "task" | "showList">
 }) {
   return (
-    <div className="grid gap-4 md:grid-cols-2 md:gap-6">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6">
       <section aria-labelledby="next-task" className="flex flex-col gap-3">
         <h2 id="next-task" className="text-lg leading-6 font-bold">
           Next task

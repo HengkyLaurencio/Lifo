@@ -153,7 +153,7 @@ export default async function SubscriptionsPage() {
   return (
     <>
       {header}
-      <div className="grid gap-4 lg:grid-cols-[340px_1fr] lg:items-start">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start">
         <div className="flex flex-col gap-4">
           <section aria-label="Subscriptions per month" className="rounded-lg bg-peach p-5 text-on-peach">
             <p className="flex items-center gap-1.5 text-xs leading-4 font-semibold tracking-[.04em] uppercase">

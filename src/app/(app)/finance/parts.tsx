@@ -76,16 +76,17 @@ export function Bars({ months, label = "Spending per month" }: { months: { month
   const last = months.at(-1)!
   return (
     <div
-      className="flex h-[130px] items-end gap-3"
+      className="flex h-[130px] items-end gap-1 sm:gap-3"
       role="img"
       aria-label={`${label}: ${months.map((m) => `${formatMonth(m.month)} ${formatIDR(m.amount)}`).join(", ")}`}
     >
       {months.map((m) => {
         const current = m === last
         return (
-          <div key={m.month} className="flex h-full flex-1 flex-col items-center justify-end gap-1.5" title={formatIDR(m.amount)}>
+          <div key={m.month} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5" title={formatIDR(m.amount)}>
             {current && (
-              <span className="rounded-full bg-ink px-2 py-0.5 text-[11px] leading-4 font-bold whitespace-nowrap text-surface">
+              // the current month is the last bar: its label hangs left instead of past the card edge
+              <span className="self-end rounded-full bg-ink px-2 py-0.5 text-[11px] leading-4 font-bold whitespace-nowrap text-surface">
                 {formatIDRCompact(m.amount)}
               </span>
             )}
@@ -93,7 +94,7 @@ export function Bars({ months, label = "Spending per month" }: { months: { month
               className={cn("block w-full max-w-7 rounded-full", current ? "bg-brand" : "bg-line-strong")}
               style={{ height: `${Math.max((Math.max(m.amount, 0) / max) * 100, 4)}%` }}
             />
-            <span className={cn("text-xs leading-4 font-semibold", current ? "text-ink" : "text-ink-muted")}>
+            <span className={cn("text-[10px] leading-4 font-semibold sm:text-xs", current ? "text-ink" : "text-ink-muted")}>
               {formatMonth(m.month, "short")}
             </span>
           </div>

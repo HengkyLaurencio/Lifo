@@ -59,7 +59,7 @@ export default async function AccountsPage() {
   return (
     <>
       {header}
-      <div className="grid gap-4 lg:grid-cols-[1fr_340px] lg:items-start">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
         <div className="flex min-w-0 flex-col gap-4">
           <section aria-labelledby="nw-title" className="flex flex-col gap-4 rounded-lg bg-inverse p-5 text-on-inverse">
             <p id="nw-title" className="flex items-center gap-1.5 text-xs leading-4 font-semibold tracking-[.04em] text-on-inverse-muted uppercase">

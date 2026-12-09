@@ -79,7 +79,7 @@ export function GettingStarted({ steps, sample }: { steps: { id: string; label: 
         )}
       </div>
       {left > 0 && (
-        <ul className="grid gap-1 sm:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2">
           {steps.map((s) => (
             <li key={s.id}>
               <Link href={s.href} className="flex min-h-10 items-center gap-2 rounded-sm text-sm font-semibold">

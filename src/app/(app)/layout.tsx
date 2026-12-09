@@ -47,7 +47,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </Suspense>
         }
       />
-      <main className="flex min-w-0 flex-1 flex-col gap-4 pb-28 md:gap-6 md:pb-20">
+      <main className="flex min-w-0 flex-1 flex-col gap-4 pb-40 md:gap-6 md:pb-20">
         <Suspense fallback={<p className="sr-only">Loading…</p>}>
           <Gate>{children}</Gate>
         </Suspense>

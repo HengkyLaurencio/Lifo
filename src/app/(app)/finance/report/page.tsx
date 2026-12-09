@@ -85,13 +85,13 @@ export default async function ReportPage({ searchParams }: PageProps<"/finance/r
         <PageTitle>Report</PageTitle>
       </PageHeader>
       <FinanceNav current="/finance/report" />
-      <nav aria-label="Period" className="inline-flex gap-1 self-start rounded-full bg-sunken p-1">
+      <nav aria-label="Period" className="inline-flex max-w-full gap-1 self-start rounded-full bg-sunken p-1">
         {PERIODS.map(([p, text]) => (
           <Link
             key={p}
             href={`/finance/report?period=${p}`}
             aria-current={p === period ? "page" : undefined}
-            className="flex h-9 items-center rounded-full px-4 text-sm font-semibold text-ink-muted aria-[current=page]:bg-surface aria-[current=page]:text-ink aria-[current=page]:shadow-card"
+            className="flex h-9 items-center rounded-full px-3 text-sm font-semibold text-ink-muted sm:px-4 aria-[current=page]:bg-surface aria-[current=page]:text-ink aria-[current=page]:shadow-card"
           >
             {text}
           </Link>
@@ -124,7 +124,7 @@ export default async function ReportPage({ searchParams }: PageProps<"/finance/r
           </a>
         )}
       </div>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <section className={stat}>
           <h3 className={label}>Income</h3>
           <p className={cn(value, "text-positive")}>{formatIDR(income)}</p>
@@ -168,7 +168,7 @@ export default async function ReportPage({ searchParams }: PageProps<"/finance/r
           </ol>
         )}
       </section>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Ranking title="Top payees" rows={data.byPayee} empty="Add who you paid to see them here." />
         <Ranking title="Spending by account" rows={data.byAccount} empty="No spending in this period." />
       </div>

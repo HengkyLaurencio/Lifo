@@ -53,7 +53,7 @@ export default async function SettingsPage() {
       <PageHeader eyebrow="Account">
         <PageTitle>Settings</PageTitle>
       </PageHeader>
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <Card title="Profile">
           <div className="flex items-center gap-3">
             <Avatar name={user.name} image={user.image} size={56} />

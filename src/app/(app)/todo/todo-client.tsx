@@ -258,7 +258,7 @@ function TaskSheet({
             <span className={fieldLabel}>Priority</span>
             <Segmented label="Priority" full value={f.priority} onChange={(priority) => set({ priority })} options={PRIORITIES} />
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1.5">
               <span className={fieldLabel}>List</span>
               <select className={select} value={f.listId} onChange={(e) => set({ listId: e.target.value })}>
@@ -288,7 +288,7 @@ function TaskSheet({
               {!hasTime && <span className={hint}>Set a time to get a reminder.</span>}
             </label>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1.5">
               <span className={fieldLabel}>Repeat</span>
               <select

@@ -64,7 +64,7 @@ export default async function BudgetsPage({ searchParams }: PageProps<"/finance/
       </PageHeader>
       <FinanceNav current="/finance/budgets" />
       <section aria-label={`${formatMonth(month)} budgets`} className="flex flex-col gap-3 rounded-lg bg-surface p-5 shadow-card">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1">
             <Link href={`/finance/budgets?month=${key(prev)}`} className={nav} aria-label="Previous month">
               <ChevronLeftIcon />

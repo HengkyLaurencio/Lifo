@@ -58,7 +58,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
           <EmptyState icon={SearchIcon} title={`Nothing found for “${q}”`} text="Try a shorter or different word." />
         </div>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
           {groups.map((g) => (
             <section key={g.label} aria-labelledby={`g-${g.label}`} className="rounded-lg bg-surface px-5 pt-4 pb-1 shadow-card">
               <div className="flex items-center justify-between">

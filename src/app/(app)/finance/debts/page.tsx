@@ -63,7 +63,7 @@ export default async function DebtsPage() {
           <EmptyState icon={HandCoinsIcon} title="No debts" text="Keep track of money you borrowed or lent, and get reminded when it is due." />
         </div>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
           {sections.map(([dir, title, total]) => {
             const rows = open.filter((d) => d.direction === dir)
             return (

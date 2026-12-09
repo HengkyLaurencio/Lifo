@@ -401,7 +401,7 @@ export function TransactionSheet({
             </div>
           )}
           {split && (
-            <fieldset className="flex flex-col gap-2">
+            <fieldset className="flex min-w-0 flex-col gap-2">
               <div className="flex items-center justify-between">
                 <legend className={fieldLabel}>Split over categories</legend>
                 <Button type="button" variant="ghost" size="sm" onClick={() => set({ splits: [] })}>

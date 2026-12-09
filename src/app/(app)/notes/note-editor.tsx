@@ -216,7 +216,7 @@ export function NoteEditor({
           className="bg-transparent font-display text-[24px] leading-8 font-bold tracking-[-0.02em] outline-none placeholder:text-ink-muted"
         />
         <div className="flex flex-wrap items-center justify-between gap-2 border-y border-line py-2">
-          <div role="toolbar" aria-label="Formatting" className={cn("flex gap-1", mode === "preview" && "invisible")}>
+          <div role="toolbar" aria-label="Formatting" className={cn("flex min-w-0 flex-wrap gap-1", mode === "preview" && "invisible")}>
             <Button variant="ghost" size="icon" className={tool} aria-label="Bold" onClick={() => edit((t, s, e) => wrapSelection(t, s, e, "**"))}>
               <BoldIcon />
             </Button>

@@ -125,7 +125,7 @@ export default async function TodoPage({ searchParams }: PageProps<"/todo">) {
           )}
         </div>
       </PageHeader>
-      <div className="grid gap-4 lg:grid-cols-[240px_1fr] lg:items-start">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[240px_minmax(0,1fr)] lg:items-start">
         <ViewNav
           views={Object.entries(VIEWS).map(([v, m]) => [v, m.label])}
           lists={lists}

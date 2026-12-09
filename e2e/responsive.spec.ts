@@ -1,0 +1,42 @@
+// No page scrolls sideways on a phone (320 px, the smallest supported width) or on the mobile project.
+import { expect, test } from "./fixtures"
+
+const PAGES = [
+  "/",
+  "/?focus=1",
+  "/todo",
+  "/agenda",
+  "/agenda?view=month",
+  "/finance",
+  "/finance/accounts",
+  "/finance/budgets",
+  "/finance/categories",
+  "/finance/debts",
+  "/finance/goals",
+  "/finance/report",
+  "/finance/subscriptions",
+  "/finance/transactions",
+  "/finance/transactions?view=calendar",
+  "/notes",
+  "/notes/new",
+  "/notifications",
+  "/search?q=a",
+  "/settings",
+  "/share",
+  "/trash",
+  "/assistant",
+]
+
+test("no page scrolls horizontally at 320 px", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile", "phone widths only")
+  test.slow()
+  await page.setViewportSize({ width: 320, height: 700 })
+  const wide: string[] = []
+  for (const url of PAGES) {
+    await page.goto(url)
+    await page.waitForLoadState("networkidle")
+    const w = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    if (w > 0) wide.push(`${url} (+${w}px)`)
+  }
+  expect(wide).toEqual([])
+})

@@ -295,7 +295,7 @@ export function EventSheet({
             <span className={fieldLabel}>Location or link</span>
             <Input value={f.location} maxLength={500} onChange={(e) => set({ location: e.target.value })} />
           </label>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1.5">
               <span className={fieldLabel}>Calendar</span>
               <select className={select} value={f.calendarId} onChange={(e) => set({ calendarId: e.target.value })}>

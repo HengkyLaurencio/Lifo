@@ -80,7 +80,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
       <div className="flex flex-wrap items-center justify-between gap-3">
         <FinanceNav current="/finance/transactions" />
         {data.options.wallets.length > 0 && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <ImportStatementButton options={data.options} />
             <NewTransactionButton options={data.options} today={today} />
           </div>
