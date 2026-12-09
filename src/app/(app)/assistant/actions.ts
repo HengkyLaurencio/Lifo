@@ -32,7 +32,14 @@ async function context(): Promise<Ctx> {
 /** The stored key, decrypted in memory for this request only (never returned to the browser or logged). */
 async function apiKey(userId: string) {
   const [k] = await withUser(userId, (tx) => tx.select().from(userAiKeys).where(eq(userAiKeys.userId, userId)))
-  return k ? decryptKey(k.ciphertext, k.iv) : null
+  if (!k) return null
+  try {
+    return decryptKey(userId, k.ciphertext, k.iv)
+  } catch (e) {
+    // the server secret changed: the stored key can't be read, the user saves it again
+    console.error("AI key decrypt failed", e instanceof Error ? e.message : "")
+    return null
+  }
 }
 
 function failure(e: unknown): AskResult {
@@ -217,7 +224,7 @@ export async function saveAiKey(raw: string): Promise<Result & { last4?: string 
     if (e instanceof GeminiError && e.kind === "limit") return { ok: false, error: "This key is over its limit right now. Try again later.", field: "key" }
     return { ok: false, error: "Couldn't reach Google to test the key. Try again.", field: "key" }
   }
-  const enc = encryptKey(v.data)
+  const enc = encryptKey(userId, v.data)
   const row = { ...enc, last4: v.data.slice(-4), verifiedAt: new Date(), failedAt: null }
   await withUser(userId, async (tx) => {
     await tx.insert(userAiKeys).values({ userId, ...row }).onConflictDoUpdate({ target: userAiKeys.userId, set: row })

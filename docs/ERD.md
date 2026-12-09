@@ -482,7 +482,7 @@ Remaining = `amount` − Σ repayment transactions with this `debt_id`.
 | Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
 | user\_id | uuid | PK, FK users |  |
-| ciphertext | text | not null | AES-256-GCM of the key with `AI_KEY_SECRET` (base64, auth tag appended) |
+| ciphertext | text | not null | AES-256-GCM of the key (base64, auth tag appended); the key is derived per user (HKDF, salt = user id) from `BETTER_AUTH_SECRET` |
 | iv | text | not null | 12-byte nonce (base64), new on every save |
 | last4 | text | not null | Shown in Settings |
 | verified\_at | timestamptz | not null | Test call succeeded |
