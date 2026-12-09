@@ -1,22 +1,18 @@
 "use client"
 
 import { ChevronDownIcon, ChevronUpIcon, LayoutGridIcon } from "lucide-react"
-import { type ReactNode, useState, useSyncExternalStore } from "react"
+import { type ReactNode, useState } from "react"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Switch } from "@/components/ui/switch"
 import { moveItem } from "@/lib/todo"
 import { cn } from "@/lib/utils"
+import { saveTodayLayout } from "./today-actions"
 
 export type TodayCard = { id: string; label: string; node: ReactNode; wide?: boolean }
 type Layout = { main: string[]; side: string[]; hidden: string[] }
 
-// shortcut: the layout is kept per device in localStorage; move it to user_settings if it should follow the account
-const KEY = "lifo:today-cards"
-const subscribe = (cb: () => void) => {
-  window.addEventListener("storage", cb)
-  return () => window.removeEventListener("storage", cb)
-}
 
 /** Saved order first, then any card the saved layout doesn't know yet (new cards show up). */
 function ordered(cards: TodayCard[], saved: string[] | undefined) {
@@ -24,19 +20,17 @@ function ordered(cards: TodayCard[], saved: string[] | undefined) {
   return [...(saved ?? []).filter((id) => ids.includes(id)), ...ids.filter((id) => !saved?.includes(id))]
 }
 
-/** TY-10: the user hides or reorders the Today cards (per column, so the layout keeps its shape). */
-export function TodayCards({ main, side }: { main: TodayCard[]; side: TodayCard[] }) {
-  const raw = useSyncExternalStore(subscribe, () => localStorage.getItem(KEY), () => null)
+/** TY-10: the user hides or reorders the Today cards (per column, so the layout keeps its shape); saved to the account. */
+export function TodayCards({ main, side, saved: initial }: { main: TodayCard[]; side: TodayCard[]; saved: Layout | null }) {
+  const [saved, setSaved] = useState<Partial<Layout>>(initial ?? {})
   const [open, setOpen] = useState(false)
-  let saved: Partial<Layout> = {}
-  try {
-    saved = raw ? JSON.parse(raw) : {}
-  } catch {}
   const layout: Layout = { main: ordered(main, saved.main), side: ordered(side, saved.side), hidden: saved.hidden ?? [] }
   const save = (next: Layout | null) => {
-    if (next) localStorage.setItem(KEY, JSON.stringify(next))
-    else localStorage.removeItem(KEY)
-    window.dispatchEvent(new StorageEvent("storage", { key: KEY }))
+    setSaved(next ?? {})
+    void saveTodayLayout(next).then(
+      (r) => r.ok || toast.error(r.error),
+      () => toast.error("Couldn't save the layout"),
+    )
   }
   const byId = new Map([...main, ...side].map((c) => [c.id, c]))
   const shown = (ids: string[]) => ids.filter((id) => !layout.hidden.includes(id)).map((id) => byId.get(id)!)
@@ -65,7 +59,7 @@ export function TodayCards({ main, side }: { main: TodayCard[]; side: TodayCard[
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogTitle className="text-xl leading-7 font-bold">Arrange cards</DialogTitle>
-          <DialogDescription className="text-sm text-ink-muted">Show, hide and reorder the cards on Today. Saved on this device.</DialogDescription>
+          <DialogDescription className="text-sm text-ink-muted">Show, hide and reorder the cards on Today. Saved to your account.</DialogDescription>
           {(["main", "side"] as const).map((col) => (
             <ul key={col} aria-label={col === "main" ? "Main column" : "Side column"} className="flex flex-col">
               {layout[col].map((id, i) => {

@@ -67,6 +67,6 @@ export async function POST(req: Request) {
     .update(passkeys)
     .set({ counter: result.authenticationInfo.newCounter, lastUsedAt: new Date() })
     .where(eq(passkeys.id, d.key.id))
-  await markUnlocked(d.a.session.id)
+  await markUnlocked(d.a.session.id, d.a.user.id)
   return Response.json({ ok: true })
 }

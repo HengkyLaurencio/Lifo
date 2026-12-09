@@ -2,7 +2,7 @@
 
 import { ArrowRightIcon, CalendarPlusIcon, CheckSquareIcon, NotebookPenIcon, PlusIcon, ReceiptIcon, SparklesIcon } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { useEffect, useState, useTransition } from "react"
+import { useEffect, useRef, useState, useTransition } from "react"
 import { toast } from "sonner"
 import { EventSheet } from "@/app/(app)/agenda/agenda-client"
 import { TransactionSheet } from "@/app/(app)/finance/finance-client"
@@ -18,7 +18,7 @@ import { addDays } from "@/lib/dates"
 import { NOTE_DRAFT } from "@/lib/offline"
 import { detectKind, type Kind } from "@/lib/universal-input"
 import { cn } from "@/lib/utils"
-import { quickAddData } from "./quick-add-actions"
+import { quickAddData, trackCapture } from "./quick-add-actions"
 
 // TY-09: Add task, Log transaction, Add event, Write note.
 const ACTIONS = [
@@ -56,6 +56,12 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
   const [asking, setAsking] = useState<string | null>(null)
   const [pending, start] = useTransition()
   const router = useRouter()
+  // AC-24: time from the + tap to the save
+  const opened = useRef(0)
+  const saved = (kind: Kind) => {
+    if (opened.current) void trackCapture(kind, Date.now() - opened.current).catch(() => {})
+    opened.current = Date.now() // "Save & add another" starts the next one
+  }
 
   const detected = text.trim() ? detectKind(text, data?.today ?? localDate()) : null
   const kind = picked ?? detected?.kind ?? "task"
@@ -73,6 +79,8 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
     if (id === "note") {
       // NT-13: the full editor, starting from the typed text (the editor restores the new-note draft)
       if (from?.rest) localStorage.setItem(`${NOTE_DRAFT}new`, JSON.stringify({ title: "", body: from.rest, at: Date.now() }))
+      // shortcut: a note counts when its editor opens, not when it is saved; track in the editor if the metric needs it
+      saved("note")
       close()
       return router.push("/notes/new")
     }
@@ -105,6 +113,7 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
       if (window.matchMedia("(min-width: 768px)").matches !== (variant === "corner")) return
       const id = (e as CustomEvent<Kind | "ai">).detail
       setOpen(true)
+      opened.current = Date.now()
       if (id === "ai") setAsking("")
       else openForm(id, null)
     }
@@ -131,7 +140,7 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
 
   return (
     <>
-      <Sheet open={open} onOpenChange={(o) => (o ? setOpen(true) : close())}>
+      <Sheet open={open} onOpenChange={(o) => (o ? (setOpen(true), (opened.current = Date.now())) : close())}>
         <SheetTrigger
           aria-label="Add"
           className={cn(
@@ -158,6 +167,7 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
               autoFocus
               onAdded={(queued) => {
                 if (!queued) toast.success("Task added")
+                saved("task")
               }}
             />
           ) : (
@@ -228,6 +238,7 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
             onOpenChange={(o) => !o && setSheet(null)}
             initial={event}
             calendars={data.calendars}
+            onSaved={() => saved("event")}
           />
           <TransactionSheet
             key={`tx-${sheet === "transaction"}`}
@@ -235,6 +246,7 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
             onOpenChange={(o) => !o && setSheet(null)}
             options={data.options}
             today={data.today}
+            onSaved={() => saved("transaction")}
             prefill={prefill?.kind === "transaction" ? { amount: prefill.amount, note: prefill.rest } : undefined}
           />
         </>

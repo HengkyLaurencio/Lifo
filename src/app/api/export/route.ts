@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm"
 import { db, withUser } from "@/db"
 import {
+  aiActions,
   budgets,
   calendars,
   categories,
@@ -22,6 +23,7 @@ import {
   transactionSplits,
   transactionTemplates,
   transactions,
+  usageEvents,
   users,
   userSettings,
   wallets,
@@ -48,7 +50,7 @@ const TABLES = {
     subscription_charges: subscriptionCharges,
   },
   notes: { notes, note_labels: noteLabels },
-  settings: { user_settings: userSettings, notifications },
+  settings: { user_settings: userSettings, notifications, usage_events: usageEvents, ai_actions: aiActions },
 }
 
 /** AC-14: POST { pin } → lifo-export-YYYY-MM-DD.zip with data.json + one UTF-8 CSV per table, grouped by module. */

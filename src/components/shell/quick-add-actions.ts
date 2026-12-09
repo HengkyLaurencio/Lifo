@@ -8,6 +8,8 @@ import { todayIn } from "@/lib/dates"
 import { formOptions } from "@/lib/finance-db"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
+import { recordUsageFor } from "@/lib/usage"
+import { z } from "zod"
 
 /** TY-09: what the FAB's task, event and transaction forms need, loaded when they open (no page change). */
 export async function quickAddData() {
@@ -34,4 +36,13 @@ export async function quickAddData() {
       },
     }
   })
+}
+
+const captureInput = z.object({ kind: z.enum(["task", "transaction", "event", "note"]), ms: z.number().int().min(0).max(3_600_000) })
+
+/** AC-24: one capture saved from the + button, with the time from the tap (capture-speed metric). */
+export async function trackCapture(kind: string, ms: number) {
+  const { userId } = await requireUnlocked()
+  const p = captureInput.safeParse({ kind, ms: Math.round(ms) })
+  if (p.success) await recordUsageFor(userId, "capture_saved", p.data)
 }

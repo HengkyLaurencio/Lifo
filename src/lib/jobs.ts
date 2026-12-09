@@ -4,6 +4,7 @@ import { sendNotification, type WebPushError } from "web-push"
 import { db, type Tx, withUser } from "@/db"
 import {
   budgets,
+  calendars,
   debts,
   eventReminders,
   events,
@@ -15,6 +16,7 @@ import {
   subscriptions,
   tasks,
   transactions,
+  usageEvents,
   users,
   userSettings,
 } from "@/db/schema"
@@ -22,6 +24,9 @@ import { syncEventReminders } from "./agenda-db"
 import { addDays, daysBetween, formatDue, timeIn, todayIn, zonedToUtc } from "./dates"
 import { formatIDR, nextDayOfMonth } from "./finance"
 import { walletsWithBalance } from "./finance-db"
+import { syncIcsCalendar } from "./ics-sync"
+import { actionRef, pushActions } from "./notify-action"
+import { recordUsage } from "./usage"
 import { inQuietHours, notificationHref, quietEndsAt, stripMoney, summaryText } from "./notify"
 
 const DAY = 86_400_000
@@ -95,7 +100,13 @@ export async function runSend(now = new Date(), only?: string[]) {
         .where(and(inArray(notifications.id, ready.map((n) => n.id)), isNull(notifications.sentAt)))
         .returning()
       const devices = await tx.select().from(pushDevices)
-      return { claimed: claimed.filter((n) => now.getTime() - n.scheduledFor.getTime() < STALE_MS), devices }
+      const fresh = claimed.filter((n) => now.getTime() - n.scheduledFor.getTime() < STALE_MS)
+      // AC-22: "Open notes" on an event reminder goes to the event's first note
+      const eventIds = fresh.filter((n) => n.sourceType === "events" && n.sourceId).map((n) => n.sourceId!)
+      const eventNotes = eventIds.length
+        ? await tx.select({ id: notes.id, eventId: notes.eventId }).from(notes).where(and(inArray(notes.eventId, eventIds), isNull(notes.deletedAt)))
+        : []
+      return { claimed: fresh, devices, eventNotes }
     })
     if (!batch?.claimed.length || !batch.devices.length || !vapid.privateKey) continue
 
@@ -103,7 +114,16 @@ export async function runSend(now = new Date(), only?: string[]) {
     for (const n of batch.claimed)
       for (const d of batch.devices) {
         if (gone.has(d.id)) continue
-        const payload = JSON.stringify({ title: n.title, body: stripMoney(n.body), url: notificationHref(n.sourceType), tag: n.id })
+        const note = batch.eventNotes.find((x) => x.eventId === n.sourceId)
+        const ref = actionRef(u.id, n.id)
+        const payload = JSON.stringify({
+          title: n.title,
+          body: stripMoney(n.body),
+          url: notificationHref(n.sourceType),
+          tag: n.id,
+          ...(ref ? { ref, actions: pushActions(n.sourceType, !!note) } : {}),
+          ...(note ? { notesUrl: `/notes/${note.id}` } : {}),
+        })
         try {
           await sendNotification({ endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.authKey } }, payload, { vapidDetails: vapid, TTL: 3600 })
           pushed++
@@ -147,7 +167,7 @@ async function queueSummary(tx: Tx, userId: string, s: typeof userSettings.$infe
 export async function runBills(now = new Date(), only?: string[]) {
   let charges = 0
   for (const u of await activeUsers(only)) {
-    await withUser(u.id, async (tx) => {
+    const imported = await withUser(u.id, async (tx) => {
       const s = await settingsOf(tx, u.id)
       const tz = s?.timezone ?? "Asia/Jakarta"
       const today = todayIn(tz, now)
@@ -157,13 +177,22 @@ export async function runBills(now = new Date(), only?: string[]) {
         .map((x) => ({ userId: u.id, subscriptionId: x.id, dueDate: x.nextBillingDate, amount: x.amount }))
       if (rows.length) charges += (await tx.insert(subscriptionCharges).values(rows).onConflictDoNothing().returning({ id: subscriptionCharges.id })).length
       await queueMoneyReminders(tx, u.id, today, tz)
+      // AC-24: a bill still unpaid the day after it was due counts as missed (once: the job runs daily)
+      const missed = await tx
+        .select({ id: subscriptionCharges.id })
+        .from(subscriptionCharges)
+        .where(and(eq(subscriptionCharges.status, "pending"), eq(subscriptionCharges.dueDate, addDays(today, -1))))
+      for (let i = 0; i < missed.length; i++) await recordUsage(tx, u.id, "bill_missed")
       const recurring = await tx
         .selectDistinct({ id: events.id })
         .from(events)
         .innerJoin(eventReminders, eq(eventReminders.eventId, events.id))
         .where(isNotNull(events.recurrenceRule))
       for (const e of recurring) await syncEventReminders(tx, e.id, tz)
+      return { tz, ids: (await tx.select({ id: calendars.id }).from(calendars).where(isNotNull(calendars.icsUrl))).map((c) => c.id) }
     })
+    // AG-11: imported Google calendars, outside the transaction (network); a failing one keeps its old events
+    for (const id of imported.ids) await syncIcsCalendar(u.id, id, imported.tz).catch((e) => console.error("ics sync", id, e))
   }
   return { charges }
 }
@@ -216,6 +245,7 @@ export async function runPurge(now = new Date(), only?: string[]) {
       await tx.delete(tasks).where(lt(tasks.deletedAt, cutoff))
       await tx.delete(notes).where(lt(notes.deletedAt, cutoff))
       await tx.delete(transactions).where(lt(transactions.deletedAt, cutoff))
+      await tx.delete(usageEvents).where(lt(usageEvents.occurredAt, new Date(now.getTime() - 396 * DAY))) // 13 months
     })
   const gone = await db
     .select({ id: users.id })

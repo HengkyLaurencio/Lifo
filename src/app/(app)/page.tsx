@@ -3,6 +3,7 @@ import {
   ArrowRightIcon,
   CalendarRangeIcon,
   CalendarDaysIcon,
+  CrosshairIcon,
   ListChecksIcon,
   ReceiptIcon,
   RepeatIcon,
@@ -16,23 +17,24 @@ import { EmptyState } from "@/components/empty-state"
 import { PageHeader } from "@/components/shell/page-header"
 import { buttonVariants } from "@/components/ui/button"
 import { withUser } from "@/db"
-import { budgets, subscriptionCharges, subscriptions, taskLists, tasks, transactions } from "@/db/schema"
+import { budgets, goals, subscriptionCharges, subscriptions, taskLists, tasks, transactions } from "@/db/schema"
 import { daysOf, formatDuration, wallClock, weekOf } from "@/lib/agenda"
 import { occurrencesBetween } from "@/lib/agenda-db"
 import { addDays, formatDue, formatTime, timeIn, todayIn, zonedToUtc } from "@/lib/dates"
 import { budgetProgress, formatIDR, formatIDRCompact, monthOf } from "@/lib/finance"
-import { spendingByCategory, walletsWithBalance } from "@/lib/finance-db"
+import { goalSaved, spendingByCategory, walletsWithBalance } from "@/lib/finance-db"
 import { formatLongDate, greeting, hourIn } from "@/lib/format"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { dueChip, dueOf } from "@/lib/subscriptions"
-import { percentChange, weekChange, weekGoal } from "@/lib/today"
+import { budgetGoal, percentChange, savingsGoal, weekChange, weekGoal } from "@/lib/today"
 import { labelNames, withTaskDetails } from "@/lib/todo-db"
 import { cn } from "@/lib/utils"
 import { Donut } from "./finance/parts"
 import { TaskRow } from "./todo/todo-client"
 import { TodayCards } from "./today-cards"
-import { BalanceCard } from "./today-client"
+import { BalanceCard, GettingStarted } from "./today-client"
+import { setupProgress } from "@/lib/today-db"
 
 // Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
 export const instant = false
@@ -48,9 +50,11 @@ const linkCls = "text-[13px] font-semibold underline decoration-orange decoratio
 const card = "rounded-lg bg-surface p-5 shadow-card"
 
 /** Read-only summary of every module (TY-01…08); writes happen in the source modules. */
-export default async function TodayPage() {
+export default async function TodayPage({ searchParams }: PageProps<"/">) {
   const { user, userId } = await requireUnlocked()
-  const { timezone: tz, weekStart, weeklyTaskTarget, hideBalance } = await getSettings(userId)
+  const settings = await getSettings(userId)
+  const { timezone: tz, weekStart, weeklyTaskTarget, hideBalance, weeklyGoalKind, weeklyGoalRefId, sampleData } = settings
+  const focus = (await searchParams).focus === "1"
   const now = new Date()
   const today = todayIn(tz, now)
   const todayStart = zonedToUtc(today, "00:00", tz)
@@ -159,6 +163,12 @@ export default async function TodayPage() {
       .select({ subscriptionId: subscriptionCharges.subscriptionId, dueDate: subscriptionCharges.dueDate })
       .from(subscriptionCharges)
       .where(eq(subscriptionCharges.status, "pending")),
+    savings:
+      weeklyGoalKind === "savings" && weeklyGoalRefId
+        ? (await tx.select({ name: goals.name, target: goals.targetAmount, saved: goalSaved }).from(goals).where(eq(goals.id, weeklyGoalRefId)))[0]
+        : undefined,
+    // TY-15: what a new user has set up, sample rows left out
+    setup: await setupProgress(tx, sampleData),
   }))
 
   // TY-04
@@ -189,6 +199,18 @@ export default async function TodayPage() {
       }
     })
 
+  // TY-13: the next event that hasn't ended, this week
+  const upcoming = d.occurrences.filter((o) => o.end > now && !o.allDay).sort((a, b) => a.start.getTime() - b.start.getTime())[0]
+  const nextEvent = upcoming && (() => {
+    const s = wallClock(upcoming.start, tz)
+    return {
+      title: upcoming.title,
+      time: upcoming.start <= now ? "Now" : `${formatDue(s.date, null, today)}, ${formatTime(s.time)}`,
+      meta: upcoming.location ?? "",
+      href: `/agenda?date=${s.date}`,
+    }
+  })()
+
   // TY-07: active bills due within 7 days (or late), nearest first
   const due = d.subs
     .map((s) => {
@@ -198,7 +220,19 @@ export default async function TodayPage() {
     .filter((s) => s.chip && s.kind === "expense")
     .sort((a, b) => a.date.localeCompare(b.date))
 
-  const goal = weekGoal(d.weekTasks.done, d.weekTasks.total, name, weeklyTaskTarget)
+  // TY-14: tasks (default), the monthly budget, or a savings goal; a deleted goal falls back to tasks
+  const goalKind = weeklyGoalKind === "savings" && !d.savings ? "tasks" : weeklyGoalKind
+  const goal =
+    goalKind === "budget"
+      ? budgetGoal(budgeted, limit, name, formatIDR)
+      : goalKind === "savings" && d.savings
+        ? savingsGoal(d.savings.saved, d.savings.target, d.savings.name, name, formatIDR)
+        : weekGoal(d.weekTasks.done, d.weekTasks.total, name, weeklyTaskTarget)
+  const goalLink = {
+    tasks: { href: "/todo?view=upcoming", label: "View this week's tasks", bar: "Tasks done this week" },
+    budget: { href: "/finance/budgets", label: "View budgets", bar: "Share of this month's budget used" },
+    savings: { href: "/finance/goals", label: "View goals", bar: "Saved toward the goal" },
+  }[goalKind]
   const lists = d.lists.map((l) => ({ id: l.id, name: l.name, isInbox: l.isInbox, archived: !!l.archivedAt }))
   const tiles: { href: string; icon: LucideIcon; value: string; label: string; peach?: boolean; desktop?: boolean }[] = [
     { href: "/todo", icon: ListChecksIcon, value: `${d.dayTasks.done}/${d.dayTasks.total}`, label: "Tasks done" },
@@ -221,8 +255,22 @@ export default async function TodayPage() {
           <span className="rounded-full bg-peach px-[.2em] text-on-peach [box-decoration-break:clone]">{name}</span>
         </h1>
       </PageHeader>
+      <Link href={focus ? "/" : "/?focus=1"} className={cn(buttonVariants({ variant: focus ? "soft" : "ghost", size: "sm" }), "self-start")} aria-pressed={focus}>
+        <CrosshairIcon /> {focus ? "Show everything" : "Focus"}
+      </Link>
+      {focus ? (
+        <FocusView
+          task={d.tasks.find((t) => t.status === "open")}
+          event={nextEvent}
+          taskProps={{ today, now: timeIn(tz, now), lists, labels: d.labelNames }}
+        />
+      ) : (
       <TodayCards
+        saved={settings.todayLayout}
         main={[
+          ...(d.setup.done < d.setup.steps.length || sampleData
+            ? [{ id: "start", label: "Getting started", wide: true, node: <GettingStarted steps={d.setup.steps} sample={!!sampleData} /> }]
+            : []),
           { id: "tiles", label: "At a glance", wide: true, node: (
             <>
             <nav aria-label="Today at a glance" className="grid grid-cols-3 gap-2 md:grid-cols-4 md:gap-3">
@@ -277,10 +325,10 @@ export default async function TodayPage() {
               <div className="mt-4 flex items-center gap-3 text-[13px] font-bold tabular-nums">
                 <div
                   role="progressbar"
-                  aria-valuenow={goal.pct}
+                  aria-valuenow={Math.min(goal.pct, 100)}
                   aria-valuemin={0}
                   aria-valuemax={100}
-                  aria-label="Tasks done this week"
+                  aria-label={goalLink.bar}
                   className="h-2 flex-1 overflow-hidden rounded-full bg-on-brand/16"
                 >
                   <span className="block h-full rounded-full bg-on-brand" style={{ width: `${Math.min(goal.pct, 100)}%` }} />
@@ -288,8 +336,8 @@ export default async function TodayPage() {
                 {goal.pct}%
               </div>
               <Link
-                href="/todo?view=upcoming"
-                aria-label="View this week's tasks"
+                href={goalLink.href}
+                aria-label={goalLink.label}
                 className="absolute top-5 right-5 grid size-10 place-items-center rounded-full bg-on-brand text-brand"
               >
                 <ArrowRightIcon className="size-5" strokeWidth={2} />
@@ -492,7 +540,54 @@ export default async function TodayPage() {
           ) },
         ]}
       />
+      )}
     </>
+  )
+}
+
+/** TY-13: only what's next. */
+function FocusView({
+  task,
+  event,
+  taskProps,
+}: {
+  task: Parameters<typeof TaskRow>[0]["task"] | undefined
+  event: { title: string; time: string; meta: string; href: string } | undefined
+  taskProps: Omit<Parameters<typeof TaskRow>[0], "task" | "showList">
+}) {
+  return (
+    <div className="grid gap-4 md:grid-cols-2 md:gap-6">
+      <section aria-labelledby="next-task" className="flex flex-col gap-3">
+        <h2 id="next-task" className="text-lg leading-6 font-bold">
+          Next task
+        </h2>
+        {task ? (
+          <ul aria-label="Next task">
+            <TaskRow task={task} showList {...taskProps} />
+          </ul>
+        ) : (
+          <p className={cn(card, "text-sm text-ink-muted")}>Nothing left for today.</p>
+        )}
+      </section>
+      <section aria-labelledby="next-event" className="flex flex-col gap-3">
+        <h2 id="next-event" className="text-lg leading-6 font-bold">
+          Next event
+        </h2>
+        {event ? (
+          <div className={cn(card, "flex items-center gap-3")}>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[15px] leading-[22px] font-semibold">{event.title}</span>
+              <span className="block truncate text-[13px] leading-[18px] text-ink-muted">{[event.time, event.meta].filter(Boolean).join(" · ")}</span>
+            </span>
+            <Link href={event.href} className={buttonVariants({ variant: "soft", size: "sm" })}>
+              Open
+            </Link>
+          </div>
+        ) : (
+          <p className={cn(card, "text-sm text-ink-muted")}>No more events this week.</p>
+        )}
+      </section>
+    </div>
   )
 }
 

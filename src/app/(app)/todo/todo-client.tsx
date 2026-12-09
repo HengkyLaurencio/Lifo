@@ -45,7 +45,7 @@ export type TaskView = {
   labels: string[]
   subtasks: { id: string; title: string; done: boolean }[]
 }
-type ListOption = { id: string; name: string; isInbox: boolean; archived: boolean }
+export type ListOption = { id: string; name: string; isInbox: boolean; archived: boolean }
 
 const PRIORITIES = [
   [0, "None"],

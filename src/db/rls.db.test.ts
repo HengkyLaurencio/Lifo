@@ -2,7 +2,7 @@
 import { eq, inArray, sql } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { db, withUser } from "@/db"
-import { debts, goals, payees, taskLists, tasks, transactionSplits, transactionTemplates, users } from "@/db/schema"
+import { debts, goals, payees, taskLists, tasks, transactionSplits, transactionTemplates, users, aiActions, aiUsage, usageEvents, userAiKeys } from "@/db/schema"
 
 let a = ""
 let b = ""
@@ -63,6 +63,14 @@ describe("RLS", () => {
     await withUser(a, (tx) => tx.insert(debts).values({ userId: a, direction: "i_owe", person: "Budi", amount: 10_000 }))
     for (const t of [payees, transactionSplits, transactionTemplates, goals, debts]) expect(await withUser(b, (tx) => tx.select().from(t))).toEqual([])
     await expect(withUser(b, (tx) => tx.insert(payees).values({ userId: a, name: "Intruder" }))).rejects.toThrow()
+  })
+
+  it("Assistant and usage tables have row level security on", async () => {
+    const r = await db.execute(sql`select relname from pg_class where relname in ('user_ai_keys', 'ai_actions', 'ai_usage', 'usage_events') and relrowsecurity`)
+    expect((r as unknown as { rows: { relname: string }[] }).rows.map((x) => x.relname).sort()).toEqual(["ai_actions", "ai_usage", "usage_events", "user_ai_keys"])
+    await withUser(a, (tx) => tx.insert(usageEvents).values({ userId: a, name: "app_opened" }))
+    for (const t of [userAiKeys, aiActions, aiUsage, usageEvents]) expect(await withUser(b, (tx) => tx.select().from(t))).toEqual([])
+    await expect(withUser(b, (tx) => tx.insert(usageEvents).values({ userId: a, name: "app_opened" }))).rejects.toThrow()
   })
 
   it("lifo_app cannot disable RLS", async () => {

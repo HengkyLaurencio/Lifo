@@ -1,20 +1,20 @@
 "use server"
 
-import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm"
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm"
 import { refresh } from "next/cache"
 import { z } from "zod"
 import { type Tx, withUser } from "@/db"
-import { events, notifications, taskLabels, taskLists, tasks } from "@/db/schema"
-import { addDays, formatDue, todayIn, zonedToUtc } from "@/lib/dates"
+import { events, taskLabels, taskLists, tasks } from "@/db/schema"
+import { addDays, todayIn } from "@/lib/dates"
 import { labelIds } from "@/lib/labels-db"
+import { markTaskDone, nextPosition, syncReminder } from "@/lib/todo-db"
 import { parseQuickAdd } from "@/lib/quick-add"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
-import { buildTaskRule, nextDue } from "@/lib/todo"
+import { buildTaskRule } from "@/lib/todo"
 import { firstIssue } from "@/lib/result"
 
 type Result = { ok: true } | { ok: false; error: string; field?: string }
-type Task = typeof tasks.$inferSelect
 
 async function context() {
   const { userId } = await requireUnlocked()
@@ -22,40 +22,10 @@ async function context() {
   return { userId, tz: timezone }
 }
 
-/** TD-08: one pending reminder per task, rescheduled whenever the task changes. */
-async function syncReminder(tx: Tx, t: Task, tz: string) {
-  await tx
-    .delete(notifications)
-    .where(and(eq(notifications.sourceType, "tasks"), eq(notifications.sourceId, t.id), isNull(notifications.sentAt)))
-  if (t.status !== "open" || t.deletedAt || !t.dueDate || !t.dueTime || t.reminderMinutes == null) return
-  const at = new Date(zonedToUtc(t.dueDate, t.dueTime, tz).getTime() - t.reminderMinutes * 60_000)
-  if (at.getTime() <= Date.now()) return
-  await tx
-    .insert(notifications)
-    .values({
-      userId: t.userId,
-      type: "task",
-      sourceType: "tasks",
-      sourceId: t.id,
-      title: t.title,
-      body: `Due ${formatDue(t.dueDate, t.dueTime, todayIn(tz, at))}`,
-      scheduledFor: at,
-    })
-    .onConflictDoNothing()
-}
-
 /** A list the user owns (RLS hides other users' lists; FK checks alone would not). */
 async function ownList(tx: Tx, listId: string) {
   const [l] = await tx.select({ id: taskLists.id }).from(taskLists).where(eq(taskLists.id, listId))
   return l?.id
-}
-
-async function nextPosition(tx: Tx, listId: string) {
-  const [r] = await tx
-    .select({ p: sql<number>`coalesce(max(${tasks.position}), -1) + 1` })
-    .from(tasks)
-    .where(eq(tasks.listId, listId))
-  return Number(r.p)
 }
 
 const clientAdd = z.object({ id: z.uuid(), at: z.number().int() })
@@ -126,63 +96,9 @@ export async function quickAddTask(
  */
 export async function setTaskDone(id: string, done: boolean): Promise<Result> {
   const { userId, tz } = await context()
-  return withUser(userId, async (tx) => {
-    const [before] = await tx.select().from(tasks).where(and(eq(tasks.id, id), isNull(tasks.deletedAt))).for("update")
-    if (!before) return { ok: false, error: "Task not found" }
-    if ((before.status === "done") === done) return { ok: true }
-    const [t] = await tx
-      .update(tasks)
-      // now(): the same clock as the next task's created_at, which Undo matches on
-      .set({ status: done ? "done" : "open", completedAt: done ? sql`now()` : null })
-      .where(eq(tasks.id, id))
-      .returning()
-    await syncReminder(tx, t, tz)
-    if (t.recurrenceRule && t.dueDate) {
-      const next = and(
-        eq(tasks.listId, t.listId),
-        eq(tasks.title, t.title),
-        eq(tasks.recurrenceRule, t.recurrenceRule),
-        eq(tasks.dueDate, nextDue(t.recurrenceRule, t.dueDate)),
-        eq(tasks.status, "open"),
-        isNull(tasks.deletedAt),
-      )
-      if (done) {
-        const [exists] = await tx.select({ id: tasks.id }).from(tasks).where(next)
-        if (!exists) {
-          const [n] = await tx
-            .insert(tasks)
-            .values({
-              userId,
-              listId: t.listId,
-              eventId: t.eventId,
-              title: t.title,
-              notes: t.notes,
-              dueDate: nextDue(t.recurrenceRule, t.dueDate),
-              dueTime: t.dueTime,
-              priority: t.priority,
-              reminderMinutes: t.reminderMinutes,
-              recurrenceRule: t.recurrenceRule,
-              position: await nextPosition(tx, t.listId),
-            })
-            .returning()
-          const own = await tx.select({ labelId: taskLabels.labelId }).from(taskLabels).where(eq(taskLabels.taskId, t.id))
-          if (own.length) await tx.insert(taskLabels).values(own.map((l) => ({ taskId: n.id, labelId: l.labelId })))
-          await syncReminder(tx, n, tz)
-        }
-      } else if (before.completedAt) {
-        const gone = await tx
-          .delete(tasks)
-          .where(and(next, gte(tasks.createdAt, before.completedAt)))
-          .returning({ id: tasks.id })
-        if (gone.length)
-          await tx
-            .delete(notifications)
-            .where(and(eq(notifications.sourceType, "tasks"), inArray(notifications.sourceId, gone.map((g) => g.id)), isNull(notifications.sentAt)))
-      }
-    }
-    refresh()
-    return { ok: true }
-  })
+  const r = await withUser(userId, (tx) => markTaskDone(tx, userId, tz, id, done))
+  refresh()
+  return r
 }
 
 const taskFields = z.object({
@@ -442,5 +358,51 @@ export async function createEventTask(eventId: string, date: string): Promise<Re
     })
     refresh()
     return { ok: true }
+  })
+}
+
+const bulkInput = z.object({
+  ids: z.array(z.uuid()).min(1, "Select at least one task").max(200),
+  op: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("done"), done: z.boolean() }),
+    z.object({ kind: z.literal("delete"), deleted: z.boolean() }),
+    z.object({ kind: z.literal("date"), dueDate: z.iso.date().nullable() }),
+    z.object({ kind: z.literal("list"), listId: z.uuid() }),
+    z.object({ kind: z.literal("priority"), priority: z.number().int().min(0).max(3) }),
+    z.object({ kind: z.literal("label"), name: z.string().trim().min(1).max(30) }),
+  ]),
+})
+
+/** TD-20: one change for many tasks; done and delete reuse the single-task rules (recurrence, reminders, Undo). */
+export async function bulkUpdateTasks(input: z.input<typeof bulkInput>): Promise<Result & { changed?: number }> {
+  const v = bulkInput.safeParse(input)
+  if (!v.success) return { ok: false, error: v.error.issues[0].message }
+  const { ids, op } = v.data
+  if (op.kind === "done" || op.kind === "delete") {
+    let changed = 0
+    for (const id of ids) {
+      const r = op.kind === "done" ? await setTaskDone(id, op.done) : await setTaskDeleted(id, op.deleted)
+      if (r.ok) changed++
+    }
+    return { ok: true, changed }
+  }
+  const { userId, tz } = await context()
+  return withUser(userId, async (tx) => {
+    const mine = and(inArray(tasks.id, ids), isNull(tasks.deletedAt))
+    if (op.kind === "label") {
+      const [labelId] = await labelIds(tx, userId, [op.name])
+      const rows = await tx.select({ id: tasks.id }).from(tasks).where(mine)
+      if (rows.length) await tx.insert(taskLabels).values(rows.map((r) => ({ taskId: r.id, labelId }))).onConflictDoNothing()
+      refresh()
+      return { ok: true, changed: rows.length }
+    }
+    if (op.kind === "list" && !(await ownList(tx, op.listId))) return { ok: false, error: "List not found" }
+    const set = op.kind === "date" ? { dueDate: op.dueDate, ...(op.dueDate ? {} : { dueTime: null }) } : op.kind === "list" ? { listId: op.listId } : { priority: op.priority }
+    const changed = await tx.update(tasks).set(set).where(mine).returning()
+    // subtasks live in their parent's list
+    if (op.kind === "list") await tx.update(tasks).set({ listId: op.listId }).where(inArray(tasks.parentTaskId, ids))
+    if (op.kind === "date") for (const t of changed) await syncReminder(tx, t, tz)
+    refresh()
+    return { ok: true, changed: changed.length }
   })
 }

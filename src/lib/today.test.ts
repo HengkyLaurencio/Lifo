@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { percentChange, weekChange, weekGoal } from "./today"
+import { budgetGoal, percentChange, savingsGoal, weekChange, weekGoal } from "./today"
 
 describe("weekGoal", () => {
   it("rounds the percent and picks a line by progress", () => {
@@ -31,5 +31,20 @@ describe("weekChange (TY-12)", () => {
   })
   it("has nothing to compare with an empty week", () => {
     expect(weekChange(5, 0)).toBeNull()
+  })
+})
+
+describe("TY-14 goal kinds", () => {
+  const fmt = (n: number) => `IDR ${n}`
+  it("budget: share used, over at > 100%", () => {
+    expect(budgetGoal(0, 0, "Rina").title).toBe("Set a budget, Rina.")
+    expect(budgetGoal(500, 1000, "Rina", fmt)).toMatchObject({ pct: 50, title: "On budget, Rina.", sub: "IDR 500 of IDR 1000 spent this month." })
+    expect(budgetGoal(950, 1000, "Rina", fmt).title).toBe("Careful, Rina.")
+    expect(budgetGoal(1200, 1000, "Rina", fmt)).toMatchObject({ pct: 120, title: "Over budget, Rina." })
+  })
+  it("savings: never negative, reached at 100%", () => {
+    expect(savingsGoal(-50, 1000, "Laptop", "Rina", fmt)).toMatchObject({ pct: 0, sub: "IDR 0 of IDR 1000 saved for Laptop." })
+    expect(savingsGoal(600, 1000, "Laptop", "Rina", fmt).title).toBe("More than halfway, Rina.")
+    expect(savingsGoal(1000, 1000, "Laptop", "Rina", fmt).title).toBe("Laptop reached, Rina!")
   })
 })

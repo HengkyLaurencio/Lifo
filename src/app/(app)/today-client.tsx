@@ -1,8 +1,11 @@
 "use client"
 
-import { ArrowDownRightIcon, ArrowRightIcon, ArrowUpRightIcon, EyeIcon, EyeOffIcon, WalletIcon } from "lucide-react"
+import { ArrowDownRightIcon, ArrowRightIcon, ArrowUpRightIcon, CheckCircle2Icon, CircleIcon, EyeIcon, EyeOffIcon, RocketIcon, WalletIcon } from "lucide-react"
 import Link from "next/link"
-import { useState } from "react"
+import { useState, useTransition } from "react"
+import { toast } from "sonner"
+import { Button } from "@/components/ui/button"
+import { loadSampleData, removeSampleData } from "./today-actions"
 import { formatIDR } from "@/lib/finance"
 
 /** TY-04: total balance + change vs the end of last month. AC-17: masked until tapped when "Hide balance" is on. */
@@ -42,6 +45,55 @@ export function BalanceCard({ total, delta, masked }: { total: number; delta: nu
       >
         <ArrowRightIcon className="size-5" strokeWidth={2} />
       </Link>
+    </section>
+  )
+}
+
+/** TY-15: checklist for new users (gone when every step is done) and one-tap sample data. */
+export function GettingStarted({ steps, sample }: { steps: { id: string; label: string; href: string; done: boolean }[]; sample: boolean }) {
+  const [pending, start] = useTransition()
+  const left = steps.filter((s) => !s.done).length
+  const run = (fn: () => Promise<{ ok: boolean; error?: string; kept?: boolean }>, done: string) =>
+    start(async () => {
+      const r = await fn()
+      if (!r.ok) return void toast.error(r.error)
+      toast.success(r.kept ? `${done}. The sample wallet stays because you used it.` : done)
+    })
+  return (
+    <section aria-labelledby="start-title" className="rounded-lg bg-surface p-5 shadow-card">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 id="start-title" className="flex items-center gap-1.5 text-base leading-6 font-bold">
+          <RocketIcon className="size-5 text-brand-ink" strokeWidth={1.75} aria-hidden="true" />
+          Getting started
+        </h2>
+        {sample ? (
+          <Button variant="ghost" size="sm" disabled={pending} onClick={() => run(removeSampleData, "Sample data removed")}>
+            Remove sample data
+          </Button>
+        ) : (
+          left > 0 && (
+            <Button variant="soft" size="sm" disabled={pending} onClick={() => run(loadSampleData, "Sample data added")}>
+              Try with sample data
+            </Button>
+          )
+        )}
+      </div>
+      {left > 0 && (
+        <ul className="grid gap-1 sm:grid-cols-2">
+          {steps.map((s) => (
+            <li key={s.id}>
+              <Link href={s.href} className="flex min-h-10 items-center gap-2 rounded-sm text-sm font-semibold">
+                {s.done ? (
+                  <CheckCircle2Icon className="size-5 text-positive" aria-label="Done" />
+                ) : (
+                  <CircleIcon className="size-5 text-ink-muted" aria-label="To do" />
+                )}
+                <span className={s.done ? "text-ink-muted line-through" : ""}>{s.label}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   )
 }

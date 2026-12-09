@@ -20,6 +20,11 @@ export const getSettings = cache(async (userId: string) => {
       hideBalance: false,
       aiEnabled: false,
       aiConsentedAt: null,
+      weeklyGoalKind: "tasks" as const,
+      weeklyGoalRefId: null,
+      todayLayout: null,
+      usageEventsEnabled: true,
+      sampleData: null,
     }
   )
 })

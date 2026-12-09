@@ -9,6 +9,7 @@ import { decryptKey, encryptKey } from "@/lib/ai/crypto"
 import { type Content, GeminiError, generate, type Part, testKey } from "@/lib/ai/gemini"
 import { type Ctx, declarations, names, runTool, ToolError, TOOLS } from "@/lib/ai/tools"
 import { todayIn, weekday } from "@/lib/dates"
+import { recordUsage } from "@/lib/usage"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 
@@ -151,7 +152,10 @@ export async function confirmAiAction(id: string): Promise<Result> {
   if (tool?.kind !== "write") return { ok: false, error: "Unknown action" }
   try {
     const affected = await tool.execute(a.input as never)
-    await withUser(userId, (tx) => tx.update(aiActions).set({ affected }).where(eq(aiActions.id, id)))
+    await withUser(userId, async (tx) => {
+      await tx.update(aiActions).set({ affected }).where(eq(aiActions.id, id))
+      await recordUsage(tx, userId, "ai_confirmed", { tool: a.tool })
+    })
     refresh()
     return { ok: true }
   } catch (e) {
@@ -180,6 +184,7 @@ export async function undoAiAction(id: string): Promise<Result> {
     await withUser(userId, (tx) => tx.update(aiActions).set({ status: "confirmed", undoneAt: null }).where(eq(aiActions.id, id)))
     return { ok: false, error: e instanceof ToolError ? e.message : "Couldn't undo" }
   }
+  await withUser(userId, (tx) => recordUsage(tx, userId, "ai_undone", { tool: a.tool }))
   refresh()
   return { ok: true }
 }

@@ -11,6 +11,8 @@ import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { occurrencesBetween, syncEventReminders } from "@/lib/agenda-db"
 import { firstIssue } from "@/lib/result"
+import { isGoogleIcsUrl } from "@/lib/ics"
+import { syncIcsCalendar } from "@/lib/ics-sync"
 
 type Result = { ok: true } | { ok: false; error: string; field?: string }
 export type Scope = "all" | "this" | "following"
@@ -243,4 +245,43 @@ export async function eventOverlaps(
         .map((o) => o.title),
     ),
   ].slice(0, 3)
+}
+
+const importInput = z.object({
+  name: z.string().trim().min(1, "Add a name").max(50, "At most 50 characters"),
+  url: z.string().trim().max(1000).refine(isGoogleIcsUrl, "Paste the secret address in iCal format from Google Calendar settings"),
+})
+
+/** AG-11: a new calendar filled from a Google Calendar secret iCal address (one-way, re-synced daily). */
+export async function importIcsCalendar(input: z.input<typeof importInput>): Promise<Result & { count?: number }> {
+  const { userId, tz } = await context()
+  const v = importInput.safeParse(input)
+  if (!v.success) return firstIssue(v.error)
+  const [cal] = await withUser(userId, (tx) =>
+    tx.insert(calendars).values({ userId, name: v.data.name, tone: "peach", icsUrl: v.data.url }).returning({ id: calendars.id }),
+  )
+  const r = await syncIcsCalendar(userId, cal.id, tz)
+  if (!r.ok) {
+    await withUser(userId, (tx) => tx.delete(calendars).where(eq(calendars.id, cal.id)))
+    return { ok: false, error: r.error, field: "url" }
+  }
+  refresh()
+  return { ok: true, count: r.count }
+}
+
+export async function syncCalendarNow(id: string): Promise<Result & { count?: number }> {
+  const { userId, tz } = await context()
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Calendar not found" }
+  const r = await syncIcsCalendar(userId, id, tz)
+  refresh()
+  return r
+}
+
+/** Keeps the imported events as they are, without further updates. */
+export async function stopCalendarSync(id: string): Promise<Result> {
+  const { userId } = await context()
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Calendar not found" }
+  await withUser(userId, (tx) => tx.update(calendars).set({ icsUrl: null }).where(eq(calendars.id, id)))
+  refresh()
+  return { ok: true }
 }

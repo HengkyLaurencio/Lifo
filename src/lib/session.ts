@@ -7,6 +7,7 @@ import { db } from "@/db"
 import { passkeys, sessions, users } from "@/db/schema"
 import { lockState, PIN_REQUIRED_EVERY_MS } from "@/lib/pin"
 import { auth } from "@/lib/auth"
+import { recordUsageFor } from "@/lib/usage"
 
 /** Better Auth session + Lifo lock state. null = signed out. Cached per request. */
 export const getAuthState = cache(async () => {
@@ -36,9 +37,11 @@ export async function touch(a: AuthState) {
   await db.update(sessions).set({ lastSeenAt: new Date() }).where(eq(sessions.id, a.session.id))
 }
 
-export async function markUnlocked(sessionId: string) {
+/** Every unlock is one "app opened" (AC-24). */
+export async function markUnlocked(sessionId: string, userId: string) {
   const now = new Date()
   await db.update(sessions).set({ unlockedAt: now, lastSeenAt: now, unlockChallenge: null }).where(eq(sessions.id, sessionId))
+  await recordUsageFor(userId, "app_opened")
 }
 
 export async function markLocked(sessionId: string) {

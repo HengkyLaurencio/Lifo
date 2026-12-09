@@ -17,7 +17,7 @@ import { tellServiceWorker } from "@/lib/offline"
 import { pinSchema } from "@/lib/pin"
 import { cn } from "@/lib/utils"
 import { changePin } from "../../(auth)/actions"
-import { deleteLabel, disableBiometric, renameLabel, revokeSession, saveRegional, saveTheme, saveTodayPrefs, updateNickname } from "./actions"
+import { deleteLabel, disableBiometric, renameLabel, revokeSession, saveRegional, saveTheme, saveTodayPrefs, setUsageEvents, updateNickname } from "./actions"
 import { fieldLabel, hint, select } from "@/components/form"
 
 
@@ -258,33 +258,64 @@ export function SignOutButton() {
 }
 
 /** AC-16 / AC-17 */
-export function TodayForm({ target, hideBalance }: { target: number; hideBalance: boolean }) {
-  const [goal, setGoal] = useState(target)
-  const [hidden, setHidden] = useState(hideBalance)
+type GoalKind = "tasks" | "budget" | "savings"
+type TodayPrefs = { weeklyTaskTarget: number; hideBalance: boolean; weeklyGoalKind: GoalKind; weeklyGoalRefId: string | null }
+
+export function TodayForm({ prefs, goals }: { prefs: TodayPrefs; goals: { id: string; name: string }[] }) {
+  const [f, setF] = useState(prefs)
   const [pending, start] = useTransition()
-  const save = (g: number, h: boolean) =>
+  const save = (next: TodayPrefs) =>
     start(async () => {
-      const r = await saveTodayPrefs(g, h)
+      const r = await saveTodayPrefs(next)
       if (r.ok) toast.success("Today settings saved")
       else toast.error(r.error)
     })
+  const dirty = (["weeklyTaskTarget", "weeklyGoalKind", "weeklyGoalRefId"] as const).some((k) => f[k] !== prefs[k])
   return (
     <>
       <form
         className="flex flex-col gap-3"
         onSubmit={(e) => {
           e.preventDefault()
-          save(goal, hidden)
+          save(f)
         }}
       >
         <label className="flex flex-col gap-1.5">
           <span className={fieldLabel}>Weekly goal</span>
-          <div className="flex items-center gap-2">
-            <Input type="number" min={10} max={100} step={5} value={goal} onChange={(e) => setGoal(Number(e.target.value))} className="w-24" />
-            <span className="text-sm text-ink-muted">% of this week&apos;s tasks done</span>
-          </div>
+          <select className={select} value={f.weeklyGoalKind} onChange={(e) => setF({ ...f, weeklyGoalKind: e.target.value as GoalKind })}>
+            <option value="tasks">Finish this week&apos;s tasks</option>
+            <option value="budget">Stay within this month&apos;s budget</option>
+            <option value="savings" disabled={!goals.length}>
+              Save toward a goal{goals.length ? "" : " (add one in Finance → Goals)"}
+            </option>
+          </select>
         </label>
-        <Button type="submit" className="self-start" disabled={pending || goal === target}>
+        {f.weeklyGoalKind === "tasks" && (
+          <label className="flex items-center gap-2">
+            <Input
+              type="number"
+              min={10}
+              max={100}
+              step={5}
+              aria-label="Target percent"
+              value={f.weeklyTaskTarget}
+              onChange={(e) => setF({ ...f, weeklyTaskTarget: Number(e.target.value) })}
+              className="w-24"
+            />
+            <span className="text-sm text-ink-muted">% of this week&apos;s tasks done</span>
+          </label>
+        )}
+        {f.weeklyGoalKind === "savings" && (
+          <select aria-label="Savings goal" className={select} value={f.weeklyGoalRefId ?? ""} onChange={(e) => setF({ ...f, weeklyGoalRefId: e.target.value || null })}>
+            <option value="">Choose a goal…</option>
+            {goals.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </select>
+        )}
+        <Button type="submit" className="self-start" disabled={pending || !dirty}>
           Save
         </Button>
       </form>
@@ -297,15 +328,41 @@ export function TodayForm({ target, hideBalance }: { target: number; hideBalance
         </div>
         <Switch
           aria-labelledby="hide-balance-label"
-          checked={hidden}
+          checked={f.hideBalance}
           disabled={pending}
           onCheckedChange={(on) => {
-            setHidden(on)
-            save(goal === target ? goal : target, on)
+            setF({ ...f, hideBalance: on })
+            save({ ...prefs, hideBalance: on })
           }}
         />
       </div>
     </>
+  )
+}
+
+/** AC-24 */
+export function UsageSwitch({ enabled }: { enabled: boolean }) {
+  const [pending, start] = useTransition()
+  return (
+    <div className="flex items-center gap-3">
+      <div className="min-w-0 flex-1">
+        <p id="usage-label" className="text-sm font-semibold">
+          Usage statistics
+        </p>
+        <p className={hint}>Counts like &ldquo;app opened&rdquo; or &ldquo;task saved in 6 s&rdquo;, kept in Lifo only to make it better. Never content, never third parties.</p>
+      </div>
+      <Switch
+        aria-labelledby="usage-label"
+        defaultChecked={enabled}
+        disabled={pending}
+        onCheckedChange={(on) =>
+          start(async () => {
+            const r = await setUsageEvents(on)
+            if (!r.ok) toast.error(r.error)
+          })
+        }
+      />
+    </div>
   )
 }
 

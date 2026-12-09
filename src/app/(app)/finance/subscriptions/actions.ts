@@ -1,19 +1,18 @@
 "use server"
 
-import { and, asc, eq, gte, inArray, isNull } from "drizzle-orm"
+import { and, eq, gte, inArray, isNull } from "drizzle-orm"
 import { refresh } from "next/cache"
 import { z } from "zod"
-import { type Tx, withUser } from "@/db"
+import { withUser } from "@/db"
 import { categories, notifications, subscriptionCharges, subscriptions, transactions, wallets } from "@/db/schema"
-import { addDays, formatDue, todayIn, zonedToUtc } from "@/lib/dates"
-import { formatIDR } from "@/lib/finance"
+import { todayIn } from "@/lib/dates"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
-import { canConfirm, CYCLE_UNITS, nextBillingDate, reminderDates } from "@/lib/subscriptions"
+import { CYCLE_UNITS, nextBillingDate } from "@/lib/subscriptions"
 import { firstIssue } from "@/lib/result"
+import { settleCharge, syncReminders } from "@/lib/subscriptions-db"
 
 type Result = { ok: true } | { ok: false; error: string; field?: string }
-type Sub = typeof subscriptions.$inferSelect
 
 async function context() {
   const { userId } = await requireUnlocked()
@@ -21,62 +20,6 @@ async function context() {
   return { userId, tz: timezone }
 }
 
-/** The bill waiting for Paid/Skip: an older pending charge (its transaction was deleted) or the next billing date. */
-async function openDue(tx: Tx, s: Sub) {
-  const [c] = await tx
-    .select({ dueDate: subscriptionCharges.dueDate })
-    .from(subscriptionCharges)
-    .where(and(eq(subscriptionCharges.subscriptionId, s.id), eq(subscriptionCharges.status, "pending")))
-    .orderBy(asc(subscriptionCharges.dueDate))
-    .limit(1)
-  return c && c.dueDate < s.nextBillingDate ? c.dueDate : s.nextBillingDate
-}
-
-/** SB-04: 8:00 AM x days before and on the day, for active subscriptions only. Rebuilt on every change. */
-async function syncReminders(tx: Tx, s: Sub, tz: string) {
-  await tx
-    .delete(notifications)
-    .where(and(eq(notifications.sourceType, "subscriptions"), eq(notifications.sourceId, s.id), isNull(notifications.sentAt)))
-  if (s.status !== "active") return
-  // SB-08: x days before (at least 1) the free trial turns into a paid plan, at 8:00 AM
-  if (s.trialEndsOn) {
-    const day = addDays(s.trialEndsOn, -Math.max(1, s.reminderDaysBefore))
-    const at = zonedToUtc(day, "08:00", tz)
-    const when = formatDue(s.trialEndsOn, null, day)
-    if (at.getTime() > Date.now())
-      await tx
-        .insert(notifications)
-        .values({
-          userId: s.userId,
-          type: "subscription",
-          sourceType: "subscriptions",
-          sourceId: s.id,
-          title: s.name,
-          body: `Your ${s.name} free trial ends ${when === "Tomorrow" ? "tomorrow" : `on ${when}`}`,
-          scheduledFor: at,
-        })
-        .onConflictDoNothing()
-  }
-  const due = s.nextBillingDate
-  const rows = reminderDates(due, s.reminderDaysBefore)
-    .map((d) => ({ d, at: zonedToUtc(d, "08:00", tz) }))
-    .filter(({ at }) => at.getTime() > Date.now())
-    .map(({ d, at }) => {
-      const when = formatDue(due, null, d)
-      return {
-        userId: s.userId,
-        type: "subscription" as const,
-        sourceType: "subscriptions",
-        sourceId: s.id,
-        title: s.name,
-        body: `${s.name} ${formatIDR(s.amount)} ${VERB[s.kind]} ${/^(Today|Tomorrow)$/.test(when) ? when.toLowerCase() : `on ${when}`}`,
-        scheduledFor: at,
-      }
-    })
-  if (rows.length) await tx.insert(notifications).values(rows).onConflictDoNothing()
-}
-
-const VERB = { expense: "is billed", income: "is due to arrive", transfer: "is due to move" } as const
 
 const subInput = z
   .object({
@@ -140,52 +83,9 @@ export async function saveSubscription(id: string | null, input: SubscriptionInp
 export async function resolveCharge(id: string, dueDate: string, paid: boolean): Promise<Result & { chargeId?: string }> {
   const { userId, tz } = await context()
   if (!z.iso.date().safeParse(dueDate).success) return { ok: false, error: "Bill not found" }
-  const today = todayIn(tz)
-  return withUser(userId, async (tx) => {
-    const [s] = await tx.select().from(subscriptions).where(eq(subscriptions.id, id)).for("update")
-    if (!s || s.status !== "active") return { ok: false, error: "Subscription not found" }
-    if (dueDate !== (await openDue(tx, s)) || !canConfirm(dueDate, today)) return { ok: false, error: "This bill isn't due yet" }
-    const [existing] = await tx
-      .select()
-      .from(subscriptionCharges)
-      .where(and(eq(subscriptionCharges.subscriptionId, s.id), eq(subscriptionCharges.dueDate, dueDate)))
-    const amount = existing?.amount ?? s.amount
-    let transactionId: string | null = null
-    if (paid) {
-      if (!s.walletId) return { ok: false, error: "Pick the paying account first" }
-      const [t] = await tx
-        .insert(transactions)
-        .values({
-          userId,
-          walletId: s.walletId,
-          type: s.kind,
-          amount,
-          categoryId: s.kind === "transfer" ? null : s.categoryId,
-          toWalletId: s.kind === "transfer" ? s.toWalletId : null,
-          occurredOn: dueDate < today ? dueDate : today, // paid early → today
-          note: s.name,
-        })
-        .returning({ id: transactions.id })
-      transactionId = t.id
-    }
-    const change = { status: paid ? ("paid" as const) : ("skipped" as const), transactionId, resolvedAt: new Date() }
-    const [charge] = await tx
-      .insert(subscriptionCharges)
-      .values({ userId, subscriptionId: s.id, dueDate, amount, ...change })
-      .onConflictDoUpdate({ target: [subscriptionCharges.subscriptionId, subscriptionCharges.dueDate], set: change })
-      .returning({ id: subscriptionCharges.id })
-    let next = s
-    if (dueDate === s.nextBillingDate) {
-      ;[next] = await tx
-        .update(subscriptions)
-        .set({ nextBillingDate: nextBillingDate(dueDate, s.cycleUnit, s.cycleCount, s.billingAnchorDay) })
-        .where(eq(subscriptions.id, s.id))
-        .returning()
-    }
-    await syncReminders(tx, next, tz)
-    refresh()
-    return { ok: true, chargeId: charge.id }
-  })
+  const r = await withUser(userId, (tx) => settleCharge(tx, userId, tz, id, dueDate, paid))
+  refresh()
+  return r
 }
 
 /** Undo from the toast: removes the transaction and puts the bill back. */

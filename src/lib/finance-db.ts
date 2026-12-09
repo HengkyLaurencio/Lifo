@@ -221,3 +221,9 @@ export async function upsertPayee(tx: Tx, userId: string, name: string, category
   const [p] = await tx.insert(payees).values({ userId, name, defaultCategoryId: categoryId }).returning({ id: payees.id })
   return p.id
 }
+
+/** FN-22: money moved into the goal's account minus money moved out, counting only transactions tagged with the goal. */
+export const goalSaved = sql<number>`coalesce((
+  select sum(case when t.to_wallet_id = "goals"."wallet_id" then t.amount when t.wallet_id = "goals"."wallet_id" then -t.amount else 0 end)
+  from transactions t where t.goal_id = "goals"."id" and t.deleted_at is null
+), 0)`.mapWith(Number)

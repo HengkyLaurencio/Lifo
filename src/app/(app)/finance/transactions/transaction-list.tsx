@@ -17,7 +17,8 @@ export function TransactionList({ groups, options, today }: { groups: [string, T
   const [category, setCategory] = useState("")
   const [pending, start] = useTransition()
   const all = groups.flatMap(([, rows]) => rows)
-  const toggle = (id: string) => setPicked((p) => (p.has(id) ? (p.delete(id), new Set(p)) : new Set(p.add(id))))
+  // never mutate `p`: Strict Mode runs state updaters twice
+  const toggle = (id: string) => setPicked((p) => (p.has(id) ? new Set([...p].filter((x) => x !== id)) : new Set([...p, id])))
   const done = () => (setSelecting(false), setPicked(new Set()))
   const ids = [...picked]
 

@@ -66,6 +66,16 @@ export function CommandPalette() {
     return () => window.removeEventListener("keydown", onKey)
   })
 
+  // AC-21: app-icon shortcuts open /?add=task|transaction|event; drop the param so a reload doesn't reopen it
+  useEffect(() => {
+    const u = new URL(location.href)
+    const kind = u.searchParams.get("add")
+    if (!kind || !["task", "transaction", "event", "note"].includes(kind)) return
+    u.searchParams.delete("add")
+    history.replaceState(history.state, "", u.pathname + u.search)
+    setTimeout(() => add(kind), 0) // after QuickAdd's listener is attached; not cleared: dev Strict Mode re-runs effects
+  }, [])
+
   // search after a short pause; stale answers are dropped
   useEffect(() => {
     const id = ++seq.current
@@ -104,6 +114,7 @@ export function CommandPalette() {
     ...FINANCE_SECTIONS.filter(([href]) => href !== "/finance").map(([href, label]) => ({ key: `p:${href}`, group: "Go to", title: label, meta: "Finance", run: () => go(href) })),
     { key: "p:/settings", group: "Go to", title: "Settings", run: () => go("/settings") },
     { key: "p:/notifications", group: "Go to", title: "Notifications", run: () => go("/notifications") },
+    { key: "p:/trash", group: "Go to", title: "Trash", run: () => go("/trash") },
   ].filter((p) => match(p.title))
   const ask: Item[] = q.trim() ? [{ key: "ai", group: "Ask AI", title: `Ask AI: “${q.trim()}”`, run: () => go(`/assistant`) }] : []
   const items = [...actions, ...pages, ...(needle.length >= 2 ? hits : []), ...ask]

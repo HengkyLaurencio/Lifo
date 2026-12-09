@@ -214,6 +214,8 @@ Revoked from Settings or on Forgot PIN = row deleted.
 | tone | text | check in (brand, peach) | Event dot color |
 | is\_default | boolean | default false; one per user |  |
 | is\_visible | boolean | default true | Shown/hidden on the calendar |
+| ics\_url | text | null | AG-11: Google Calendar secret iCal address; null = not imported |
+| synced\_at | timestamptz | null | Last successful import |
 
 **events** — one row per event or per recurring series.
 
@@ -229,7 +231,7 @@ Revoked from Settings or on Forgot PIN = row deleted.
 | all\_day | boolean | default false | All day: time is ignored |
 | recurrence\_rule | text | null | RRULE; null = once |
 | recurrence\_until | date | null | End of the series, for fast queries |
-| external\_source, external\_id | text | null | Google Calendar sync (P2) |
+| external\_source, external\_id | text | null | AG-11 import: `ics` + the iCal UID; unique per calendar when set |
 
 **event\_exceptions** — one occurrence of a series that was changed or cancelled.
 
@@ -527,3 +529,4 @@ Purged after 13 months by the 3:00 AM job.
 | weekly\_goal\_ref\_id | uuid | null | The goal, when kind = savings |
 | today\_layout | jsonb | null | Card order and hidden cards (TY-10) |
 | usage\_events\_enabled | boolean | default true | AC-24 |
+| sample\_data | jsonb | null | TY-15: ids of the sample rows per table, so "Remove sample data" deletes exactly them |

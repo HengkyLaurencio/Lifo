@@ -1,7 +1,11 @@
-import { desc, eq, sql } from "drizzle-orm"
+import { asc, desc, eq, isNull, sql } from "drizzle-orm"
+import { Trash2Icon } from "lucide-react"
 import type { Metadata } from "next"
+import Link from "next/link"
+import { buttonVariants } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 import { db, withUser } from "@/db"
-import { labels, noteLabels, passkeys, sessions, taskLabels } from "@/db/schema"
+import { goals, labels, noteLabels, passkeys, sessions, taskLabels } from "@/db/schema"
 import { Avatar } from "@/components/avatar"
 import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { deviceLabel } from "@/lib/device"
@@ -12,7 +16,7 @@ import { NotificationSettings } from "./notification-settings"
 import { AssistantSettings } from "./assistant-settings"
 import { aiStatus } from "@/lib/ai/status"
 import { todayIn } from "@/lib/dates"
-import { BiometricSwitch, ChangePin, DeviceList, LabelManager, NicknameForm, RegionalForm, SignOutButton, ThemeForm, TodayForm } from "./settings-forms"
+import { BiometricSwitch, ChangePin, DeviceList, LabelManager, NicknameForm, RegionalForm, SignOutButton, ThemeForm, TodayForm, UsageSwitch } from "./settings-forms"
 
 // Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
 export const instant = false
@@ -30,6 +34,9 @@ export default async function SettingsPage() {
     .orderBy(desc(sessions.lastSeenAt))
 
   const ai = await aiStatus(userId, todayIn(settings.timezone))
+  const goalRows = await withUser(userId, (tx) =>
+    tx.select({ id: goals.id, name: goals.name }).from(goals).where(isNull(goals.archivedAt)).orderBy(asc(goals.createdAt)),
+  )
   const labelRows = await withUser(userId, (tx) =>
     tx
       .select({
@@ -64,7 +71,15 @@ export default async function SettingsPage() {
           <RegionalForm timezone={settings.timezone} weekStart={settings.weekStart} zones={Intl.supportedValuesOf("timeZone")} />
         </Card>
         <Card title="Today">
-          <TodayForm target={settings.weeklyTaskTarget} hideBalance={settings.hideBalance} />
+          <TodayForm
+            prefs={{
+              weeklyTaskTarget: settings.weeklyTaskTarget,
+              hideBalance: settings.hideBalance,
+              weeklyGoalKind: settings.weeklyGoalKind,
+              weeklyGoalRefId: settings.weeklyGoalRefId,
+            }}
+            goals={goalRows}
+          />
         </Card>
         <Card title="Labels">
           <LabelManager labels={labelRows} />
@@ -107,6 +122,10 @@ export default async function SettingsPage() {
           <SignOutButton />
         </Card>
         <Card title="Your data" className="lg:col-span-2">
+          <Link href="/trash" className={cn(buttonVariants({ variant: "default" }), "self-start")}>
+            <Trash2Icon /> Open Trash
+          </Link>
+          <UsageSwitch enabled={settings.usageEventsEnabled} />
           <ExportData />
           <DeleteAccount />
         </Card>

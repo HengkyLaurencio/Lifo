@@ -201,14 +201,17 @@ export function TransactionSheet({
   today,
   tx,
   prefill,
+  onSaved,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
   options: Options
   today: string
   tx?: TxView
+  /** Called after each successful save (usage events). */
+  onSaved?: () => void
   /** From the universal input (CX-06). */
-  prefill?: { amount?: number | null; note?: string; type?: TxType }
+  prefill?: { amount?: number | null; note?: string; type?: TxType; receipt?: string }
 }) {
   const blank = () => {
     // FN-16: the account used last on this device, if it still exists
@@ -226,7 +229,7 @@ export function TransactionSheet({
       // FN-24: empty = not split
       splits: (tx?.splits ?? []) as Part[],
       // undefined = keep the saved photo, null = remove it, a data URL = new photo
-      receipt: undefined as string | null | undefined,
+      receipt: prefill?.receipt as string | null | undefined,
     }
   }
   const [f, setF] = useState(blank)
@@ -305,6 +308,7 @@ export function TransactionSheet({
       draft.clear()
       if ("queued" in r && r.queued) toast(OFFLINE_SAVED)
       else toast.success(tx ? "Transaction saved" : "Transaction logged")
+      onSaved?.()
       // CX-03: keep the type, account and date for the next one
       if (another) setF({ ...blank(), type: f.type, walletId: f.walletId, toWalletId: f.toWalletId, occurredOn: f.occurredOn, amount: null, note: "", payee: "", splits: [] })
       else onOpenChange(false)

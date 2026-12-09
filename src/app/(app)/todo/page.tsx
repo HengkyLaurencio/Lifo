@@ -9,6 +9,7 @@ import { addDays, timeIn, todayIn, zonedToUtc } from "@/lib/dates"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { withTaskDetails } from "@/lib/todo-db"
+import { BulkTasks } from "./bulk-tasks"
 import { ListMenu, MoveToTomorrowButton, SortableTasks, TaskRow, TrashRow, ViewNav, type TaskView } from "./todo-client"
 import { TaskComposer } from "./task-composer"
 
@@ -149,18 +150,24 @@ export default async function TodoPage({ searchParams }: PageProps<"/todo">) {
                 text={list ? "Add a task above to get started." : label ? "Add a label from a task's details." : meta.text}
               />
             </div>
-          ) : list ? (
-            <SortableTasks key={items.map((t) => t.id).join()} listId={list.id} tasks={items} today={today} now={now} lists={lists} labels={labelNames} />
-          ) : (
+          ) : view === "trash" ? (
             <ul className="flex flex-col gap-2" aria-label="Tasks">
-              {items.map((t) =>
-                view === "trash" ? (
-                  <TrashRow key={t.id} task={t} />
-                ) : (
-                  <TaskRow key={t.id} task={t} today={today} now={now} showList lists={lists} labels={labelNames} />
-                ),
-              )}
+              {items.map((t) => (
+                <TrashRow key={t.id} task={t} />
+              ))}
             </ul>
+          ) : (
+            <BulkTasks tasks={items} lists={lists} today={today}>
+              {list ? (
+                <SortableTasks key={items.map((t) => t.id).join()} listId={list.id} tasks={items} today={today} now={now} lists={lists} labels={labelNames} />
+              ) : (
+                <ul className="flex flex-col gap-2" aria-label="Tasks">
+                  {items.map((t) => (
+                    <TaskRow key={t.id} task={t} today={today} now={now} showList lists={lists} labels={labelNames} />
+                  ))}
+                </ul>
+              )}
+            </BulkTasks>
           )}
         </section>
       </div>

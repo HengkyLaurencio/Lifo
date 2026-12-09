@@ -29,7 +29,7 @@ export async function createPin(pin: string): Promise<PinResult> {
     .update(users)
     .set({ pinHash: await hashPin(pin), pinSetAt: now, pinVerifiedAt: now, pinFailedCount: 0, pinLockedUntil: null, onboardedAt: now })
     .where(eq(users.id, a.user.id))
-  await markUnlocked(a.session.id)
+  await markUnlocked(a.session.id, a.user.id)
   return { ok: true }
 }
 
@@ -37,7 +37,7 @@ export async function createPin(pin: string): Promise<PinResult> {
 export async function unlockWithPin(pin: string): Promise<PinResult> {
   const a = await requireSignedIn()
   const r = await checkPin(a.user.id, a.session.id, pin)
-  if (r.ok) await markUnlocked(a.session.id)
+  if (r.ok) await markUnlocked(a.session.id, a.user.id)
   return r
 }
 

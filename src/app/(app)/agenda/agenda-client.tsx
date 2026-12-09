@@ -1,6 +1,6 @@
 "use client"
 
-import { ListTodoIcon, MoreHorizontalIcon, NotebookPenIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { DownloadIcon, ListTodoIcon, MoreHorizontalIcon, NotebookPenIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useState, useTransition } from "react"
@@ -18,7 +18,19 @@ import { REMINDER_MINUTES, type Freq, type Weekday } from "@/lib/agenda"
 import { cn } from "@/lib/utils"
 import { createEventNote } from "../notes/actions"
 import { createEventTask } from "../todo/actions"
-import { createEvent, deleteCalendar, deleteEvent, eventOverlaps, saveCalendar, setCalendarVisible, updateEvent, type Scope } from "./actions"
+import {
+  createEvent,
+  deleteCalendar,
+  deleteEvent,
+  eventOverlaps,
+  importIcsCalendar,
+  saveCalendar,
+  setCalendarVisible,
+  stopCalendarSync,
+  syncCalendarNow,
+  updateEvent,
+  type Scope,
+} from "./actions"
 import { fieldLabel, formFooter, grabber, hint, select, sheetBody } from "@/components/form"
 import { lastUsed, rememberLast, useFormDraft } from "@/components/use-form-draft"
 
@@ -51,7 +63,7 @@ export type EventView = {
   notes: { id: string; title: string }[]
   noteTitle: string
 }
-export type CalendarOption = { id: string; name: string; tone: "brand" | "peach"; isDefault: boolean; isVisible: boolean }
+export type CalendarOption = { id: string; name: string; tone: "brand" | "peach"; isDefault: boolean; isVisible: boolean; imported?: boolean; syncedAt?: string | null }
 
 // the Segmented look, for multi-select toggles
 const track = "flex flex-wrap gap-1 rounded-[22px] bg-sunken p-1"
@@ -140,12 +152,15 @@ export function EventSheet({
   initial,
   calendars,
   event,
+  onSaved,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
   initial: EventForm
   calendars: CalendarOption[]
   event?: EventView
+  /** Called after each successful save (usage events). */
+  onSaved?: () => void
 }) {
   // CX-05: the calendar used last on this device
   const fresh = () => {
@@ -195,6 +210,7 @@ export function EventSheet({
       rememberLast("calendar", f.calendarId)
       draft.clear()
       toast.success(done)
+      onSaved?.()
       // CX-03: same day and calendar for the next one
       if (another) setF({ ...initial, calendarId: f.calendarId, title: "", location: "", description: "" })
       else onOpenChange(false)
@@ -431,6 +447,7 @@ function ScopeDialog({
 export function CalendarList({ calendars }: { calendars: CalendarOption[] }) {
   const [editing, setEditing] = useState<CalendarOption | "new" | null>(null)
   const [deleting, setDeleting] = useState<CalendarOption | null>(null)
+  const [importing, setImporting] = useState(false)
   const [pending, start] = useTransition()
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, done?: string, after?: () => void) =>
     start(async () => {
@@ -445,15 +462,23 @@ export function CalendarList({ calendars }: { calendars: CalendarOption[] }) {
         <h2 id="calendars-title" className="text-base leading-6 font-bold">
           Calendars
         </h2>
-        <Button variant="ghost" size="icon" aria-label="New calendar" onClick={() => setEditing("new")}>
-          <PlusIcon />
-        </Button>
+        <div className="flex">
+          <Button variant="ghost" size="icon" aria-label="Import from Google Calendar" onClick={() => setImporting(true)}>
+            <DownloadIcon />
+          </Button>
+          <Button variant="ghost" size="icon" aria-label="New calendar" onClick={() => setEditing("new")}>
+            <PlusIcon />
+          </Button>
+        </div>
       </div>
       <ul className="flex flex-col gap-1">
         {calendars.map((c) => (
           <li key={c.id} className="flex h-11 items-center gap-3">
             <span aria-hidden="true" className={cn("size-3 flex-none rounded-full", c.tone === "peach" ? "bg-peach-ink" : "bg-brand-ink")} />
-            <span className="min-w-0 flex-1 truncate text-sm font-semibold">{c.name}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold">{c.name}</span>
+              {c.imported && <span className="block truncate text-xs text-ink-muted">Google Calendar · {c.syncedAt ? `synced ${new Date(c.syncedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : "not synced yet"}</span>}
+            </span>
             <Switch
               aria-label={`Show ${c.name}`}
               checked={c.isVisible}
@@ -466,6 +491,12 @@ export function CalendarList({ calendars }: { calendars: CalendarOption[] }) {
               </DropdownMenuTrigger>
               <DropdownMenuContent className="w-44">
                 <DropdownMenuItem onClick={() => setEditing(c)}>Edit</DropdownMenuItem>
+                {c.imported && (
+                  <>
+                    <DropdownMenuItem onClick={() => run(() => syncCalendarNow(c.id), "Calendar synced")}>Sync now</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => run(() => stopCalendarSync(c.id), "Sync stopped; the events stay")}>Stop syncing</DropdownMenuItem>
+                  </>
+                )}
                 {!c.isDefault && <DropdownMenuItem onClick={() => setDeleting(c)}>Delete</DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>
@@ -477,6 +508,7 @@ export function CalendarList({ calendars }: { calendars: CalendarOption[] }) {
         calendar={editing}
         onOpenChange={(o) => !o && setEditing(null)}
       />
+      {importing && <ImportDialog onClose={() => setImporting(false)} />}
       <Dialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <DialogContent>
           <DialogTitle className="text-xl leading-7 font-bold">Delete {deleting?.name}?</DialogTitle>
@@ -496,6 +528,59 @@ export function CalendarList({ calendars }: { calendars: CalendarOption[] }) {
         </DialogContent>
       </Dialog>
     </section>
+  )
+}
+
+/** AG-11: Google Calendar → Settings → the calendar → "Secret address in iCal format". */
+function ImportDialog({ onClose }: { onClose: () => void }) {
+  const [name, setName] = useState("Google Calendar")
+  const [url, setUrl] = useState("")
+  const [error, setError] = useState<string>()
+  const [pending, start] = useTransition()
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogTitle className="text-xl leading-7 font-bold">Import from Google Calendar</DialogTitle>
+        <DialogDescription className="text-sm text-ink-muted">
+          In Google Calendar on a computer, open Settings → your calendar → Integrate calendar, and copy the <b>secret address in iCal format</b>. Events come into
+          Lifo and update every day; changes in Lifo don&apos;t go back to Google.
+        </DialogDescription>
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            start(async () => {
+              const r = await importIcsCalendar({ name, url })
+              if (!r.ok) return setError(r.error)
+              toast.success(`${r.count} events imported`)
+              onClose()
+            })
+          }}
+        >
+          <label className="flex flex-col gap-1.5">
+            <span className={fieldLabel}>Name</span>
+            <Input value={name} maxLength={50} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <label className="flex flex-col gap-1.5">
+            <span className={fieldLabel}>Secret iCal address</span>
+            <Input
+              value={url}
+              type="url"
+              autoComplete="off"
+              placeholder="https://calendar.google.com/calendar/ical/…/basic.ics"
+              onChange={(e) => (setUrl(e.target.value), setError(undefined))}
+              aria-invalid={!!error}
+            />
+          </label>
+          <p role="alert" className="min-h-4 text-xs text-negative">
+            {error}
+          </p>
+          <Button type="submit" variant="primary" className="self-end" disabled={pending || !url.trim() || !name.trim()}>
+            {pending ? "Importing…" : "Import"}
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
 

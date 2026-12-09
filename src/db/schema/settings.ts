@@ -8,6 +8,29 @@ const userId = () =>
     .notNull()
     .references(() => users.id, { onDelete: "cascade" })
 
+export type TodayLayout = { main: string[]; side: string[]; hidden: string[] }
+export type SampleData = { tasks: string[]; events: string[]; transactions: string[]; notes: string[]; subscriptions: string[]; wallets: string[] }
+
+export const USAGE_EVENTS = ["app_opened", "capture_saved", "bill_missed", "ai_confirmed", "ai_undone"] as const
+export type UsageEvent = (typeof USAGE_EVENTS)[number]
+
+/** AC-24: first-party usage events, no content; purged after 13 months. */
+export const usageEvents = pgTable(
+  "usage_events",
+  {
+    id: id(),
+    userId: userId(),
+    name: text().$type<UsageEvent>().notNull(),
+    props: jsonb().$type<Record<string, string | number>>(),
+    occurredAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("usage_events_name_ck", sql.raw(`name in (${USAGE_EVENTS.map((n) => `'${n}'`).join(", ")})`)),
+    index("usage_events_user_idx").on(t.userId, t.occurredAt),
+    ownerPolicy("usage_events"),
+  ],
+)
+
 export const NOTIFY_TYPES = ["task", "event", "subscription", "budget", "summary", "credit_card", "debt"] as const
 export type NotifyType = (typeof NOTIFY_TYPES)[number]
 
@@ -33,12 +56,21 @@ export const userSettings = pgTable(
     // AI-11: the Assistant stays off until the user accepts what is sent to Google
     aiEnabled: boolean().notNull().default(false),
     aiConsentedAt: timestamp({ withTimezone: true }),
+    // TY-14: what the weekly goal card tracks; refId = the savings goal
+    weeklyGoalKind: text().$type<"tasks" | "budget" | "savings">().notNull().default("tasks"),
+    weeklyGoalRefId: uuid(),
+    // TY-10: card order per column and hidden cards; null = default layout
+    todayLayout: jsonb().$type<TodayLayout>(),
+    usageEventsEnabled: boolean().notNull().default(true),
+    // TY-15: ids of the sample rows, so one tap removes exactly them; null = none
+    sampleData: jsonb().$type<SampleData>(),
     ...timestamps,
   },
   (t) => [
     check("user_settings_theme_ck", sql`${t.theme} in ('light', 'dark', 'system')`),
     check("user_settings_week_start_ck", sql`${t.weekStart} between 1 and 7`),
     check("user_settings_target_ck", sql`${t.weeklyTaskTarget} between 0 and 100`),
+    check("user_settings_goal_kind_ck", sql`${t.weeklyGoalKind} in ('tasks', 'budget', 'savings')`),
     ownerPolicy("user_settings"),
   ],
 )

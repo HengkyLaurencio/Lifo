@@ -6,6 +6,7 @@ import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { withUser } from "@/db"
 import { goals, wallets } from "@/db/schema"
 import { todayIn } from "@/lib/dates"
+import { goalSaved } from "@/lib/finance-db"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { FirstWallet } from "../finance-client"
@@ -17,11 +18,6 @@ export const instant = false
 
 export const metadata: Metadata = { title: "Goals · Lifo" }
 
-// money moved into the goal's account minus money moved out, counting only transactions tagged with the goal
-const saved = sql<number>`coalesce((
-  select sum(case when t.to_wallet_id = "goals"."wallet_id" then t.amount when t.wallet_id = "goals"."wallet_id" then -t.amount else 0 end)
-  from transactions t where t.goal_id = "goals"."id" and t.deleted_at is null
-), 0)`.mapWith(Number)
 
 /** FN-22: savings goals. */
 export default async function GoalsPage() {
@@ -38,7 +34,7 @@ export default async function GoalsPage() {
         walletId: goals.walletId,
         tone: goals.tone,
         archivedAt: goals.archivedAt,
-        saved,
+        saved: goalSaved,
       })
       .from(goals)
       .orderBy(sql`${goals.archivedAt} is not null`, asc(goals.targetDate), asc(goals.createdAt)),

@@ -128,7 +128,15 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
     })
 
   const defaults = newEventForm(cals.find((c) => c.isDefault)?.id ?? cals[0]?.id ?? "", date, today, now, tz)
-  const calendarOptions = cals.map((c) => ({ id: c.id, name: c.name, tone: c.tone, isDefault: c.isDefault, isVisible: c.isVisible }))
+  const calendarOptions = cals.map((c) => ({
+    id: c.id,
+    name: c.name,
+    tone: c.tone,
+    isDefault: c.isDefault,
+    isVisible: c.isVisible,
+    imported: !!c.icsUrl,
+    syncedAt: c.syncedAt?.toISOString() ?? null,
+  }))
   const nav = buttonVariants({ variant: "ghost", size: "icon" })
 
   return (

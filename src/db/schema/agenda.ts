@@ -18,6 +18,9 @@ export const calendars = pgTable(
     tone: text().$type<"brand" | "peach">().notNull().default("brand"),
     isDefault: boolean().notNull().default(false),
     isVisible: boolean().notNull().default(true),
+    // AG-11: a Google Calendar secret iCal address, imported one-way into this calendar
+    icsUrl: text(),
+    syncedAt: ts(),
     ...timestamps,
   },
   (t) => [
@@ -52,6 +55,7 @@ export const events = pgTable(
     check("events_range_ck", sql`${t.endsAt} > ${t.startsAt}`),
     index("events_starts_idx").on(t.userId, t.startsAt),
     index("events_recurring_idx").on(t.userId, t.recurrenceUntil).where(sql`${t.recurrenceRule} is not null`),
+    uniqueIndex("events_external_uq").on(t.calendarId, t.externalId).where(sql`${t.externalId} is not null`),
     ownerPolicy("events"),
   ],
 )

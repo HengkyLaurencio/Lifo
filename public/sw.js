@@ -1,11 +1,12 @@
 // Lifo service worker: web push (AC-11) and offline reading of pages already seen while unlocked.
-const CACHE = "lifo-v2"
+const CACHE = "lifo-v3"
 const PAGES = "lifo-pages" // user data: dropped on sign-out
 const OFFLINE = "/offline.html"
+const SHARE = "lifo-share" // AC-21: the last thing shared into Lifo, until /share uses it
 const ALIVE = "/__lifo/alive" // last moment the app was in use while unlocked
 const LOCK_MS = 60_000 // same rule as the server: ≥ 1 minute away → locked
 const AUTH = /^\/(sign-in|unlock|create-pin|restore)(\/|$)/
-const WARM = ["/", "/todo", "/agenda", "/finance", "/finance?new=1", "/subscriptions", "/notes", "/notes/new"]
+const WARM = ["/", "/todo", "/agenda", "/finance", "/finance?new=1", "/finance/subscriptions", "/notes", "/notes/new"]
 let warmedAt = 0
 
 self.addEventListener("install", (e) => {
@@ -17,13 +18,13 @@ self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== PAGES).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== PAGES && k !== SHARE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   )
 })
 
 const isHtml = (res) => (res.headers.get("content-type") || "").includes("text/html")
-const dropPages = () => caches.delete(PAGES)
+const dropPages = () => Promise.all([caches.delete(PAGES), caches.delete(SHARE)])
 
 async function unlocked() {
   const r = await (await caches.open(PAGES)).match(ALIVE)
@@ -38,10 +39,28 @@ async function keep(url, res) {
   await (await caches.open(PAGES)).put(url, res)
 }
 
+/** AC-21: store the shared text and photo (the page needs the PIN first), then open /share. */
+async function keepShare(req) {
+  try {
+    const f = await req.formData()
+    const c = await caches.open(SHARE)
+    const text = (k) => String(f.get(k) || "").slice(0, 5000)
+    await c.put("/__lifo/share", new Response(JSON.stringify({ title: text("title"), text: text("text"), url: text("url"), at: Date.now() })))
+    const photo = f.get("photo")
+    if (photo && typeof photo !== "string" && photo.size < 20_000_000) await c.put("/__lifo/share-photo", new Response(photo, { headers: { "content-type": photo.type } }))
+    else await c.delete("/__lifo/share-photo")
+  } catch {}
+  return Response.redirect("/share", 303)
+}
+
 // Pages come from the network (the PIN lock runs there). Offline, a cached copy is shown only while
 // the session would still be unlocked; otherwise the offline page, since the PIN needs the server.
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url)
+  if (url.origin === self.location.origin && url.pathname === "/share" && e.request.method === "POST") {
+    e.respondWith(keepShare(e.request))
+    return
+  }
   if (url.origin !== self.location.origin || e.request.method !== "GET") return
   if (url.pathname.startsWith("/_next/static/")) {
     e.respondWith(
@@ -105,14 +124,28 @@ self.addEventListener("push", (e) => {
       icon: "/icons/icon-192.png",
       badge: "/icons/badge-96.png",
       tag: d.tag,
-      data: { url: d.url || "/notifications" },
+      actions: d.actions || [],
+      data: { url: d.url || "/notifications", ref: d.ref, notesUrl: d.notesUrl },
     }),
   )
 })
 
+// AC-22: Done / Snooze / Skip run in the background with the signed ref; Paid and Open notes open the app.
+const BACKGROUND = ["done", "snooze", "skip"]
+
 self.addEventListener("notificationclick", (e) => {
   e.notification.close()
-  const url = new URL(e.notification.data?.url || "/", self.location.origin).href
+  const data = e.notification.data || {}
+  if (BACKGROUND.includes(e.action) && data.ref) {
+    e.waitUntil(
+      fetch("/api/notification-action", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ref: data.ref, action: e.action }) }).then(
+        (r) => r.ok || self.registration.showNotification("Lifo", { body: "That didn't work. Open Lifo to do it there.", icon: "/icons/icon-192.png", data: { url: data.url } }),
+        () => {},
+      ),
+    )
+    return
+  }
+  const url = new URL((e.action === "notes" && data.notesUrl) || data.url || "/", self.location.origin).href
   e.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
       const open = list.find((c) => new URL(c.url).origin === self.location.origin)

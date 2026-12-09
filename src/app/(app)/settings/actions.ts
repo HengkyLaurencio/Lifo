@@ -72,15 +72,22 @@ export async function requestAccountDeletion(pin: string): Promise<PinResult> {
   return r
 }
 
-/** AC-16 weekly goal (percent of this week's tasks) and AC-17 hide the balance until tapped. */
-export async function saveTodayPrefs(weeklyTaskTarget: number, hideBalance: boolean): Promise<Result> {
-  const { userId } = await requireUnlocked()
-  const v = z.object({ weeklyTaskTarget: z.number().int().min(10, "At least 10%").max(100, "At most 100%"), hideBalance: z.boolean() }).safeParse({
-    weeklyTaskTarget,
-    hideBalance,
+const todayPrefs = z
+  .object({
+    weeklyTaskTarget: z.number().int().min(10, "At least 10%").max(100, "At most 100%"),
+    hideBalance: z.boolean(),
+    weeklyGoalKind: z.enum(["tasks", "budget", "savings"]),
+    weeklyGoalRefId: z.uuid().nullable(),
   })
+  .refine((v) => v.weeklyGoalKind !== "savings" || v.weeklyGoalRefId, { message: "Choose a savings goal", path: ["weeklyGoalRefId"] })
+
+/** AC-16/TY-14 weekly goal (tasks %, the monthly budget, or a savings goal) and AC-17 hide the balance until tapped. */
+export async function saveTodayPrefs(input: z.input<typeof todayPrefs>): Promise<Result> {
+  const { userId } = await requireUnlocked()
+  const v = todayPrefs.safeParse(input)
   if (!v.success) return { ok: false, error: v.error.issues[0].message }
-  await withUser(userId, (tx) => tx.update(userSettings).set(v.data).where(eq(userSettings.userId, userId)))
+  const data = { ...v.data, weeklyGoalRefId: v.data.weeklyGoalKind === "savings" ? v.data.weeklyGoalRefId : null }
+  await withUser(userId, (tx) => tx.update(userSettings).set(data).where(eq(userSettings.userId, userId)))
   refresh()
   return { ok: true }
 }
@@ -106,6 +113,15 @@ export async function deleteLabel(id: string): Promise<Result> {
   const { userId } = await requireUnlocked()
   if (!z.uuid().safeParse(id).success) return { ok: false, error: "Label not found" }
   await withUser(userId, (tx) => tx.delete(labels).where(eq(labels.id, id)))
+  refresh()
+  return { ok: true }
+}
+
+/** AC-24: usage events on/off (off also stops new events; old ones age out after 13 months). */
+export async function setUsageEvents(on: boolean): Promise<Result> {
+  const { userId } = await requireUnlocked()
+  if (typeof on !== "boolean") return { ok: false, error: "Invalid" }
+  await withUser(userId, (tx) => tx.update(userSettings).set({ usageEventsEnabled: on }).where(eq(userSettings.userId, userId)))
   refresh()
   return { ok: true }
 }
