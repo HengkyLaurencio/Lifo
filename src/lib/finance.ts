@@ -125,3 +125,14 @@ export function crossedThreshold(before: number, after: number, limit: number): 
   for (const t of [100, 80] as const) if (before * 100 < t * limit && after * 100 >= t * limit) return t
   return null
 }
+
+/** FN-18: the next date (today or later) on day `day` of a month; a short month uses its last day. */
+export function nextDayOfMonth(today: string, day: number) {
+  const on = (y: number, m: number) => {
+    const last = new Date(Date.UTC(y, m, 0)).getUTCDate() // m is 1-based here, so day 0 of m = last day of m
+    return `${y}-${String(m).padStart(2, "0")}-${String(Math.min(day, last)).padStart(2, "0")}`
+  }
+  const [y, m] = [Number(today.slice(0, 4)), Number(today.slice(5, 7))]
+  const here = on(y, m)
+  return here >= today ? here : m === 12 ? on(y + 1, 1) : on(y, m + 1)
+}

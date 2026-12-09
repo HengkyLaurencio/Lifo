@@ -1,17 +1,20 @@
 import { and, asc, eq, gte, ilike, lte, or, type SQL } from "drizzle-orm"
-import { ReceiptIcon } from "lucide-react"
+import { ChevronLeftIcon, ChevronRightIcon, ReceiptIcon } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { EmptyState } from "@/components/empty-state"
 import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { withUser } from "@/db"
-import { categories, transactions, wallets } from "@/db/schema"
-import { formatDue, todayIn } from "@/lib/dates"
-import { formOptions, transactionRows } from "@/lib/finance-db"
+import { categories, payees, transactions, wallets } from "@/db/schema"
+import { addDays, todayIn, weekday } from "@/lib/dates"
+import { addMonths, formatIDRCompact, formatMonth, monthEnd, monthOf } from "@/lib/finance"
+import { dailyTotals, formOptions, transactionRows } from "@/lib/finance-db"
+import { cn } from "@/lib/utils"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
-import { NewTransactionButton, TransactionRow, type TxView } from "../finance-client"
+import { NewTransactionButton, type TxView } from "../finance-client"
+import { TransactionList } from "./transaction-list"
 import { ImportStatementButton } from "../import-statement"
 import { FinanceNav } from "../parts"
 
@@ -30,7 +33,7 @@ const field =
 /** FN-05: history grouped by date, filtered by account, category, type, date range and text. */
 export default async function TransactionsPage({ searchParams }: PageProps<"/finance/transactions">) {
   const { userId } = await requireUnlocked()
-  const { timezone } = await getSettings(userId)
+  const { timezone, weekStart } = await getSettings(userId)
   const sp = await searchParams
   const today = todayIn(timezone)
   const f = {
@@ -41,6 +44,8 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
     from: date(sp.from),
     to: date(sp.to),
   }
+  const calendar = sp.view === "calendar"
+  const month = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) ? `${sp.month}-01` : monthOf(today)
   const like = `%${f.q.replace(/[\\%_]/g, (c) => "\\" + c)}%`
   const where: SQL | undefined = and(
     f.wallet ? or(eq(transactions.walletId, f.wallet), eq(transactions.toWalletId, f.wallet)) : undefined,
@@ -48,10 +53,11 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
     f.type ? eq(transactions.type, f.type) : undefined,
     f.from ? gte(transactions.occurredOn, f.from) : undefined,
     f.to ? lte(transactions.occurredOn, f.to) : undefined,
-    f.q ? or(ilike(transactions.note, like), ilike(categories.name, like)) : undefined,
+    f.q ? or(ilike(transactions.note, like), ilike(categories.name, like), ilike(payees.name, like)) : undefined,
   )
   const data = await withUser(userId, async (tx) => ({
-    rows: await transactionRows(tx, where, LIMIT),
+    rows: calendar ? [] : await transactionRows(tx, where, LIMIT),
+    days: calendar ? await dailyTotals(tx, month) : {},
     options: await formOptions(tx),
     allWallets: await tx.select({ id: wallets.id, name: wallets.name }).from(wallets).orderBy(asc(wallets.position)),
     allCategories: await tx
@@ -80,6 +86,27 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
           </div>
         )}
       </div>
+      <nav aria-label="View" className="inline-flex gap-1 self-start rounded-full bg-sunken p-1">
+        {(
+          [
+            ["/finance/transactions", "List", !calendar],
+            ["/finance/transactions?view=calendar", "Calendar", calendar],
+          ] as const
+        ).map(([href, text, on]) => (
+          <Link
+            key={href}
+            href={href}
+            aria-current={on ? "page" : undefined}
+            className="flex h-9 items-center rounded-full px-4 text-sm font-semibold text-ink-muted aria-[current=page]:bg-surface aria-[current=page]:text-ink aria-[current=page]:shadow-card"
+          >
+            {text}
+          </Link>
+        ))}
+      </nav>
+      {calendar ? (
+        <MonthCalendar month={month} today={today} weekStart={weekStart} days={data.days} />
+      ) : (
+      <>
       <form
         action="/finance/transactions"
         aria-label="Filter transactions"
@@ -87,7 +114,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
       >
         <label className="col-span-2 md:col-span-3 xl:col-span-1">
           <span className="sr-only">Search notes and categories</span>
-          <input type="search" name="q" defaultValue={f.q} placeholder="Search notes and categories" className={field} />
+          <input type="search" name="q" defaultValue={f.q} placeholder="Search notes, payees and categories" className={field} />
         </label>
         <label>
           <span className="sr-only">Account</span>
@@ -149,22 +176,71 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
         </div>
       ) : (
         <div className="flex flex-col gap-4">
-          {groups.map(([day, rows]) => (
-            <section key={day} aria-label={formatDue(day, null, today)} className="rounded-lg bg-surface px-5 pt-3 pb-1 shadow-card">
-              <h2 className="text-xs leading-4 font-semibold tracking-[.04em] text-ink-muted uppercase">{formatDue(day, null, today)}</h2>
-              <ul>
-                {rows.map((t) => (
-                  <TransactionRow key={t.id} tx={t} options={data.options} today={today} />
-                ))}
-              </ul>
-            </section>
-          ))}
+          <TransactionList groups={groups} options={data.options} today={today} />
           {data.rows.length === LIMIT && (
             // shortcut: shows the newest 300 only; add paging when someone needs older history without filters
             <p className="text-center text-[13px] text-ink-muted">Showing the latest {LIMIT}. Narrow the dates to see older ones.</p>
           )}
         </div>
       )}
+      </>
+      )}
     </>
+  )
+}
+
+/** FN-19: a month grid with each day's spending (and income); a day opens its transactions. */
+function MonthCalendar({ month, today, weekStart, days }: { month: string; today: string; weekStart: number; days: Record<string, { income: number; spending: number }> }) {
+  const key = (m: string) => m.slice(0, 7)
+  const lead = (weekday(month) - (weekStart % 7) + 7) % 7 // weekStart: 1 = Monday … 7 = Sunday
+  const start = addDays(month, -lead)
+  const end = monthEnd(month)
+  const cells: string[] = []
+  for (let d = start; d <= end || cells.length % 7; d = addDays(d, 1)) cells.push(d)
+  const nav = buttonVariants({ variant: "ghost", size: "icon" })
+  const names = Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2024, 0, 1 + ((weekStart - 1 + i) % 7))).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }))
+  const total = Object.values(days).reduce((n, d) => n + d.spending, 0)
+  return (
+    <section aria-label={`${formatMonth(month)} by day`} className="flex flex-col gap-3 rounded-lg bg-surface p-4 shadow-card">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1">
+          <Link href={`/finance/transactions?view=calendar&month=${key(addMonths(month, -1))}`} className={nav} aria-label="Previous month">
+            <ChevronLeftIcon />
+          </Link>
+          <h2 className="min-w-36 text-center text-base leading-6 font-bold">{formatMonth(month)}</h2>
+          <Link href={`/finance/transactions?view=calendar&month=${key(addMonths(month, 1))}`} className={nav} aria-label="Next month">
+            <ChevronRightIcon />
+          </Link>
+        </div>
+        <span className="text-[13px] font-semibold text-ink-muted tabular-nums">Spent {formatIDRCompact(total)}</span>
+      </div>
+      <div className="grid grid-cols-7 gap-1 text-center">
+        {names.map((n) => (
+          <span key={n} className="text-xs leading-4 font-semibold text-ink-muted">
+            {n}
+          </span>
+        ))}
+        {cells.map((d) => {
+          const t = days[d]
+          const inMonth = d >= month && d <= end
+          return (
+            <Link
+              key={d}
+              href={`/finance/transactions?from=${d}&to=${d}`}
+              aria-label={`${d}${t ? `: spent ${formatIDRCompact(t.spending)}, income ${formatIDRCompact(t.income)}` : ""}`}
+              className={cn(
+                "flex min-h-16 flex-col items-center gap-0.5 rounded-sm p-1 text-[11px] leading-4 hover:bg-sunken",
+                !inMonth && "opacity-40",
+                d === today && "ring-2 ring-action",
+              )}
+            >
+              <span className="text-sm font-semibold">{Number(d.slice(8))}</span>
+              {t?.spending ? <span className="font-semibold tabular-nums">−{formatIDRCompact(t.spending).replace("IDR ", "")}</span> : null}
+              {t?.income ? <span className="font-semibold text-positive tabular-nums">+{formatIDRCompact(t.income).replace("IDR ", "")}</span> : null}
+            </Link>
+          )
+        })}
+      </div>
+    </section>
   )
 }

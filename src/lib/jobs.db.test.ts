@@ -18,7 +18,7 @@ beforeAll(async () => {
   await withUser(u, async (tx) => {
     await tx
       .insert(userSettings)
-      .values({ userId: u, notifyPrefs: { task: true, event: true, subscription: false, budget: true, summary: true } })
+      .values({ userId: u, notifyPrefs: { task: true, event: true, subscription: false, budget: true, summary: true, credit_card: true, debt: true } })
     const [w] = await tx.insert(wallets).values({ userId: u, name: "Cash", type: "cash", openingBalance: 0 }).returning()
     const [c] = await tx.insert(categories).values({ userId: u, name: "Subscriptions", kind: "expense" }).returning()
     await tx.insert(transactions).values({ userId: u, walletId: w.id, categoryId: c.id, type: "expense", amount: 1000, occurredOn: "2026-12-01" })

@@ -71,7 +71,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
         : await tx
             .select({ id: subscriptions.id, name: subscriptions.name, amount: subscriptions.amount })
             .from(subscriptions)
-            .where(and(eq(subscriptions.nextBillingDate, date), eq(subscriptions.status, "active"))),
+            .where(and(eq(subscriptions.nextBillingDate, date), eq(subscriptions.status, "active"), eq(subscriptions.kind, "expense"))),
     }
   })
 
@@ -229,7 +229,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
                 ))}
                 {bills.map((b) => (
                   <li key={b.id}>
-                    <Link href="/subscriptions" className="flex min-h-10 items-center gap-3 rounded-sm text-sm hover:bg-sunken">
+                    <Link href="/finance/subscriptions" className="flex min-h-10 items-center gap-3 rounded-sm text-sm hover:bg-sunken">
                       <RepeatIcon className="size-[18px] flex-none text-peach-ink" aria-hidden="true" />
                       <span className="min-w-0 flex-1 truncate font-semibold">{b.name}</span>
                       <span className="text-[13px] text-ink-muted tabular-nums">{formatIDR(b.amount)}</span>

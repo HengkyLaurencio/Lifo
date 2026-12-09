@@ -4,9 +4,9 @@ import Link from "next/link"
 import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { buttonVariants } from "@/components/ui/button"
 import { withUser } from "@/db"
-import { todayIn } from "@/lib/dates"
-import { addMonths, formatIDR, formatMonth, monthOf } from "@/lib/finance"
-import { monthTotals, spendingByCategory } from "@/lib/finance-db"
+import { addDays, todayIn, weekday } from "@/lib/dates"
+import { addMonths, formatIDR, formatMonth, monthEnd, monthOf } from "@/lib/finance"
+import { periodTotals, spendingBetween, spendingBy } from "@/lib/finance-db"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { cn } from "@/lib/utils"
@@ -17,23 +17,65 @@ export const instant = false
 
 export const metadata: Metadata = { title: "Report · Lifo" }
 
-/** FN-10: one month's income, spending, difference and biggest categories; CSV of its transactions. */
+const PERIODS = [
+  ["week", "Week"],
+  ["month", "Month"],
+  ["year", "Year"],
+  ["custom", "Custom"],
+] as const
+type Period = (typeof PERIODS)[number][0]
+const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))
+const short = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
+
+/** FN-10/20: income, spending, difference and biggest categories, payees and accounts for a week, month, year or custom range. */
 export default async function ReportPage({ searchParams }: PageProps<"/finance/report">) {
   const { userId } = await requireUnlocked()
-  const { timezone } = await getSettings(userId)
+  const { timezone, weekStart } = await getSettings(userId)
   const sp = await searchParams
-  const current = monthOf(todayIn(timezone))
-  const month = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) ? `${sp.month}-01` : current
+  const today = todayIn(timezone)
+  const period: Period = PERIODS.find(([p]) => p === sp.period)?.[0] ?? "month"
+  const month = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) ? `${sp.month}-01` : monthOf(today)
   const key = (m: string) => m.slice(0, 7)
+  // [from, to, title, previous link, next link]
+  let from: string, to: string, title: string, prev: string | null, next: string | null
+  if (period === "week") {
+    const base = isDate(sp.start) ? sp.start : today
+    from = addDays(base, -((weekday(base) - (weekStart % 7) + 7) % 7))
+    to = addDays(from, 6)
+    title = `${short(from)} – ${short(to)}`
+    prev = `?period=week&start=${addDays(from, -7)}`
+    next = `?period=week&start=${addDays(from, 7)}`
+  } else if (period === "year") {
+    const year = typeof sp.year === "string" && /^\d{4}$/.test(sp.year) ? Number(sp.year) : Number(today.slice(0, 4))
+    from = `${year}-01-01`
+    to = `${year}-12-31`
+    title = String(year)
+    prev = `?period=year&year=${year - 1}`
+    next = `?period=year&year=${year + 1}`
+  } else if (period === "custom") {
+    from = isDate(sp.from) ? sp.from : monthOf(today)
+    to = isDate(sp.to) && sp.to >= from ? sp.to : today
+    title = `${short(from)} – ${short(to)}`
+    prev = next = null
+  } else {
+    from = month
+    to = monthEnd(month)
+    title = formatMonth(month)
+    prev = `?month=${key(addMonths(month, -1))}`
+    next = `?month=${key(addMonths(month, 1))}`
+  }
   const data = await withUser(userId, async (tx) => ({
-    totals: await monthTotals(tx, month),
+    totals: await periodTotals(tx, from, to),
     // the same query as the Overview charts, so the numbers match
-    byCategory: (await spendingByCategory(tx, month)).sort((a, b) => b.amount - a.amount),
+    byCategory: (await spendingBetween(tx, from, to)).sort((a, b) => b.amount - a.amount),
+    byPayee: await spendingBy(tx, "payee", from, to),
+    byAccount: await spendingBy(tx, "account", from, to),
   }))
   const { income, spending } = data.totals
   const diff = income - spending
   const nav = buttonVariants({ variant: "ghost", size: "icon" })
   const stat = "flex flex-col gap-1 rounded-lg bg-surface p-5 shadow-card"
+  const dateField = "h-10 rounded-sm border border-line-strong bg-surface px-3 text-[15px] text-ink"
   const label = "text-xs leading-4 font-semibold tracking-[.04em] text-ink-muted uppercase"
   const value = "font-display text-[24px] leading-8 font-bold tracking-[-0.02em] tabular-nums"
 
@@ -43,19 +85,44 @@ export default async function ReportPage({ searchParams }: PageProps<"/finance/r
         <PageTitle>Report</PageTitle>
       </PageHeader>
       <FinanceNav current="/finance/report" />
+      <nav aria-label="Period" className="inline-flex gap-1 self-start rounded-full bg-sunken p-1">
+        {PERIODS.map(([p, text]) => (
+          <Link
+            key={p}
+            href={`/finance/report?period=${p}`}
+            aria-current={p === period ? "page" : undefined}
+            className="flex h-9 items-center rounded-full px-4 text-sm font-semibold text-ink-muted aria-[current=page]:bg-surface aria-[current=page]:text-ink aria-[current=page]:shadow-card"
+          >
+            {text}
+          </Link>
+        ))}
+      </nav>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1">
-          <Link href={`/finance/report?month=${key(addMonths(month, -1))}`} className={nav} aria-label="Previous month">
-            <ChevronLeftIcon />
-          </Link>
-          <h2 className="min-w-36 text-center text-base leading-6 font-bold">{formatMonth(month)}</h2>
-          <Link href={`/finance/report?month=${key(addMonths(month, 1))}`} className={nav} aria-label="Next month">
-            <ChevronRightIcon />
-          </Link>
-        </div>
-        <a href={`/api/finance/report?month=${key(month)}`} download className={buttonVariants({ variant: "soft" })}>
-          <DownloadIcon /> Export CSV
-        </a>
+        {period === "custom" ? (
+          <form action="/finance/report" className="flex flex-wrap items-center gap-2">
+            <input type="hidden" name="period" value="custom" />
+            <input type="date" name="from" defaultValue={from} aria-label="From date" className={dateField} />
+            <input type="date" name="to" defaultValue={to} aria-label="To date" className={dateField} />
+            <button type="submit" className={buttonVariants()}>
+              Show
+            </button>
+          </form>
+        ) : (
+          <div className="flex items-center gap-1">
+            <Link href={`/finance/report${prev}`} className={nav} aria-label="Previous period">
+              <ChevronLeftIcon />
+            </Link>
+            <h2 className="min-w-36 text-center text-base leading-6 font-bold">{title}</h2>
+            <Link href={`/finance/report${next}`} className={nav} aria-label="Next period">
+              <ChevronRightIcon />
+            </Link>
+          </div>
+        )}
+        {period === "month" && (
+          <a href={`/api/finance/report?month=${key(month)}`} download className={buttonVariants({ variant: "soft" })}>
+            <DownloadIcon /> Export CSV
+          </a>
+        )}
       </div>
       <div className="grid gap-4 sm:grid-cols-3">
         <section className={stat}>
@@ -79,7 +146,7 @@ export default async function ReportPage({ searchParams }: PageProps<"/finance/r
           Biggest categories
         </h2>
         {data.byCategory.length === 0 ? (
-          <p className="text-sm text-ink-muted">No spending this month.</p>
+          <p className="text-sm text-ink-muted">No spending in this period.</p>
         ) : (
           <ol className="flex flex-col gap-3">
             {data.byCategory.map((c) => {
@@ -101,6 +168,30 @@ export default async function ReportPage({ searchParams }: PageProps<"/finance/r
           </ol>
         )}
       </section>
+      <div className="grid gap-4 md:grid-cols-2">
+        <Ranking title="Top payees" rows={data.byPayee} empty="Add who you paid to see them here." />
+        <Ranking title="Spending by account" rows={data.byAccount} empty="No spending in this period." />
+      </div>
     </>
+  )
+}
+
+function Ranking({ title, rows, empty }: { title: string; rows: { name: string; amount: number }[]; empty: string }) {
+  return (
+    <section aria-label={title} className="flex flex-col gap-2 rounded-lg bg-surface p-5 shadow-card">
+      <h2 className="text-base leading-6 font-bold">{title}</h2>
+      {rows.length ? (
+        <ol className="flex flex-col">
+          {rows.map((r) => (
+            <li key={r.name} className="flex min-h-10 items-center justify-between gap-3 border-b border-line text-sm last:border-0">
+              <span className="truncate font-semibold">{r.name}</span>
+              <span className="font-bold whitespace-nowrap tabular-nums">{formatIDR(r.amount)}</span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="text-sm text-ink-muted">{empty}</p>
+      )}
+    </section>
   )
 }

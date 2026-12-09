@@ -32,7 +32,7 @@ describe("lock-screen text", () => {
 describe("notificationHref", () => {
   it("maps sources to modules", () => {
     expect(notificationHref("tasks")).toBe("/todo")
-    expect(notificationHref("subscriptions")).toBe("/subscriptions")
+    expect(notificationHref("subscriptions")).toBe("/finance/subscriptions")
     expect(notificationHref(null)).toBe("/")
   })
 })

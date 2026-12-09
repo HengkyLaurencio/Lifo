@@ -52,6 +52,8 @@ export default async function FinancePage({ searchParams }: PageProps<"/finance"
     openingBalance: w.openingBalance,
     balance: w.balance,
     archived: !!w.archivedAt,
+    statementDay: w.statementDay,
+    dueDay: w.dueDay,
   }))
 
   return (

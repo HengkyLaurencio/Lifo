@@ -14,7 +14,7 @@ export const getSettings = cache(async (userId: string) => {
       weekStart: 1,
       quietStart: "22:00:00",
       quietEnd: "06:00:00",
-      notifyPrefs: { task: true, event: true, subscription: true, budget: true, summary: true },
+      notifyPrefs: { task: true, event: true, subscription: true, budget: true, summary: true, credit_card: true, debt: true },
       weeklyTaskTarget: 80,
       dailySummaryTime: "21:00:00",
       hideBalance: false,

@@ -1,34 +1,7 @@
-import Link from "next/link"
 import { donutSegments, formatIDR, formatIDRCompact, formatMonth } from "@/lib/finance"
 import { cn } from "@/lib/utils"
 
-const TABS = [
-  ["/finance", "Overview"],
-  ["/finance/transactions", "Transactions"],
-  ["/finance/budgets", "Budgets"],
-  ["/finance/report", "Report"],
-  ["/finance/categories", "Categories"],
-  // Subscriptions has its own sidebar entry on desktop; on mobile it is reached from Finance
-  ["/subscriptions", "Subscriptions"],
-] as const
-
-/** Finance sections, in the Segmented look (links, so each section has its own URL). */
-export function FinanceNav({ current }: { current: (typeof TABS)[number][0] }) {
-  return (
-    <nav aria-label="Finance" className="flex max-w-full gap-1 overflow-x-auto rounded-full bg-sunken p-1 [scrollbar-width:none]">
-      {TABS.map(([href, label]) => (
-        <Link
-          key={href}
-          href={href}
-          aria-current={href === current ? "page" : undefined}
-          className="flex h-9 flex-none items-center rounded-full px-4 text-sm font-semibold whitespace-nowrap text-ink-muted transition-colors duration-150 aria-[current=page]:bg-surface aria-[current=page]:text-ink aria-[current=page]:shadow-card"
-        >
-          {label}
-        </Link>
-      ))}
-    </nav>
-  )
-}
+export { FinanceNav } from "./finance-nav"
 
 /** Signed amount: "−IDR 25,000" in ink for spending, "+IDR" in positive for income, plain for transfers. */
 export function Amount({ type, amount, className }: { type: "income" | "expense" | "transfer"; amount: number; className?: string }) {
@@ -98,14 +71,14 @@ export function Donut({ rows, label }: { rows: { name: string; amount: number }[
 }
 
 /** BarChart: one pill per month, the current month highlighted with its value. */
-export function Bars({ months }: { months: { month: string; amount: number }[] }) {
+export function Bars({ months, label = "Spending per month" }: { months: { month: string; amount: number }[]; label?: string }) {
   const max = Math.max(...months.map((m) => m.amount), 1)
   const last = months.at(-1)!
   return (
     <div
       className="flex h-[130px] items-end gap-3"
       role="img"
-      aria-label={`Spending per month: ${months.map((m) => `${formatMonth(m.month)} ${formatIDR(m.amount)}`).join(", ")}`}
+      aria-label={`${label}: ${months.map((m) => `${formatMonth(m.month)} ${formatIDR(m.amount)}`).join(", ")}`}
     >
       {months.map((m) => {
         const current = m === last
@@ -118,7 +91,7 @@ export function Bars({ months }: { months: { month: string; amount: number }[] }
             )}
             <i
               className={cn("block w-full max-w-7 rounded-full", current ? "bg-brand" : "bg-line-strong")}
-              style={{ height: `${Math.max((m.amount / max) * 100, 4)}%` }}
+              style={{ height: `${Math.max((Math.max(m.amount, 0) / max) * 100, 4)}%` }}
             />
             <span className={cn("text-xs leading-4 font-semibold", current ? "text-ink" : "text-ink-muted")}>
               {formatMonth(m.month, "short")}

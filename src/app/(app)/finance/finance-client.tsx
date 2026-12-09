@@ -1,6 +1,6 @@
 "use client"
 
-import { CameraIcon, MoreHorizontalIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { CameraIcon, MoreHorizontalIcon, PlusIcon, SplitIcon, Trash2Icon, XIcon } from "lucide-react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useState, useTransition } from "react"
 import { toast } from "sonner"
@@ -32,7 +32,9 @@ import {
   copyBudgets,
   createTransaction,
   deleteCategory,
+  deleteTemplate,
   saveCategory,
+  saveTemplate,
   saveWallet,
   setBudget,
   setCategoryArchived,
@@ -47,13 +49,32 @@ import { lastUsed, rememberLast, useFormDraft } from "@/components/use-form-draf
 type TxType = "expense" | "income" | "transfer"
 type Tone = "brand" | "peach"
 export type CategoryOption = { id: string; name: string; kind: "income" | "expense"; icon: string | null; tone: Tone; uses: number }
-export type Options = { wallets: { id: string; name: string }[]; categories: CategoryOption[] }
+export type TemplateView = {
+  id: string
+  name: string
+  type: TxType
+  amount: number | null
+  walletId: string | null
+  toWalletId: string | null
+  categoryId: string | null
+  payee: string
+  note: string
+}
+export type Options = {
+  wallets: { id: string; name: string }[]
+  categories: CategoryOption[]
+  payees?: { name: string; categoryId: string | null }[]
+  templates?: TemplateView[]
+}
+type Part = { categoryId: string; amount: number | null }
 export type TxView = {
   id: string
   type: TxType
   amount: number
   occurredOn: string
   note: string | null
+  payee?: string | null
+  splits?: { categoryId: string; amount: number }[] | null
   walletId: string
   walletName: string
   toWalletId: string | null
@@ -201,6 +222,9 @@ export function TransactionSheet({
       categoryId: tx?.categoryId ?? null,
       occurredOn: tx?.occurredOn ?? today,
       note: tx?.note ?? prefill?.note ?? "",
+      payee: tx?.payee ?? "",
+      // FN-24: empty = not split
+      splits: (tx?.splits ?? []) as Part[],
       // undefined = keep the saved photo, null = remove it, a data URL = new photo
       receipt: undefined as string | null | undefined,
     }
@@ -216,6 +240,48 @@ export function TransactionSheet({
   // an archived account or category of an edited transaction stays selectable
   const wallets = tx && !options.wallets.some((w) => w.id === tx.walletId) ? [...options.wallets, { id: tx.walletId, name: tx.walletName }] : options.wallets
   const kinds = options.categories.filter((c) => c.kind === f.type)
+  const split = f.type === "expense" && f.splits.length > 0
+  const assigned = f.splits.reduce((n, p) => n + (p.amount ?? 0), 0)
+  const setPart = (i: number, patch: Partial<Part>) => set({ splits: f.splits.map((p, j) => (j === i ? { ...p, ...patch } : p)) })
+  const expenseCats = options.categories.filter((c) => c.kind === "expense")
+  const startSplit = () => {
+    const first = f.categoryId ?? expenseCats[0]?.id ?? ""
+    set({ splits: [{ categoryId: first, amount: f.amount }, { categoryId: expenseCats.find((c) => c.id !== first)?.id ?? first, amount: null }] })
+  }
+  // FN-17: a known payee fills in the category it had last time
+  const setPayee = (payee: string) => {
+    const known = options.payees?.find((p) => p.name.toLowerCase() === payee.trim().toLowerCase())
+    const cat = known?.categoryId && !f.categoryId && kinds.some((c) => c.id === known.categoryId) ? known.categoryId : f.categoryId
+    set({ payee, categoryId: cat })
+  }
+  // FN-15
+  const applyTemplate = (t: TemplateView) =>
+    set({
+      type: t.type,
+      amount: t.amount,
+      walletId: options.wallets.some((w) => w.id === t.walletId) ? t.walletId! : f.walletId,
+      toWalletId: options.wallets.some((w) => w.id === t.toWalletId) ? t.toWalletId! : f.toWalletId,
+      categoryId: t.categoryId,
+      payee: t.payee,
+      note: t.note,
+      splits: [],
+    })
+  const keepAsTemplate = () =>
+    start(async () => {
+      const name = f.payee.trim() || f.note.trim() || options.categories.find((c) => c.id === f.categoryId)?.name || "Transfer"
+      const r = await saveTemplate({
+        name: name.slice(0, 40),
+        type: f.type,
+        amount: f.amount,
+        walletId: f.walletId || null,
+        toWalletId: f.type === "transfer" ? f.toWalletId || null : null,
+        categoryId: f.type === "transfer" ? null : f.categoryId,
+        payee: f.payee,
+        note: f.note,
+      })
+      if (!r.ok) return setError({ message: r.error ?? "Couldn't save the template" })
+      toast.success(`Template “${name.slice(0, 40)}” saved`)
+    })
 
   const save = (another = false) =>
     start(async () => {
@@ -224,9 +290,11 @@ export function TransactionSheet({
         amount: f.amount ?? 0,
         walletId: f.walletId,
         toWalletId: f.type === "transfer" ? f.toWalletId || null : null,
-        categoryId: f.type === "transfer" ? null : f.categoryId,
+        categoryId: f.type === "transfer" ? null : split ? f.splits[0]?.categoryId || null : f.categoryId,
         occurredOn: f.occurredOn,
         note: f.note,
+        payee: f.type === "transfer" ? "" : f.payee,
+        splits: split ? f.splits.map((p) => ({ categoryId: p.categoryId, amount: p.amount ?? 0 })) : [],
         receipt: f.receipt,
       }
       const r = tx
@@ -238,7 +306,7 @@ export function TransactionSheet({
       if ("queued" in r && r.queued) toast(OFFLINE_SAVED)
       else toast.success(tx ? "Transaction saved" : "Transaction logged")
       // CX-03: keep the type, account and date for the next one
-      if (another) setF({ ...blank(), type: f.type, walletId: f.walletId, toWalletId: f.toWalletId, occurredOn: f.occurredOn, amount: null, note: "" })
+      if (another) setF({ ...blank(), type: f.type, walletId: f.walletId, toWalletId: f.toWalletId, occurredOn: f.occurredOn, amount: null, note: "", payee: "", splits: [] })
       else onOpenChange(false)
     })
 
@@ -273,11 +341,31 @@ export function TransactionSheet({
             if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) save()
           }}
         >
+          {!tx && !!options.templates?.length && (
+            <div role="group" aria-label="Templates" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
+              {options.templates.map((t) => (
+                <span key={t.id} className="flex flex-none items-center rounded-full bg-sunken">
+                  <button type="button" onClick={() => applyTemplate(t)} className="h-9 pr-1 pl-3.5 text-sm font-semibold whitespace-nowrap">
+                    {t.name}
+                    {t.amount ? <span className="ml-1.5 font-medium text-ink-muted tabular-nums">{groupDigits(t.amount)}</span> : null}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Delete template ${t.name}`}
+                    onClick={() => start(async () => void (await deleteTemplate(t.id)))}
+                    className="grid size-9 place-items-center rounded-full text-ink-muted hover:text-ink"
+                  >
+                    <XIcon className="size-3.5" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
           <Segmented
             label="Type"
             full
             value={f.type}
-            onChange={(type) => set({ type, categoryId: options.categories.some((c) => c.id === f.categoryId && c.kind === type) ? f.categoryId : null })}
+            onChange={(type) => set({ type, splits: [], categoryId: options.categories.some((c) => c.id === f.categoryId && c.kind === type) ? f.categoryId : null })}
             options={[
               ["expense", "Expense"],
               ["income", "Income"],
@@ -286,11 +374,80 @@ export function TransactionSheet({
           />
           <AmountInput value={f.amount} onChange={(amount) => set({ amount })} error={fieldError("amount")} />
           {f.type !== "transfer" && (
+            <label className="flex flex-col gap-1.5">
+              <span className={fieldLabel}>{f.type === "income" ? "From (payer)" : "Paid to"}</span>
+              <Input value={f.payee} maxLength={80} list="payees" placeholder="e.g. Indomaret, Grab" onChange={(e) => setPayee(e.target.value)} />
+              <datalist id="payees">
+                {options.payees?.map((p) => <option key={p.name} value={p.name} />)}
+              </datalist>
+            </label>
+          )}
+          {f.type !== "transfer" && !split && (
             <div className="flex flex-col gap-1.5">
-              <span className={fieldLabel}>Category</span>
+              <div className="flex items-center justify-between">
+                <span className={fieldLabel}>Category</span>
+                {f.type === "expense" && expenseCats.length > 1 && (
+                  <Button type="button" variant="ghost" size="sm" onClick={startSplit}>
+                    <SplitIcon /> Split
+                  </Button>
+                )}
+              </div>
               <CategoryPicker categories={kinds} value={f.categoryId} onChange={(categoryId) => set({ categoryId })} />
               {fieldError("categoryId") && <p className={fieldErrorText}>{fieldError("categoryId")}</p>}
             </div>
+          )}
+          {split && (
+            <fieldset className="flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <legend className={fieldLabel}>Split over categories</legend>
+                <Button type="button" variant="ghost" size="sm" onClick={() => set({ splits: [] })}>
+                  One category
+                </Button>
+              </div>
+              {f.splits.map((p, i) => (
+                <div key={i} className="grid grid-cols-[1fr_130px_auto] items-center gap-2">
+                  <select aria-label={`Part ${i + 1} category`} className={select} value={p.categoryId} onChange={(e) => setPart(i, { categoryId: e.target.value })}>
+                    {expenseCats.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                  <Input
+                    aria-label={`Part ${i + 1} amount`}
+                    inputMode="numeric"
+                    placeholder="0"
+                    value={groupDigits(p.amount)}
+                    onChange={(e) => setPart(i, { amount: parseAmount(e.target.value) })}
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Remove part ${i + 1}`}
+                    disabled={f.splits.length <= 2}
+                    onClick={() => set({ splits: f.splits.filter((_, j) => j !== i) })}
+                  >
+                    <XIcon />
+                  </Button>
+                </div>
+              ))}
+              <div className="flex items-center justify-between gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={f.splits.length >= 20}
+                  onClick={() => set({ splits: [...f.splits, { categoryId: expenseCats[0]?.id ?? "", amount: f.amount ? Math.max(f.amount - assigned, 0) || null : null }] })}
+                >
+                  <PlusIcon /> Add part
+                </Button>
+                <span className={cn("text-xs leading-4 tabular-nums", assigned === f.amount ? "text-ink-muted" : "text-negative")}>
+                  {assigned === f.amount ? "Adds up" : `${formatIDR((f.amount ?? 0) - assigned)} left to assign`}
+                </span>
+              </div>
+              {fieldError("splits") && <p className={fieldErrorText}>{fieldError("splits")}</p>}
+            </fieldset>
           )}
           <div className="grid grid-cols-2 gap-3">
             <label className="flex flex-col gap-1.5">
@@ -339,8 +496,13 @@ export function TransactionSheet({
             value={f.receipt ?? null}
             onChange={(receipt) => set({ receipt })}
           />
+          {!tx && (
+            <Button type="button" variant="ghost" size="sm" className="self-start" disabled={pending || (f.type !== "transfer" && !f.categoryId)} onClick={keepAsTemplate}>
+              Save as template
+            </Button>
+          )}
           <p role="alert" className="min-h-4 text-xs text-negative">
-            {error && !["amount", "categoryId"].includes(error.field ?? "") ? error.message : null}
+            {error && !["amount", "categoryId", "splits"].includes(error.field ?? "") ? error.message : null}
           </p>
           <div className={formFooter}>
             {tx ? (
@@ -424,12 +586,25 @@ export function TransactionRow({ tx, options, today }: { tx: TxView; options: Op
   )
 }
 
-type WalletView = { id: string; name: string; type: WalletType; openingBalance: number; balance: number; archived: boolean }
+export type WalletView = {
+  id: string
+  name: string
+  type: WalletType
+  openingBalance: number
+  balance: number
+  archived: boolean
+  statementDay?: number | null
+  dueDay?: number | null
+}
+const ordinal = (n: number) => `${n}${[, "st", "nd", "rd"][(n % 100 >> 3) ^ 1 && n % 10] || "th"}`
+const dayOptions = Array.from({ length: 31 }, (_, i) => i + 1)
 
 function WalletForm({ wallet, onDone, submit }: { wallet?: WalletView; onDone?: () => void; submit: string }) {
   const [name, setName] = useState(wallet?.name ?? "")
   const [type, setType] = useState<WalletType>(wallet?.type ?? "bank")
   const [opening, setOpening] = useState(wallet ? (wallet.openingBalance < 0 ? "-" : "") + groupDigits(Math.abs(wallet.openingBalance)) : "")
+  const [statementDay, setStatementDay] = useState(wallet?.statementDay ?? null)
+  const [dueDay, setDueDay] = useState(wallet?.dueDay ?? null)
   const [error, setError] = useState<string>()
   const [pending, start] = useTransition()
   const value = (/^\s*[-−]/.test(opening) ? -1 : 1) * (parseAmount(opening) ?? 0)
@@ -439,7 +614,7 @@ function WalletForm({ wallet, onDone, submit }: { wallet?: WalletView; onDone?: 
       onSubmit={(e) => {
         e.preventDefault()
         start(async () => {
-          const r = await saveWallet(wallet?.id ?? null, { name, type, openingBalance: value })
+          const r = await saveWallet(wallet?.id ?? null, { name, type, openingBalance: value, statementDay, dueDay })
           if (!r.ok) return setError(r.error)
           onDone?.()
           toast.success(wallet ? "Account saved" : "Account added")
@@ -474,6 +649,28 @@ function WalletForm({ wallet, onDone, submit }: { wallet?: WalletView; onDone?: 
         />
         <span className="text-xs leading-4 text-ink-muted">In rupiah. Start with − for a credit card you owe.</span>
       </label>
+      {type === "credit" && (
+        <div className="grid grid-cols-2 gap-3">
+          {(
+            [
+              ["Statement day", statementDay, setStatementDay],
+              ["Payment due day", dueDay, setDueDay],
+            ] as const
+          ).map(([text, v, setV]) => (
+            <label key={text} className="flex flex-col gap-1.5">
+              <span className={fieldLabel}>{text}</span>
+              <select className={select} value={v ?? ""} onChange={(e) => setV(e.target.value ? Number(e.target.value) : null)}>
+                <option value="">Not set</option>
+                {dayOptions.map((d) => (
+                  <option key={d} value={d}>
+                    {ordinal(d)} of the month
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </div>
+      )}
       <p role="alert" className="min-h-4 text-xs text-negative">
         {error}
       </p>
@@ -505,7 +702,10 @@ export function WalletList({ wallets }: { wallets: WalletView[] }) {
     <li key={w.id} className={cn("flex h-14 items-center gap-3", w.archived && "opacity-60")}>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15px] leading-[22px] font-semibold">{w.name}</span>
-        <span className="block text-[13px] leading-[18px] text-ink-muted">{WALLET_LABELS[w.type]}</span>
+        <span className="block text-[13px] leading-[18px] text-ink-muted">
+          {WALLET_LABELS[w.type]}
+          {w.type === "credit" && w.dueDay ? ` · due the ${ordinal(w.dueDay)}` : ""}
+        </span>
       </span>
       <span className={cn("text-[15px] font-bold tabular-nums", w.balance < 0 && "text-negative")}>{formatIDR(w.balance)}</span>
       <DropdownMenu>

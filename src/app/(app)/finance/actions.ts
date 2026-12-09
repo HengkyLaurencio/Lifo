@@ -1,34 +1,31 @@
 "use server"
 
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm"
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm"
 import { refresh } from "next/cache"
 import { z } from "zod"
 import { type Tx, withUser } from "@/db"
-import { budgets, categories, notifications, transactions, wallets } from "@/db/schema"
-import { addMonths, CATEGORY_ICONS, crossedThreshold, formatMonth, monthEnd, monthOf, WALLET_TYPES } from "@/lib/finance"
+import { budgets, categories, notifications, payees, transactionSplits, transactionTemplates, transactions, wallets } from "@/db/schema"
+import { addMonths, CATEGORY_ICONS, crossedThreshold, formatMonth, monthOf, WALLET_TYPES } from "@/lib/finance"
 import { requireUnlocked } from "@/lib/session"
 import { firstIssue } from "@/lib/result"
+import { ownCategory, ownWallet, spentInCategory, upsertPayee } from "@/lib/finance-db"
 
 type Result = { ok: true } | { ok: false; error: string; field?: string }
 
 const MAX = 1e15
 const isUnique = (e: unknown) => (e as { cause?: { code?: string }; code?: string })?.cause?.code === "23505" || (e as { code?: string })?.code === "23505"
 
-// RLS hides other users' rows, but FK checks do not: check ownership with an RLS select first.
-async function ownWallet(tx: Tx, id: string) {
-  const [w] = await tx.select({ id: wallets.id }).from(wallets).where(eq(wallets.id, id))
-  return !!w
-}
-async function ownCategory(tx: Tx, id: string) {
-  const [c] = await tx.select({ kind: categories.kind }).from(categories).where(eq(categories.id, id))
-  return c?.kind
-}
-
-const walletInput = z.object({
-  name: z.string().trim().min(1, "Add a name").max(50, "At most 50 characters"),
-  type: z.enum(WALLET_TYPES),
-  openingBalance: z.number().int("Whole rupiah only").min(-MAX).max(MAX),
-})
+const day = z.number().int().min(1, "Pick a day from 1 to 31").max(31, "Pick a day from 1 to 31").nullable()
+const walletInput = z
+  .object({
+    name: z.string().trim().min(1, "Add a name").max(50, "At most 50 characters"),
+    type: z.enum(WALLET_TYPES),
+    openingBalance: z.number().int("Whole rupiah only").min(-MAX).max(MAX),
+    // FN-18: credit cards only
+    statementDay: day.optional().default(null),
+    dueDay: day.optional().default(null),
+  })
+  .transform((v) => (v.type === "credit" ? v : { ...v, statementDay: null, dueDay: null }))
 export type WalletInput = z.input<typeof walletInput>
 
 /** FN-01 (also the "first account" onboarding step). */
@@ -64,6 +61,13 @@ const txInput = z
     categoryId: z.uuid().nullable(),
     occurredOn: z.iso.date("Pick a date"),
     note: z.string().trim().max(500, "At most 500 characters"),
+    // FN-17: who was paid; matched to a saved payee by name
+    payee: z.string().trim().max(80, "At most 80 characters").optional(),
+    // FN-24: an expense split over categories; the parts add up to the amount
+    splits: z
+      .array(z.object({ categoryId: z.uuid("Pick a category"), amount: z.number().int().min(1, "Enter an amount").max(MAX) }))
+      .max(20)
+      .optional(),
     // FN-09: one photo as a data URL (resized on the device); null removes it, absent keeps it
     receipt: z
       .string()
@@ -73,31 +77,35 @@ const txInput = z
       .optional(),
   })
   .refine((v) => v.type !== "transfer" || (v.toWalletId && v.toWalletId !== v.walletId), "Pick a different account to transfer to")
-  .refine((v) => v.type === "transfer" || v.categoryId, "Pick a category")
-  .transform(({ receipt, ...v }) => ({
-    ...(v.type === "transfer" ? { ...v, categoryId: null, note: v.note || null } : { ...v, toWalletId: null, note: v.note || null }),
-    ...(receipt === undefined ? {} : { receiptUrl: receipt }),
+  .refine((v) => v.type === "transfer" || v.categoryId || v.splits?.length, { message: "Pick a category", path: ["categoryId"] })
+  .refine((v) => !v.splits?.length || (v.type === "expense" && v.splits.length >= 2), { message: "A split needs at least two parts", path: ["splits"] })
+  .refine((v) => !v.splits?.length || v.splits.reduce((s, p) => s + p.amount, 0) === v.amount, { message: "The parts must add up to the amount", path: ["splits"] })
+  .transform(({ receipt, payee, splits, ...v }) => ({
+    row: {
+      ...(v.type === "transfer"
+        ? { ...v, categoryId: null, note: v.note || null }
+        : { ...v, toWalletId: null, categoryId: splits?.length ? splits[0].categoryId : v.categoryId, note: v.note || null }),
+      ...(receipt === undefined ? {} : { receiptUrl: receipt }),
+    },
+    payee: v.type === "transfer" ? "" : (payee ?? undefined),
+    splits: v.type === "expense" ? (splits ?? []) : [],
   }))
 export type TransactionInput = z.input<typeof txInput>
 
-async function checkRefs(tx: Tx, v: z.output<typeof txInput>) {
+async function checkRefs(tx: Tx, { row: v, splits }: z.output<typeof txInput>) {
   if (!(await ownWallet(tx, v.walletId)) || (v.toWalletId && !(await ownWallet(tx, v.toWalletId)))) return "Account not found"
   if (v.categoryId && (await ownCategory(tx, v.categoryId)) !== v.type) return "Category not found"
+  for (const p of splits) if ((await ownCategory(tx, p.categoryId)) !== "expense") return "Category not found"
 }
 
-async function spentIn(tx: Tx, categoryId: string, month: string) {
-  const [r] = await tx
-    .select({ n: sql<number>`coalesce(sum(${transactions.amount}), 0)`.mapWith(Number) })
-    .from(transactions)
-    .where(
-      and(
-        eq(transactions.type, "expense"),
-        eq(transactions.categoryId, categoryId),
-        isNull(transactions.deletedAt),
-        sql`${transactions.occurredOn} between ${month} and ${monthEnd(month)}`,
-      ),
-    )
-  return r.n
+/** Payee (FN-17) and split parts (FN-24) that go with a saved transaction. `payee` undefined = keep. */
+async function saveExtras(tx: Tx, userId: string, id: string, v: z.output<typeof txInput>) {
+  if (v.payee !== undefined) {
+    const payeeId = v.payee ? await upsertPayee(tx, userId, v.payee, v.row.categoryId) : null
+    await tx.update(transactions).set({ payeeId }).where(eq(transactions.id, id))
+  }
+  await tx.delete(transactionSplits).where(eq(transactionSplits.transactionId, id))
+  if (v.splits.length) await tx.insert(transactionSplits).values(v.splits.map((p) => ({ userId, transactionId: id, ...p })))
 }
 
 /** FN-11: run `write`; if it pushed an expense category past 80 % or 100 % of its budget, notify once. */
@@ -110,9 +118,9 @@ async function withBudgetAlert<T>(tx: Tx, userId: string, v: { type: string; cat
     .innerJoin(categories, eq(categories.id, budgets.categoryId))
     .where(and(eq(budgets.categoryId, v.categoryId), eq(budgets.month, month)))
   if (!b) return write()
-  const before = await spentIn(tx, v.categoryId, month)
+  const before = await spentInCategory(tx, v.categoryId, month)
   const result = await write()
-  const t = crossedThreshold(before, await spentIn(tx, v.categoryId, month), b.amount)
+  const t = crossedThreshold(before, await spentInCategory(tx, v.categoryId, month), b.amount)
   if (t)
     await tx
       .insert(notifications)
@@ -138,12 +146,16 @@ export async function createTransaction(input: TransactionInput, clientId?: stri
   return withUser(userId, async (tx) => {
     const bad = await checkRefs(tx, v.data)
     if (bad) return { ok: false, error: bad }
-    await withBudgetAlert(tx, userId, v.data, () =>
+    // shortcut: the budget alert looks at the first split part only; check every part if splits get common
+    const [t] = await withBudgetAlert(tx, userId, v.data.row, () =>
       tx
         .insert(transactions)
-        .values({ id, userId, ...v.data })
-        .onConflictDoNothing(),
+        .values({ id, userId, ...v.data.row })
+        .onConflictDoNothing()
+        .returning({ id: transactions.id }),
     )
+    // a replay of an already saved offline transaction inserts nothing
+    if (t) await saveExtras(tx, userId, t.id, v.data)
     refresh()
     return { ok: true }
   })
@@ -156,14 +168,15 @@ export async function updateTransaction(id: string, input: TransactionInput): Pr
   return withUser(userId, async (tx) => {
     const bad = await checkRefs(tx, v.data)
     if (bad) return { ok: false, error: bad }
-    const [t] = await withBudgetAlert(tx, userId, v.data, () =>
+    const [t] = await withBudgetAlert(tx, userId, v.data.row, () =>
       tx
         .update(transactions)
-        .set(v.data)
+        .set(v.data.row)
         .where(and(eq(transactions.id, id), isNull(transactions.deletedAt)))
         .returning({ id: transactions.id }),
     )
     if (!t) return { ok: false, error: "Transaction not found" }
+    await saveExtras(tx, userId, t.id, v.data)
     refresh()
     return { ok: true }
   })
@@ -171,15 +184,92 @@ export async function updateTransaction(id: string, input: TransactionInput): Pr
 
 /** Soft delete, so the toast can undo it. */
 export async function setTransactionDeleted(id: string, deleted: boolean): Promise<Result> {
+  return bulkSetTransactionsDeleted([id], deleted)
+}
+
+const ids = z.array(z.uuid()).min(1, "Select at least one").max(500, "At most 500 at a time")
+
+/** FN-25: delete or restore many at once (one Undo). */
+export async function bulkSetTransactionsDeleted(list: string[], deleted: boolean): Promise<Result> {
   const { userId } = await requireUnlocked()
-  const [t] = await withUser(userId, (tx) =>
+  const v = ids.safeParse(list)
+  if (!v.success) return firstIssue(v.error)
+  const done = await withUser(userId, (tx) =>
     tx
       .update(transactions)
       .set({ deletedAt: deleted ? new Date() : null })
-      .where(and(eq(transactions.id, id), deleted ? isNull(transactions.deletedAt) : isNotNull(transactions.deletedAt)))
+      .where(and(inArray(transactions.id, v.data), deleted ? isNull(transactions.deletedAt) : isNotNull(transactions.deletedAt)))
       .returning({ id: transactions.id }),
   )
-  if (!t) return { ok: false, error: "Transaction not found" }
+  if (!done.length) return { ok: false, error: "Transaction not found" }
+  refresh()
+  return { ok: true }
+}
+
+/** FN-25: move many to one category; only transactions of the category's kind, and not split ones, change. */
+export async function bulkSetCategory(list: string[], categoryId: string): Promise<Result & { changed?: number }> {
+  const { userId } = await requireUnlocked()
+  const v = ids.safeParse(list)
+  if (!v.success || !z.uuid().safeParse(categoryId).success) return { ok: false, error: "Select transactions and a category" }
+  return withUser(userId, async (tx) => {
+    const kind = await ownCategory(tx, categoryId)
+    if (!kind) return { ok: false, error: "Category not found" }
+    const done = await tx
+      .update(transactions)
+      .set({ categoryId })
+      .where(
+        and(
+          inArray(transactions.id, v.data),
+          eq(transactions.type, kind),
+          isNull(transactions.deletedAt),
+          sql`not exists (select 1 from transaction_splits s where s.transaction_id = ${transactions.id})`,
+        ),
+      )
+      .returning({ id: transactions.id })
+    refresh()
+    return { ok: true, changed: done.length }
+  })
+}
+
+const templateInput = z.object({
+  name: z.string().trim().min(1, "Add a name").max(40, "At most 40 characters"),
+  type: z.enum(["expense", "income", "transfer"]),
+  amount: z.number().int().min(1).max(MAX).nullable(),
+  walletId: z.uuid().nullable(),
+  toWalletId: z.uuid().nullable(),
+  categoryId: z.uuid().nullable(),
+  payee: z.string().trim().max(80),
+  note: z.string().trim().max(500),
+})
+export type TemplateInput = z.input<typeof templateInput>
+
+/** FN-15: one-tap transactions, saved from the transaction sheet. */
+export async function saveTemplate(input: TemplateInput): Promise<Result> {
+  const { userId } = await requireUnlocked()
+  const v = templateInput.safeParse(input)
+  if (!v.success) return firstIssue(v.error)
+  const { payee, ...t } = v.data
+  return withUser(userId, async (tx) => {
+    if ((t.walletId && !(await ownWallet(tx, t.walletId))) || (t.toWalletId && !(await ownWallet(tx, t.toWalletId)))) return { ok: false, error: "Account not found" }
+    if (t.categoryId && (await ownCategory(tx, t.categoryId)) !== t.type) return { ok: false, error: "Category not found" }
+    const payeeId = payee && t.type !== "transfer" ? await upsertPayee(tx, userId, payee, t.categoryId) : null
+    const [r] = await tx.select({ p: sql<number>`coalesce(max(${transactionTemplates.position}), -1) + 1` }).from(transactionTemplates)
+    await tx.insert(transactionTemplates).values({ userId, ...t, note: t.note || null, payeeId, position: Number(r.p) })
+    refresh()
+    return { ok: true }
+  })
+}
+
+export async function deleteTemplate(id: string): Promise<Result> {
+  const { userId } = await requireUnlocked()
+  await withUser(userId, (tx) => tx.delete(transactionTemplates).where(eq(transactionTemplates.id, id)))
+  refresh()
+  return { ok: true }
+}
+
+export async function deletePayee(id: string): Promise<Result> {
+  const { userId } = await requireUnlocked()
+  await withUser(userId, (tx) => tx.delete(payees).where(eq(payees.id, id)))
   refresh()
   return { ok: true }
 }

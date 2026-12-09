@@ -16,6 +16,8 @@ type Prefs = {
   subscription: boolean
   budget: boolean
   summary: boolean
+  credit_card: boolean
+  debt: boolean
   quietStart: string
   quietEnd: string
   summaryTime: string

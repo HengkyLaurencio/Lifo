@@ -5,7 +5,9 @@ import { formatIDR } from "./finance"
 export const PUSH_TYPES = [
   ["task", "Tasks", "Deadlines and task reminders"],
   ["event", "Events", "Reminders before events"],
-  ["subscription", "Subscriptions", "Bills before they are charged"],
+  ["subscription", "Bills & subscriptions", "Bills before they are charged, regular income and transfers"],
+  ["credit_card", "Credit cards", "Before a card payment is due"],
+  ["debt", "Debts", "When money you owe or are owed is due"],
   ["budget", "Budget", "When a category reaches 80% and 100%"],
   ["summary", "Evening summary", "Unfinished tasks and today's spending"],
 ] as const
@@ -38,7 +40,7 @@ export function stripMoney(text: string) {
 
 /** Where tapping a notification goes (AC-09). */
 export function notificationHref(sourceType: string | null) {
-  const to: Record<string, string> = { tasks: "/todo", events: "/agenda", subscriptions: "/subscriptions", budgets: "/finance/budgets", summary: "/todo" }
+  const to: Record<string, string> = { tasks: "/todo", events: "/agenda", subscriptions: "/finance/subscriptions", subscription_charges: "/finance/subscriptions", wallets: "/finance/accounts", debts: "/finance/debts", budgets: "/finance/budgets", summary: "/todo" }
   return (sourceType && to[sourceType]) || "/"
 }
 

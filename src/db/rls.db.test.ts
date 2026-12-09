@@ -2,7 +2,7 @@
 import { eq, inArray, sql } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { db, withUser } from "@/db"
-import { taskLists, tasks, users } from "@/db/schema"
+import { debts, goals, payees, taskLists, tasks, transactionSplits, transactionTemplates, users } from "@/db/schema"
 
 let a = ""
 let b = ""
@@ -47,6 +47,22 @@ describe("RLS", () => {
     await expect(
       withUser(b, (tx) => tx.insert(taskLists).values({ userId: a, name: "Intruder", position: 1 })),
     ).rejects.toThrow()
+  })
+
+  it("every table added for the Finance merge has row level security on", async () => {
+    const r = await db.execute(
+      sql`select relname from pg_class where relname in ('payees', 'transaction_splits', 'transaction_templates', 'goals', 'debts') and relrowsecurity`,
+    )
+    expect((r as unknown as { rows: { relname: string }[] }).rows.map((x) => x.relname).sort()).toEqual([
+      "debts",
+      "goals",
+      "payees",
+      "transaction_splits",
+      "transaction_templates",
+    ])
+    await withUser(a, (tx) => tx.insert(debts).values({ userId: a, direction: "i_owe", person: "Budi", amount: 10_000 }))
+    for (const t of [payees, transactionSplits, transactionTemplates, goals, debts]) expect(await withUser(b, (tx) => tx.select().from(t))).toEqual([])
+    await expect(withUser(b, (tx) => tx.insert(payees).values({ userId: a, name: "Intruder" }))).rejects.toThrow()
   })
 
   it("lifo_app cannot disable RLS", async () => {

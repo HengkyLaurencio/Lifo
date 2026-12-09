@@ -1,0 +1,3 @@
+ALTER TABLE "notifications" DROP CONSTRAINT "notifications_type_ck";--> statement-breakpoint
+ALTER TABLE "user_settings" ALTER COLUMN "notify_prefs" SET DEFAULT '{"task":true,"event":true,"subscription":true,"budget":true,"summary":true,"credit_card":true,"debt":true}'::jsonb;--> statement-breakpoint
+ALTER TABLE "notifications" ADD CONSTRAINT "notifications_type_ck" CHECK ("notifications"."type" in ('task', 'event', 'subscription', 'budget', 'summary', 'credit_card', 'debt'));

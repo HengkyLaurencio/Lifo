@@ -1,6 +1,6 @@
 "use server"
 
-import { and, asc, eq, gte, isNull } from "drizzle-orm"
+import { and, asc, eq, gte, inArray, isNull } from "drizzle-orm"
 import { refresh } from "next/cache"
 import { z } from "zod"
 import { type Tx, withUser } from "@/db"
@@ -69,25 +69,32 @@ async function syncReminders(tx: Tx, s: Sub, tz: string) {
         sourceType: "subscriptions",
         sourceId: s.id,
         title: s.name,
-        body: `${s.name} ${formatIDR(s.amount)} is billed ${/^(Today|Tomorrow)$/.test(when) ? when.toLowerCase() : `on ${when}`}`,
+        body: `${s.name} ${formatIDR(s.amount)} ${VERB[s.kind]} ${/^(Today|Tomorrow)$/.test(when) ? when.toLowerCase() : `on ${when}`}`,
         scheduledFor: at,
       }
     })
   if (rows.length) await tx.insert(notifications).values(rows).onConflictDoNothing()
 }
 
-const subInput = z.object({
+const VERB = { expense: "is billed", income: "is due to arrive", transfer: "is due to move" } as const
+
+const subInput = z
+  .object({
+  kind: z.enum(["expense", "income", "transfer"]),
   name: z.string().trim().min(1, "Add a name").max(80, "At most 80 characters"),
   amount: z.number().int("Whole rupiah only").min(1, "Enter an amount").max(1e15, "Amount is too large"),
   cycleUnit: z.enum(CYCLE_UNITS),
   cycleCount: z.number().int().min(1, "At least every 1").max(52, "At most every 52"),
   nextBillingDate: z.iso.date("Pick the next billing date"),
-  walletId: z.uuid("Pick the paying account"),
-  categoryId: z.uuid("Pick a category"),
+  walletId: z.uuid("Pick the account"),
+  toWalletId: z.uuid().nullable(),
+  categoryId: z.uuid("Pick a category").nullable(),
   reminderDaysBefore: z.number().int().min(0).max(30),
   tone: z.enum(["brand", "peach"]),
   trialEndsOn: z.union([z.iso.date(), z.literal("")]).transform((v) => v || null),
 })
+  .refine((v) => v.kind !== "transfer" || (v.toWalletId && v.toWalletId !== v.walletId), { message: "Pick another account to move money to", path: ["toWalletId"] })
+  .refine((v) => v.kind === "transfer" || v.categoryId, { message: "Pick a category", path: ["categoryId"] })
 export type SubscriptionInput = z.input<typeof subInput>
 
 /** SB-01 */
@@ -97,12 +104,20 @@ export async function saveSubscription(id: string | null, input: SubscriptionInp
   if (!v.success) return firstIssue(v.error)
   return withUser(userId, async (tx) => {
     // RLS hides other users' rows; FK checks alone would not
-    const [w] = await tx.select({ id: wallets.id }).from(wallets).where(eq(wallets.id, v.data.walletId))
-    if (!w) return { ok: false, error: "Account not found" }
-    const [c] = await tx.select({ kind: categories.kind }).from(categories).where(eq(categories.id, v.data.categoryId))
-    if (c?.kind !== "expense") return { ok: false, error: "Category not found" }
+    const { kind } = v.data
+    const own = await tx
+      .select({ id: wallets.id })
+      .from(wallets)
+      .where(inArray(wallets.id, [v.data.walletId, ...(v.data.toWalletId ? [v.data.toWalletId] : [])]))
+    if (own.length !== (kind === "transfer" ? 2 : 1)) return { ok: false, error: "Account not found", field: "walletId" }
+    if (kind !== "transfer") {
+      const [c] = await tx.select({ kind: categories.kind }).from(categories).where(eq(categories.id, v.data.categoryId!))
+      if (c?.kind !== kind) return { ok: false, error: "Category not found", field: "categoryId" }
+    }
     const row = {
       ...v.data,
+      toWalletId: kind === "transfer" ? v.data.toWalletId : null,
+      categoryId: kind === "transfer" ? null : v.data.categoryId,
       initial: v.data.name.trim()[0].toUpperCase(),
       billingAnchorDay: Number(v.data.nextBillingDate.slice(8)),
     }
@@ -143,9 +158,10 @@ export async function resolveCharge(id: string, dueDate: string, paid: boolean):
         .values({
           userId,
           walletId: s.walletId,
-          type: "expense",
+          type: s.kind,
           amount,
-          categoryId: s.categoryId,
+          categoryId: s.kind === "transfer" ? null : s.categoryId,
+          toWalletId: s.kind === "transfer" ? s.toWalletId : null,
           occurredOn: dueDate < today ? dueDate : today, // paid early → today
           note: s.name,
         })

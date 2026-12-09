@@ -4,6 +4,7 @@ import { sendNotification, type WebPushError } from "web-push"
 import { db, type Tx, withUser } from "@/db"
 import {
   budgets,
+  debts,
   eventReminders,
   events,
   notes,
@@ -18,7 +19,9 @@ import {
   userSettings,
 } from "@/db/schema"
 import { syncEventReminders } from "./agenda-db"
-import { daysBetween, timeIn, todayIn, zonedToUtc } from "./dates"
+import { addDays, daysBetween, formatDue, timeIn, todayIn, zonedToUtc } from "./dates"
+import { formatIDR, nextDayOfMonth } from "./finance"
+import { walletsWithBalance } from "./finance-db"
 import { inQuietHours, notificationHref, quietEndsAt, stripMoney, summaryText } from "./notify"
 
 const DAY = 86_400_000
@@ -153,6 +156,7 @@ export async function runBills(now = new Date(), only?: string[]) {
         .filter((x) => daysBetween(today, x.nextBillingDate) <= x.reminderDaysBefore)
         .map((x) => ({ userId: u.id, subscriptionId: x.id, dueDate: x.nextBillingDate, amount: x.amount }))
       if (rows.length) charges += (await tx.insert(subscriptionCharges).values(rows).onConflictDoNothing().returning({ id: subscriptionCharges.id })).length
+      await queueMoneyReminders(tx, u.id, today, tz)
       const recurring = await tx
         .selectDistinct({ id: events.id })
         .from(events)
@@ -162,6 +166,46 @@ export async function runBills(now = new Date(), only?: string[]) {
     })
   }
   return { charges }
+}
+
+const CARD_DAYS_BEFORE = 3
+
+/**
+ * FN-18/23: 8:00 AM reminders, 3 days before a credit card payment is due (when the card owes money)
+ * and the day before a debt is due. One per due date: the unique index ignores repeats on later runs.
+ */
+async function queueMoneyReminders(tx: Tx, userId: string, today: string, tz: string) {
+  const rows: (typeof notifications.$inferInsert)[] = []
+  for (const w of await walletsWithBalance(tx)) {
+    if (w.type !== "credit" || !w.dueDay || w.archivedAt || w.balance >= 0) continue
+    const due = nextDayOfMonth(today, w.dueDay)
+    if (daysBetween(today, due) > CARD_DAYS_BEFORE) continue
+    const when = formatDue(due, null, today)
+    rows.push({
+      userId,
+      type: "credit_card",
+      sourceType: "wallets",
+      sourceId: w.id,
+      title: `${w.name} payment`,
+      body: `${formatIDR(-w.balance)} is due ${/^(Today|Tomorrow)$/.test(when) ? when.toLowerCase() : `on ${when}`}`,
+      scheduledFor: zonedToUtc(addDays(due, -CARD_DAYS_BEFORE), "08:00", tz),
+    })
+  }
+  const open = await tx.select().from(debts).where(and(isNull(debts.settledAt), isNotNull(debts.dueDate)))
+  for (const d of open) {
+    const days = daysBetween(today, d.dueDate!)
+    if (days > 1 || days < 0) continue
+    rows.push({
+      userId,
+      type: "debt",
+      sourceType: "debts",
+      sourceId: d.id,
+      title: d.direction === "i_owe" ? `Pay back ${d.person}` : `${d.person} owes you`,
+      body: `${formatIDR(d.amount)} is due ${d.dueDate === today ? "today" : "tomorrow"}`,
+      scheduledFor: zonedToUtc(addDays(d.dueDate!, -1), "08:00", tz),
+    })
+  }
+  if (rows.length) await tx.insert(notifications).values(rows).onConflictDoNothing()
 }
 
 /** Daily: Trash older than 30 days, expired sessions, and accounts deleted 30+ days ago (AC-15). */

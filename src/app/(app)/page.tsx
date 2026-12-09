@@ -195,7 +195,7 @@ export default async function TodayPage() {
       const date = dueOf(s.nextBillingDate, d.pending.filter((c) => c.subscriptionId === s.id).map((c) => c.dueDate))
       return { ...s, date, chip: dueChip(date, today) }
     })
-    .filter((s) => s.chip)
+    .filter((s) => s.chip && s.kind === "expense")
     .sort((a, b) => a.date.localeCompare(b.date))
 
   const goal = weekGoal(d.weekTasks.done, d.weekTasks.total, name, weeklyTaskTarget)
@@ -210,7 +210,7 @@ export default async function TodayPage() {
     },
     { href: "/agenda", icon: CalendarDaysIcon, value: String(events.length), label: "Events today" },
     // the mobile mockup has three tiles; bills stay in "Due soon" below
-    { href: "/subscriptions", icon: RepeatIcon, value: String(due.length), label: "Bills due", peach: true, desktop: true },
+    { href: "/finance/subscriptions", icon: RepeatIcon, value: String(due.length), label: "Bills due", peach: true, desktop: true },
   ]
 
   return (
@@ -447,7 +447,7 @@ export default async function TodayPage() {
                 <h2 id="due-title" className="text-base leading-6 font-bold">
                   Due soon
                 </h2>
-                <Link href="/subscriptions" className={linkCls}>
+                <Link href="/finance/subscriptions" className={linkCls}>
                   Subscriptions
                 </Link>
               </div>

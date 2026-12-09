@@ -102,3 +102,14 @@ describe("evalAmount (FN-14)", () => {
     expect(isAmountExpression("20000+5000")).toBe(true)
   })
 })
+
+describe("nextDayOfMonth", () => {
+  it("finds the next due date, clamped to short months", async () => {
+    const { nextDayOfMonth } = await import("./finance")
+    expect(nextDayOfMonth("2026-12-09", 25)).toBe("2026-12-25")
+    expect(nextDayOfMonth("2026-12-09", 9)).toBe("2026-12-09")
+    expect(nextDayOfMonth("2026-12-09", 5)).toBe("2027-01-05")
+    expect(nextDayOfMonth("2027-01-31", 30)).toBe("2027-02-28")
+    expect(nextDayOfMonth("2028-02-01", 31)).toBe("2028-02-29")
+  })
+})

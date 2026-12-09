@@ -8,22 +8,26 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
-import { formatIDR, groupDigits, parseAmount } from "@/lib/finance"
+import { formatIDR } from "@/lib/finance"
+import { AmountInput } from "../finance-client"
 import { daysBetween, formatDue } from "@/lib/dates"
 import { CYCLE_UNITS, type CycleUnit, OVERDUE_AFTER_DAYS } from "@/lib/subscriptions"
 import { cn } from "@/lib/utils"
 import { deleteSubscription, resolveCharge, saveSubscription, setSubscriptionStatus, undoCharge } from "./actions"
-import { fieldLabel, grabber, select } from "@/components/form"
+import { fieldError, fieldLabel, grabber, select } from "@/components/form"
 
 type Tone = "brand" | "peach"
 type Status = "active" | "paused" | "cancelled"
+type Kind = "expense" | "income" | "transfer"
 export type SubForm = {
+  kind: Kind
   name: string
   amount: number | null
   cycleUnit: CycleUnit
   cycleCount: number
   nextBillingDate: string
   walletId: string
+  toWalletId: string
   categoryId: string
   reminderDaysBefore: number
   tone: Tone
@@ -43,7 +47,9 @@ export type SubView = {
   form: SubForm
   history: { dueDate: string; amount: number; status: "pending" | "paid" | "skipped" }[]
 }
-export type Choices = { wallets: { id: string; name: string }[]; categories: { id: string; name: string }[] }
+export type Choices = { wallets: { id: string; name: string }[]; categories: { id: string; name: string; kind: "income" | "expense" }[] }
+
+const DONE: Record<Kind, string> = { expense: "Paid", income: "Received", transfer: "Moved" }
 
 const UNIT_LABELS: Record<CycleUnit, string> = { week: "week(s)", month: "month(s)", year: "year(s)" }
 const REMIND = [
@@ -64,7 +70,7 @@ export function SubscriptionRow({ sub, choices, today }: { sub: SubView; choices
     start(async () => {
       const r = await resolveCharge(sub.id, sub.confirmDue!, paid)
       if (!r.ok) return void toast.error(r.error)
-      toast(paid ? `${sub.name} paid · ${formatIDR(sub.amount)}` : `${sub.name} skipped`, {
+      toast(paid ? `${sub.name} ${DONE[sub.form.kind].toLowerCase()} · ${formatIDR(sub.amount)}` : `${sub.name} skipped`, {
         duration: 5000,
         action: r.chargeId ? { label: "Undo", onClick: () => void undoCharge(r.chargeId!) } : undefined,
       })
@@ -107,7 +113,7 @@ export function SubscriptionRow({ sub, choices, today }: { sub: SubView; choices
             Skip
           </Button>
           <Button size="sm" variant="soft" disabled={pending} onClick={() => resolve(true)}>
-            Paid
+            {DONE[sub.form.kind]}
           </Button>
         </div>
       )}
@@ -122,7 +128,7 @@ export function NewSubscriptionButton({ choices, today, initial, label }: { choi
     <>
       {/* the peach total card is this screen's highlight, so the main button is soft */}
       <Button variant="soft" size={label ? "sm" : "default"} aria-label={label && `Add ${initial.name} as a subscription`} onClick={() => setOpen(true)}>
-        <PlusIcon /> {label ?? "Add subscription"}
+        <PlusIcon /> {label ?? "Add recurring"}
       </Button>
       <SubscriptionSheet key={String(open)} open={open} onOpenChange={setOpen} choices={choices} today={today} initial={initial} />
     </>
@@ -146,20 +152,29 @@ function SubscriptionSheet({
   initial?: SubForm
 }) {
   const [f, setF] = useState<SubForm>(sub?.form ?? initial!)
-  const [error, setError] = useState<string>()
+  const [error, setError] = useState<{ text?: string; field?: string }>({})
   const [cancelling, setCancelling] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [endedOn, setEndedOn] = useState(today)
   const [pending, start] = useTransition()
   const set = (patch: Partial<SubForm>) => setF({ ...f, ...patch })
+  const transfer = f.kind === "transfer"
+  const categories = choices.categories.filter((c) => c.kind === (f.kind === "income" ? "income" : "expense"))
+  const setKind = (kind: Kind) =>
+    set({
+      kind,
+      categoryId: kind === "transfer" ? "" : (categories.find((c) => c.id === f.categoryId && kind === f.kind) ?? choices.categories.find((c) => c.kind === (kind === "income" ? "income" : "expense")))?.id ?? "",
+      toWalletId: kind === "transfer" ? (f.toWalletId || (choices.wallets.find((w) => w.id !== f.walletId)?.id ?? "")) : "",
+    })
+  const err = (field: string) => (error.field === field ? <span className={fieldError}>{error.text}</span> : null)
   // an archived paying account stays selectable for the subscription that uses it
   const wallets =
     f.walletId && !choices.wallets.some((w) => w.id === f.walletId) ? [...choices.wallets, { id: f.walletId, name: "Archived account" }] : choices.wallets
 
-  const run = (fn: () => Promise<{ ok: boolean; error?: string }>, done: string) =>
+  const run = (fn: () => Promise<{ ok: boolean; error?: string; field?: string }>, done: string) =>
     start(async () => {
       const r = await fn()
-      if (!r.ok) return setError(r.error)
+      if (!r.ok) return setError({ text: r.error, field: r.field })
       setCancelling(false)
       setDeleting(false)
       onOpenChange(false)
@@ -170,26 +185,44 @@ function SubscriptionSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="bottom" className="mx-auto max-h-[90dvh] max-w-lg gap-4 overflow-y-auto px-5 pt-3">
         {grabber}
-        <SheetTitle className="text-xl leading-7 font-bold text-ink">{sub ? "Edit subscription" : "Add subscription"}</SheetTitle>
-        <SheetDescription className="sr-only">Name, amount, cycle and next billing date</SheetDescription>
+        <SheetTitle className="text-xl leading-7 font-bold text-ink">{sub ? "Edit recurring" : "Add recurring"}</SheetTitle>
+        <SheetDescription className="sr-only">A bill, a regular income or a regular transfer: name, amount, cycle and next date</SheetDescription>
         <form
           className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault()
-            run(() => saveSubscription(sub?.id ?? null, { ...f, amount: f.amount ?? 0 }), sub ? "Subscription saved" : "Subscription added")
+            run(
+              () =>
+                saveSubscription(sub?.id ?? null, {
+                  ...f,
+                  amount: f.amount ?? 0,
+                  toWalletId: transfer ? f.toWalletId || null : null,
+                  categoryId: transfer ? null : f.categoryId || null,
+                }),
+              sub ? "Saved" : "Added",
+            )
           }}
         >
+          <Segmented
+            label="Kind"
+            full
+            value={f.kind}
+            onChange={setKind}
+            options={[
+              ["expense", "Bill"],
+              ["income", "Income"],
+              ["transfer", "Transfer"],
+            ]}
+          />
           <label className="flex flex-col gap-1.5">
             <span className={fieldLabel}>Name</span>
-            <Input value={f.name} maxLength={80} placeholder="e.g. Spotify Premium" autoFocus={!sub} onChange={(e) => set({ name: e.target.value })} />
+            <Input value={f.name} maxLength={80} placeholder={f.kind === "income" ? "e.g. Salary" : transfer ? "e.g. Monthly savings" : "e.g. Spotify Premium"} autoFocus={!sub} onChange={(e) => set({ name: e.target.value })} />
           </label>
-          <label className="flex flex-col gap-1.5">
-            <span className={fieldLabel}>Amount per bill</span>
-            <Input inputMode="numeric" placeholder="IDR 0" value={f.amount ? `IDR ${groupDigits(f.amount)}` : ""} onChange={(e) => set({ amount: parseAmount(e.target.value) })} />
-            {sub && f.amount !== sub.amount && <span className="text-xs leading-4 text-ink-muted">The new price applies from the next bill; past bills keep theirs.</span>}
-          </label>
+          <AmountInput value={f.amount} onChange={(amount) => set({ amount })} />
+          {err("amount")}
+          {sub && f.amount !== sub.amount && <span className="-mt-2 text-xs leading-4 text-ink-muted">The new amount applies from the next one; past ones keep theirs.</span>}
           <div className="flex flex-col gap-1.5">
-            <span className={fieldLabel}>Billed every</span>
+            <span className={fieldLabel}>Repeats every</span>
             <div className="grid grid-cols-[80px_1fr] gap-3">
               <Input
                 aria-label="Every how many"
@@ -208,7 +241,7 @@ function SubscriptionSheet({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <label className="flex flex-col gap-1.5">
-              <span className={fieldLabel}>Next billing date</span>
+              <span className={fieldLabel}>Next date</span>
               <input type="date" required className={select} value={f.nextBillingDate} onChange={(e) => set({ nextBillingDate: e.target.value })} />
             </label>
             <label className="flex flex-col gap-1.5">
@@ -224,7 +257,7 @@ function SubscriptionSheet({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <label className="flex flex-col gap-1.5">
-              <span className={fieldLabel}>Paid from</span>
+              <span className={fieldLabel}>{f.kind === "income" ? "Into" : "From"}</span>
               <select className={select} value={f.walletId} onChange={(e) => set({ walletId: e.target.value })}>
                 {wallets.map((w) => (
                   <option key={w.id} value={w.id}>
@@ -232,29 +265,50 @@ function SubscriptionSheet({
                   </option>
                 ))}
               </select>
+              {err("walletId")}
             </label>
-            <label className="flex flex-col gap-1.5">
-              <span className={fieldLabel}>Category</span>
-              <select className={select} value={f.categoryId} onChange={(e) => set({ categoryId: e.target.value })}>
-                {choices.categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {transfer ? (
+              <label className="flex flex-col gap-1.5">
+                <span className={fieldLabel}>To</span>
+                <select className={select} value={f.toWalletId} onChange={(e) => set({ toWalletId: e.target.value })}>
+                  <option value="">Pick an account</option>
+                  {wallets
+                    .filter((w) => w.id !== f.walletId)
+                    .map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                      </option>
+                    ))}
+                </select>
+                {err("toWalletId")}
+              </label>
+            ) : (
+              <label className="flex flex-col gap-1.5">
+                <span className={fieldLabel}>Category</span>
+                <select className={select} value={f.categoryId} onChange={(e) => set({ categoryId: e.target.value })}>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                {err("categoryId")}
+              </label>
+            )}
           </div>
+          {f.kind === "expense" && (
           <label className="flex flex-col gap-1.5">
             <span className={fieldLabel}>Free trial ends (optional)</span>
             <input type="date" className={select} value={f.trialEndsOn} onChange={(e) => set({ trialEndsOn: e.target.value })} />
             <span className="text-xs leading-4 text-ink-muted">We remind you before the trial turns into a paid plan.</span>
           </label>
+          )}
           <div className="flex flex-col gap-1.5">
             <span className={fieldLabel}>Logo color</span>
             <Segmented label="Logo color" full value={f.tone} onChange={(tone) => set({ tone })} options={[["brand", "Teal"], ["peach", "Peach"]]} />
           </div>
           <p role="alert" className="min-h-4 text-xs text-negative">
-            {error}
+            {error.field ? null : error.text}
           </p>
           <Button type="submit" variant="primary" disabled={pending || !f.name.trim() || !f.amount}>
             Save

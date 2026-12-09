@@ -20,10 +20,11 @@ export const subscriptions = pgTable(
     cycleCount: smallint().notNull().default(1),
     billingAnchorDay: smallint().notNull(),
     nextBillingDate: date().notNull(),
+    // SB-01: a recurring bill, income or transfer between accounts
+    kind: text().$type<"expense" | "income" | "transfer">().notNull().default("expense"),
     walletId: uuid().references(() => wallets.id, { onDelete: "restrict" }),
-    categoryId: uuid()
-      .notNull()
-      .references(() => categories.id, { onDelete: "restrict" }),
+    toWalletId: uuid().references(() => wallets.id, { onDelete: "restrict" }),
+    categoryId: uuid().references(() => categories.id, { onDelete: "restrict" }),
     status: text().$type<"active" | "paused" | "cancelled">().notNull().default("active"),
     reminderDaysBefore: smallint().notNull().default(1),
     trialEndsOn: date(),
@@ -39,6 +40,12 @@ export const subscriptions = pgTable(
     check("subscriptions_anchor_ck", sql`${t.billingAnchorDay} between 1 and 31`),
     check("subscriptions_status_ck", sql`${t.status} in ('active', 'paused', 'cancelled')`),
     check("subscriptions_tone_ck", sql`${t.tone} in ('brand', 'peach')`),
+    check("subscriptions_kind_ck", sql`${t.kind} in ('expense', 'income', 'transfer')`),
+    check(
+      "subscriptions_shape_ck",
+      sql`(${t.kind} = 'transfer' and ${t.walletId} is not null and ${t.toWalletId} is not null and ${t.categoryId} is null and ${t.toWalletId} <> ${t.walletId})
+       or (${t.kind} <> 'transfer' and ${t.toWalletId} is null and ${t.categoryId} is not null)`,
+    ),
     index("subscriptions_due_idx").on(t.userId, t.status, t.nextBillingDate),
     ownerPolicy("subscriptions"),
   ],

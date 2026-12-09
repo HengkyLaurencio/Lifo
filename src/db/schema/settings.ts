@@ -8,7 +8,7 @@ const userId = () =>
     .notNull()
     .references(() => users.id, { onDelete: "cascade" })
 
-export const NOTIFY_TYPES = ["task", "event", "subscription", "budget", "summary"] as const
+export const NOTIFY_TYPES = ["task", "event", "subscription", "budget", "summary", "credit_card", "debt"] as const
 export type NotifyType = (typeof NOTIFY_TYPES)[number]
 
 export const userSettings = pgTable(
@@ -28,7 +28,7 @@ export const userSettings = pgTable(
     notifyPrefs: jsonb()
       .$type<Record<NotifyType, boolean>>()
       .notNull()
-      .default({ task: true, event: true, subscription: true, budget: true, summary: true }),
+      .default({ task: true, event: true, subscription: true, budget: true, summary: true, credit_card: true, debt: true }),
     hideBalance: boolean().notNull().default(false),
     ...timestamps,
   },
@@ -71,7 +71,7 @@ export const notifications = pgTable(
     ...timestamps,
   },
   (t) => [
-    check("notifications_type_ck", sql`${t.type} in ('task', 'event', 'subscription', 'budget', 'summary')`),
+    check("notifications_type_ck", sql`${t.type} in ('task', 'event', 'subscription', 'budget', 'summary', 'credit_card', 'debt')`),
     // one notification per source per scheduled time
     uniqueIndex("notifications_source_uq").on(t.userId, t.sourceType, t.sourceId, t.scheduledFor),
     index("notifications_pending_idx").on(t.scheduledFor).where(sql`${t.sentAt} is null`),

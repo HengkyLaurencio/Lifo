@@ -73,6 +73,9 @@ export default async function SettingsPage() {
               subscription: settings.notifyPrefs.subscription,
               budget: settings.notifyPrefs.budget,
               summary: settings.notifyPrefs.summary,
+              // added later: rows saved before then have no key, which means on
+              credit_card: settings.notifyPrefs.credit_card ?? true,
+              debt: settings.notifyPrefs.debt ?? true,
               quietStart: settings.quietStart.slice(0, 5),
               quietEnd: settings.quietEnd.slice(0, 5),
               summaryTime: settings.dailySummaryTime.slice(0, 5),

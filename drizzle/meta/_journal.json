@@ -29,6 +29,20 @@
       "when": 1796784846294,
       "tag": "0003_bumpy_amazoness",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796800499584,
+      "tag": "0004_daily_captain_britain",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796801265608,
+      "tag": "0005_dry_silvermane",
+      "breakpoints": true
     }
   ]
 }

@@ -117,10 +117,10 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
         {
           label: "Subscriptions",
           icon: RepeatIcon,
-          all: "/subscriptions",
+          all: "/finance/subscriptions",
           hits: d.subscriptions.map((s) => ({
             key: s.id,
-            href: "/subscriptions",
+            href: "/finance/subscriptions",
             title: s.name,
             meta: s.status === "active" ? `Next ${formatDue(s.nextBillingDate, null, today)}` : s.status === "paused" ? "Paused" : "Cancelled",
             right: <span className="text-[15px] font-bold whitespace-nowrap tabular-nums">{formatIDR(s.amount)}</span>,

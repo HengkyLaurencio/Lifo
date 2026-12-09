@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, getTableColumns, gte, isNull, lte, sql, type SQL } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 import type { Tx } from "@/db"
-import { categories, transactions, wallets } from "@/db/schema"
+import { categories, payees, transactionTemplates, transactions, wallets } from "@/db/schema"
 import { addMonths, monthEnd } from "./finance"
 
 // "wallets"."id" is written out: drizzle renders ${wallets.id} unqualified, which the subquery would bind to t.id
@@ -23,14 +23,91 @@ const spent = sql<number>`coalesce(sum(${transactions.amount}), 0)`.mapWith(Numb
 const expenseIn = (from: string, to: string) =>
   and(eq(transactions.type, "expense"), isNull(transactions.deletedAt), gte(transactions.occurredOn, from), lte(transactions.occurredOn, to))
 
+/**
+ * FN-24: spending lines: an unsplit expense is one line in its category, a split expense one line per part.
+ * Every per-category figure (charts, budgets, report) reads these, so a split counts in each of its categories.
+ */
+export const expenseLines = sql`(
+  select t.category_id, t.amount, t.occurred_on, t.payee_id, t.wallet_id from transactions t
+  where t.type = 'expense' and t.deleted_at is null
+    and not exists (select 1 from transaction_splits s where s.transaction_id = t.id)
+  union all
+  select s.category_id, s.amount, t.occurred_on, t.payee_id, t.wallet_id from transaction_splits s
+  join transactions t on t.id = s.transaction_id
+  where t.type = 'expense' and t.deleted_at is null
+)`
+
+type Row = Record<string, unknown>
+const rowsOf = async (tx: Tx, q: SQL) => ((await tx.execute(q)) as unknown as { rows: Row[] }).rows
+
+/** FN-06/07/20: spending per expense category between two dates (inclusive). */
+export async function spendingBetween(tx: Tx, from: string, to: string) {
+  const rows = await rowsOf(
+    tx,
+    sql`select l.category_id, c.name, sum(l.amount) as amount from ${expenseLines} l
+        join categories c on c.id = l.category_id
+        where l.occurred_on between ${from} and ${to}
+        group by l.category_id, c.name`,
+  )
+  return rows.map((r) => ({ categoryId: r.category_id as string, name: r.name as string, amount: Number(r.amount) }))
+}
+
 /** FN-06/07: spending per expense category in one month. */
 export function spendingByCategory(tx: Tx, month: string) {
-  return tx
-    .select({ categoryId: transactions.categoryId, name: categories.name, amount: spent })
+  return spendingBetween(tx, month, monthEnd(month))
+}
+
+/** FN-20: spending per payee and per account between two dates, largest first. */
+export async function spendingBy(tx: Tx, by: "payee" | "account", from: string, to: string) {
+  const q =
+    by === "payee"
+      ? sql`select p.name, sum(l.amount) as amount from ${expenseLines} l join payees p on p.id = l.payee_id
+            where l.occurred_on between ${from} and ${to} group by p.name order by 2 desc limit 10`
+      : sql`select w.name, sum(l.amount) as amount from ${expenseLines} l join wallets w on w.id = l.wallet_id
+            where l.occurred_on between ${from} and ${to} group by w.name order by 2 desc limit 10`
+  return (await rowsOf(tx, q)).map((r) => ({ name: r.name as string, amount: Number(r.amount) }))
+}
+
+/** FN-11: spent in one category in one month, split parts included. */
+export async function spentInCategory(tx: Tx, categoryId: string, month: string) {
+  const [r] = await rowsOf(
+    tx,
+    sql`select coalesce(sum(l.amount), 0) as n from ${expenseLines} l where l.category_id = ${categoryId} and l.occurred_on between ${month} and ${monthEnd(month)}`,
+  )
+  return Number(r.n)
+}
+
+/** FN-19: income and spending per day of one month. */
+export async function dailyTotals(tx: Tx, month: string) {
+  const rows = await tx
+    .select({ day: transactions.occurredOn, type: transactions.type, amount: spent })
     .from(transactions)
-    .innerJoin(categories, eq(categories.id, transactions.categoryId))
-    .where(expenseIn(month, monthEnd(month)))
-    .groupBy(transactions.categoryId, categories.name)
+    .where(and(isNull(transactions.deletedAt), gte(transactions.occurredOn, month), lte(transactions.occurredOn, monthEnd(month))))
+    .groupBy(transactions.occurredOn, transactions.type)
+  const days: Record<string, { income: number; spending: number }> = {}
+  for (const r of rows) {
+    if (r.type === "transfer") continue
+    const d = (days[r.day] ??= { income: 0, spending: 0 })
+    if (r.type === "income") d.income += r.amount
+    else d.spending += r.amount
+  }
+  return days
+}
+
+/** FN-21: net worth (all accounts, archived included) at the end of each of the `count` months ending with `month`. */
+export async function netWorthTrend(tx: Tx, month: string, count: number) {
+  const first = addMonths(month, 1 - count)
+  const ends = Array.from({ length: count }, (_, i) => monthEnd(addMonths(first, i)))
+  const [o] = await tx.select({ n: sql<number>`coalesce(sum(${wallets.openingBalance}), 0)`.mapWith(Number) }).from(wallets)
+  const flows = await tx
+    .select({ day: transactions.occurredOn, type: transactions.type, amount: spent })
+    .from(transactions)
+    .where(and(isNull(transactions.deletedAt), lte(transactions.occurredOn, ends.at(-1)!), sql`${transactions.type} <> 'transfer'`))
+    .groupBy(transactions.occurredOn, transactions.type)
+  return ends.map((end, i) => ({
+    month: addMonths(first, i),
+    amount: flows.filter((f) => f.day <= end).reduce((n, f) => n + (f.type === "income" ? f.amount : -f.amount), o.n),
+  }))
 }
 
 /** FN-07: spending per month for the `count` months ending with `month` (months without spending = 0). */
@@ -44,15 +121,19 @@ export async function spendingByMonth(tx: Tx, month: string, count: number) {
   })
 }
 
-/** FN-10: income and spending in one month (transfers are neither). */
-export async function monthTotals(tx: Tx, month: string) {
+/** FN-10/20: income and spending between two dates (transfers are neither). */
+export async function periodTotals(tx: Tx, from: string, to: string) {
   const rows = await tx
     .select({ type: transactions.type, amount: spent })
     .from(transactions)
-    .where(and(isNull(transactions.deletedAt), gte(transactions.occurredOn, month), lte(transactions.occurredOn, monthEnd(month))))
+    .where(and(isNull(transactions.deletedAt), gte(transactions.occurredOn, from), lte(transactions.occurredOn, to)))
     .groupBy(transactions.type)
   const of = (t: string) => rows.find((r) => r.type === t)?.amount ?? 0
   return { income: of("income"), spending: of("expense") }
+}
+
+export function monthTotals(tx: Tx, month: string) {
+  return periodTotals(tx, month, monthEnd(month))
 }
 
 const toWallet = alias(wallets, "to_wallet")
@@ -66,6 +147,10 @@ export function transactionRows(tx: Tx, where: SQL | undefined, limit: number) {
       amount: transactions.amount,
       occurredOn: transactions.occurredOn,
       note: transactions.note,
+      payee: payees.name,
+      splits: sql<{ categoryId: string; amount: number }[] | null>`(
+        select json_agg(json_build_object('categoryId', s.category_id, 'amount', s.amount) order by s.created_at)
+        from transaction_splits s where s.transaction_id = ${transactions.id})`,
       walletId: transactions.walletId,
       walletName: wallets.name,
       toWalletId: transactions.toWalletId,
@@ -80,6 +165,7 @@ export function transactionRows(tx: Tx, where: SQL | undefined, limit: number) {
     .innerJoin(wallets, eq(wallets.id, transactions.walletId))
     .leftJoin(toWallet, eq(toWallet.id, transactions.toWalletId))
     .leftJoin(categories, eq(categories.id, transactions.categoryId))
+    .leftJoin(payees, eq(payees.id, transactions.payeeId))
     .where(and(isNull(transactions.deletedAt), where))
     .orderBy(desc(transactions.occurredOn), desc(transactions.createdAt))
     .limit(limit)
@@ -98,5 +184,40 @@ export async function formOptions(tx: Tx) {
     .from(categories)
     .where(isNull(categories.archivedAt))
     .orderBy(asc(categories.name))
-  return { wallets: ws, categories: cs }
+  const ps = await tx.select({ name: payees.name, categoryId: payees.defaultCategoryId }).from(payees).orderBy(asc(payees.name))
+  const ts = await tx.select().from(transactionTemplates).orderBy(asc(transactionTemplates.position))
+  const pn = new Map((await tx.select({ id: payees.id, name: payees.name }).from(payees)).map((p) => [p.id, p.name]))
+  const templates = ts.map((t) => ({
+    id: t.id,
+    name: t.name,
+    type: t.type,
+    amount: t.amount,
+    walletId: t.walletId,
+    toWalletId: t.toWalletId,
+    categoryId: t.categoryId,
+    payee: (t.payeeId && pn.get(t.payeeId)) || "",
+    note: t.note ?? "",
+  }))
+  return { wallets: ws, categories: cs, payees: ps, templates }
+}
+
+// RLS hides other users' rows, but FK checks do not: check ownership with an RLS select first.
+export async function ownWallet(tx: Tx, id: string) {
+  const [w] = await tx.select({ id: wallets.id }).from(wallets).where(eq(wallets.id, id))
+  return !!w
+}
+export async function ownCategory(tx: Tx, id: string) {
+  const [c] = await tx.select({ kind: categories.kind }).from(categories).where(eq(categories.id, id))
+  return c?.kind
+}
+
+/** FN-17: the payee with this name (any case), created if new; remembers the latest category. */
+export async function upsertPayee(tx: Tx, userId: string, name: string, categoryId: string | null) {
+  const [found] = await tx.select({ id: payees.id }).from(payees).where(sql`lower(${payees.name}) = lower(${name})`)
+  if (found) {
+    if (categoryId) await tx.update(payees).set({ defaultCategoryId: categoryId }).where(eq(payees.id, found.id))
+    return found.id
+  }
+  const [p] = await tx.insert(payees).values({ userId, name, defaultCategoryId: categoryId }).returning({ id: payees.id })
+  return p.id
 }
