@@ -9,7 +9,7 @@ import { LabelField } from "@/components/label-field"
 import { Markdown } from "@/components/markdown"
 import { Segmented } from "@/components/segmented"
 import { Button, buttonVariants } from "@/components/ui/button"
-import { imageMarkdown, MAX_BODY, prefixLines, toggleTask, wrapSelection } from "@/lib/notes"
+import { imageMarkdown, MAX_BODY, NOTE_TEMPLATES, type NoteTemplate, prefixLines, toggleTask, wrapSelection } from "@/lib/notes"
 import { shrinkPhoto } from "@/lib/photo"
 import { NOTE_DRAFT, openDrafts } from "@/lib/offline"
 import { cn } from "@/lib/utils"
@@ -286,6 +286,24 @@ export function NoteEditor({
             ]}
           />
         </div>
+        {mode === "write" && !hasId && !f.body && (
+          <div role="group" aria-label="Start from a template" className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-ink-muted">Start from</span>
+            {(Object.keys(NOTE_TEMPLATES) as NoteTemplate[]).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => {
+                  change({ ...f, body: NOTE_TEMPLATES[t] })
+                  area.current?.focus()
+                }}
+                className="h-8 rounded-full bg-sunken px-3 text-xs font-semibold text-ink-muted capitalize hover:text-ink"
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        )}
         {mode === "write" ? (
           <textarea
             ref={area}

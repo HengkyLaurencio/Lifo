@@ -9,7 +9,8 @@ import { addDays, timeIn, todayIn, zonedToUtc } from "@/lib/dates"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { withTaskDetails } from "@/lib/todo-db"
-import { ListMenu, MoveToTomorrowButton, QuickAddTask, SortableTasks, TaskRow, TrashRow, ViewNav, type TaskView } from "./todo-client"
+import { ListMenu, MoveToTomorrowButton, SortableTasks, TaskRow, TrashRow, ViewNav, type TaskView } from "./todo-client"
+import { TaskComposer } from "./task-composer"
 
 // Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
 export const instant = false
@@ -132,7 +133,13 @@ export default async function TodoPage({ searchParams }: PageProps<"/todo">) {
         />
         <section className="flex min-w-0 flex-col gap-3">
           {view !== "trash" && view !== "done" && !label && (
-            <QuickAddTask listId={list?.id ?? null} defaultDay={!list && view === "today" ? "today" : null} />
+            <div className="rounded-lg bg-surface p-4 shadow-card">
+              <TaskComposer
+                options={{ lists, labels: labelNames, today }}
+                listId={list?.id ?? null}
+                defaultDay={list ? null : view === "today" ? "today" : view === "upcoming" ? "tomorrow" : null}
+              />
+            </div>
           )}
           {items.length === 0 ? (
             <div className="rounded-lg bg-surface shadow-card">

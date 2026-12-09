@@ -16,8 +16,10 @@ import { OFFLINE_SAVED, orQueue } from "@/lib/offline"
 import {
   budgetProgress,
   CATEGORY_ICONS,
+  evalAmount,
   formatIDR,
   groupDigits,
+  isAmountExpression,
   parseAmount,
   WALLET_LABELS,
   WALLET_TYPES,
@@ -39,7 +41,8 @@ import {
   updateTransaction,
 } from "./actions"
 import { Amount } from "./parts"
-import { fieldLabel, grabber, select, sheetBody } from "@/components/form"
+import { fieldError as fieldErrorText, fieldLabel, formFooter, grabber, select, sheetBody } from "@/components/form"
+import { lastUsed, rememberLast, useFormDraft } from "@/components/use-form-draft"
 
 type TxType = "expense" | "income" | "transfer"
 type Tone = "brand" | "peach"
@@ -79,23 +82,77 @@ function useAction() {
   return [pending, run] as const
 }
 
-/** "Large number keypad" (FN-02): big digits, the phone's numeric keyboard. */
-function AmountInput({ value, onChange, label = "Amount" }: { value: number | null; onChange: (n: number | null) => void; label?: string }) {
+const KEYPAD = [
+  ["+", "Plus"],
+  ["−", "Minus"],
+  ["×", "Times"],
+  ["000", "Three zeros"],
+] as const
+
+/**
+ * "Large number keypad" (FN-02) that is also a small calculator (FN-14): "25k+12.5k", "3×15000", "1.5jt".
+ * Plain digits are grouped while typing; a calculation shows its result underneath.
+ */
+export function AmountInput({
+  value,
+  onChange,
+  label = "Amount",
+  error,
+}: {
+  value: number | null
+  onChange: (n: number | null) => void
+  label?: string
+  error?: string
+}) {
+  const [text, setText] = useState(groupDigits(value))
+  // the value was changed from outside (reset, draft restored): show it
+  if ((isAmountExpression(text) ? evalAmount(text) : parseAmount(text)) !== value) setText(groupDigits(value))
+  const change = (t: string) => {
+    if (isAmountExpression(t)) {
+      setText(t)
+      onChange(evalAmount(t))
+    } else {
+      const n = parseAmount(t)
+      setText(groupDigits(n))
+      onChange(n)
+    }
+  }
+  const expression = isAmountExpression(text)
   return (
-    <label className="flex flex-col items-center gap-1 rounded-lg bg-sunken px-4 py-4">
-      <span className={fieldLabel}>{label}</span>
-      <span className="flex items-baseline gap-2">
-        <span className="font-display text-xl font-bold text-ink-muted">IDR</span>
-        <input
-          inputMode="numeric"
-          autoComplete="off"
-          placeholder="0"
-          value={groupDigits(value)}
-          onChange={(e) => onChange(parseAmount(e.target.value))}
-          className="field-sizing-content max-w-[260px] min-w-[1ch] bg-transparent font-display text-[36px] leading-10 font-bold tracking-[-0.03em] tabular-nums outline-none placeholder:text-ink-muted"
-        />
-      </span>
-    </label>
+    <div className="flex flex-col items-center gap-2 rounded-lg bg-sunken px-4 py-4">
+      <label className="flex flex-col items-center gap-1">
+        <span className={fieldLabel}>{label}</span>
+        <span className="flex items-baseline gap-2">
+          <span className="font-display text-xl font-bold text-ink-muted">IDR</span>
+          <input
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="0"
+            value={text}
+            aria-invalid={!!error || (expression && value === null)}
+            aria-describedby="amount-result"
+            onChange={(e) => change(e.target.value)}
+            className="field-sizing-content max-w-[260px] min-w-[1ch] bg-transparent font-display text-[36px] leading-10 font-bold tracking-[-0.03em] tabular-nums outline-none placeholder:text-ink-muted"
+          />
+        </span>
+      </label>
+      <p id="amount-result" role={error ? "alert" : undefined} className={cn("min-h-4 text-xs leading-4", error ? "text-negative" : "text-ink-muted")}>
+        {error ?? (expression ? (value ? `= ${formatIDR(value)}` : "Not a valid amount yet") : "Try 25k + 12.5k or 1.5jt")}
+      </p>
+      <div role="group" aria-label="Calculator keys" className="flex gap-1.5">
+        {KEYPAD.map(([k, name]) => (
+          <button
+            key={k}
+            type="button"
+            aria-label={name}
+            onClick={() => change(text + (k === "000" ? "000" : k))}
+            className="h-9 min-w-11 rounded-full bg-surface px-3 text-sm font-semibold text-ink shadow-card"
+          >
+            {k}
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -122,33 +179,45 @@ export function TransactionSheet({
   options,
   today,
   tx,
+  prefill,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
   options: Options
   today: string
   tx?: TxView
+  /** From the universal input (CX-06). */
+  prefill?: { amount?: number | null; note?: string; type?: TxType }
 }) {
-  const firstWallet = options.wallets[0]?.id ?? ""
-  const [f, setF] = useState({
-    type: tx?.type ?? ("expense" as TxType),
-    amount: tx?.amount ?? (null as number | null),
-    walletId: tx?.walletId ?? firstWallet,
-    toWalletId: tx?.toWalletId ?? options.wallets.find((w) => w.id !== firstWallet)?.id ?? "",
-    categoryId: tx?.categoryId ?? null,
-    occurredOn: tx?.occurredOn ?? today,
-    note: tx?.note ?? "",
-    // undefined = keep the saved photo, null = remove it, a data URL = new photo
-    receipt: undefined as string | null | undefined,
-  })
-  const [error, setError] = useState<string>()
+  const blank = () => {
+    // FN-16: the account used last on this device, if it still exists
+    const last = lastUsed("wallet")
+    const firstWallet = options.wallets.find((w) => w.id === last)?.id ?? options.wallets[0]?.id ?? ""
+    return {
+      type: tx?.type ?? prefill?.type ?? ("expense" as TxType),
+      amount: tx?.amount ?? prefill?.amount ?? (null as number | null),
+      walletId: tx?.walletId ?? firstWallet,
+      toWalletId: tx?.toWalletId ?? options.wallets.find((w) => w.id !== firstWallet)?.id ?? "",
+      categoryId: tx?.categoryId ?? null,
+      occurredOn: tx?.occurredOn ?? today,
+      note: tx?.note ?? prefill?.note ?? "",
+      // undefined = keep the saved photo, null = remove it, a data URL = new photo
+      receipt: undefined as string | null | undefined,
+    }
+  }
+  const [f, setF] = useState(blank)
+  const [error, setError] = useState<{ message: string; field?: string }>()
   const [pending, start] = useTransition()
-  const set = (patch: Partial<typeof f>) => setF({ ...f, ...patch })
+  const set = (patch: Partial<typeof f>) => (setF({ ...f, ...patch }), setError(undefined))
+  const dirty = !tx && (f.amount !== null || f.note !== "" || f.categoryId !== null)
+  // CX-04: an unsaved new transaction survives closing the sheet (photo excluded: too big for a draft)
+  const draft = useFormDraft(tx || prefill ? null : "transaction", open, { ...f, receipt: undefined }, dirty, setF)
+  const fieldError = (name: string) => (error?.field === name ? error.message : undefined)
   // an archived account or category of an edited transaction stays selectable
   const wallets = tx && !options.wallets.some((w) => w.id === tx.walletId) ? [...options.wallets, { id: tx.walletId, name: tx.walletName }] : options.wallets
   const kinds = options.categories.filter((c) => c.kind === f.type)
 
-  const save = () =>
+  const save = (another = false) =>
     start(async () => {
       const input = {
         type: f.type,
@@ -163,23 +232,33 @@ export function TransactionSheet({
       const r = tx
         ? await updateTransaction(tx.id, input)
         : await orQueue({ kind: "transaction", input }, (id) => createTransaction(input, id))
-      if (!r.ok) return setError(r.error)
-      onOpenChange(false)
+      if (!r.ok) return setError({ message: r.error ?? "Couldn't save", field: "field" in r ? (r.field as string | undefined) : undefined })
+      rememberLast("wallet", f.walletId)
+      draft.clear()
       if ("queued" in r && r.queued) toast(OFFLINE_SAVED)
       else toast.success(tx ? "Transaction saved" : "Transaction logged")
+      // CX-03: keep the type, account and date for the next one
+      if (another) setF({ ...blank(), type: f.type, walletId: f.walletId, toWalletId: f.toWalletId, occurredOn: f.occurredOn, amount: null, note: "" })
+      else onOpenChange(false)
     })
 
   const remove = () =>
     tx &&
     start(async () => {
       const r = await setTransactionDeleted(tx.id, true)
-      if (!r.ok) return setError(r.error)
+      if (!r.ok) return setError({ message: r.error ?? "Couldn't delete" })
       onOpenChange(false)
       toast("Transaction deleted", { duration: 5000, action: { label: "Undo", onClick: () => void setTransactionDeleted(tx.id, false) } })
     })
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet
+      open={open}
+      onOpenChange={(o) => {
+        if (!o) draft.onClose()
+        onOpenChange(o)
+      }}
+    >
       <SheetContent side="bottom" className={sheetBody}>
         {grabber}
         <SheetTitle className="text-xl leading-7 font-bold text-ink">{tx ? "Edit transaction" : "Log transaction"}</SheetTitle>
@@ -189,6 +268,9 @@ export function TransactionSheet({
           onSubmit={(e) => {
             e.preventDefault()
             save()
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) save()
           }}
         >
           <Segmented
@@ -202,11 +284,12 @@ export function TransactionSheet({
               ["transfer", "Transfer"],
             ]}
           />
-          <AmountInput value={f.amount} onChange={(amount) => set({ amount })} />
+          <AmountInput value={f.amount} onChange={(amount) => set({ amount })} error={fieldError("amount")} />
           {f.type !== "transfer" && (
             <div className="flex flex-col gap-1.5">
               <span className={fieldLabel}>Category</span>
               <CategoryPicker categories={kinds} value={f.categoryId} onChange={(categoryId) => set({ categoryId })} />
+              {fieldError("categoryId") && <p className={fieldErrorText}>{fieldError("categoryId")}</p>}
             </div>
           )}
           <div className="grid grid-cols-2 gap-3">
@@ -257,17 +340,19 @@ export function TransactionSheet({
             onChange={(receipt) => set({ receipt })}
           />
           <p role="alert" className="min-h-4 text-xs text-negative">
-            {error}
+            {error && !["amount", "categoryId"].includes(error.field ?? "") ? error.message : null}
           </p>
-          <div className="flex items-center justify-between gap-2">
+          <div className={formFooter}>
             {tx ? (
               <Button type="button" variant="ghost" onClick={remove} disabled={pending}>
                 <Trash2Icon /> Delete
               </Button>
             ) : (
-              <span />
+              <Button type="button" variant="ghost" onClick={() => save(true)} disabled={pending || !f.amount}>
+                Save & add another
+              </Button>
             )}
-            <Button type="submit" variant="primary" disabled={pending || !f.amount}>
+            <Button type="submit" variant="primary" className="ml-auto" disabled={pending || !f.amount}>
               Save
             </Button>
           </div>

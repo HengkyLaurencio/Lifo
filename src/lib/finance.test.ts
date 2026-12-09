@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { addMonths, budgetProgress, crossedThreshold, donutSegments, formatIDR, formatIDRCompact, groupDigits, monthEnd, monthOf, parseAmount } from "./finance"
+import { addMonths, budgetProgress, crossedThreshold, donutSegments, formatIDR, formatIDRCompact, evalAmount, groupDigits, isAmountExpression, monthEnd, monthOf, parseAmount } from "./finance"
 
 describe("money", () => {
   it("formats rupiah", () => {
@@ -74,4 +74,31 @@ describe("budget alerts (FN-11)", () => {
     [120_000, 130_000, 100_000, null],
     [90_000, 50_000, 100_000, null],
   ])("%i → %i of %i", (before, after, limit, want) => expect(crossedThreshold(before, after, limit)).toBe(want))
+})
+
+describe("evalAmount (FN-14)", () => {
+  it.each([
+    ["25000", 25000],
+    ["25,000", 25000],
+    ["100.000", 100000],
+    ["25k", 25000],
+    ["25rb", 25000],
+    ["1.5jt", 1500000],
+    ["1,5jt", 1500000],
+    ["2m", 2000000],
+    ["25k+12.5k", 37500],
+    ["25000 + 12000", 37000],
+    ["100k-25k", 75000],
+    ["3x15000", 45000],
+    ["2×12.5k+5k", 30000],
+    ["Rp 50.000", 50000],
+  ])("%s", (text, n) => expect(evalAmount(text)).toBe(n))
+
+  it.each(["", "abc", "25k+", "10k-20k", "0", "1..5", "5/2"])("rejects %j", (text) => expect(evalAmount(text)).toBeNull())
+
+  it("knows a calculation from a plain number", () => {
+    expect(isAmountExpression("25,000")).toBe(false)
+    expect(isAmountExpression("25k")).toBe(true)
+    expect(isAmountExpression("20000+5000")).toBe(true)
+  })
 })

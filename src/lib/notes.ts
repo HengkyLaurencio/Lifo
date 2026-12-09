@@ -142,3 +142,11 @@ export function toggleTask(md: string, n: number) {
   lines[n] = `${m[1]}[${m[2] === " " ? "x" : " "}] ${m[3]}`
   return lines.join("\n")
 }
+
+/** NT-12: starting points for a new note. Event notes start from Meeting. */
+export const NOTE_TEMPLATES = {
+  meeting: "**Agenda**\n- \n\n**Notes**\n- \n\n**Action items**\n- [ ] ",
+  class: "**Topic**\n\n**Key points**\n- \n\n**Questions**\n- ",
+  checklist: "- [ ] ",
+} as const
+export type NoteTemplate = keyof typeof NOTE_TEMPLATES

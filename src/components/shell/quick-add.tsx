@@ -1,17 +1,20 @@
 "use client"
 
-import { CalendarPlusIcon, CheckSquareIcon, NotebookPenIcon, PlusIcon, ReceiptIcon } from "lucide-react"
+import { ArrowRightIcon, CalendarPlusIcon, CheckSquareIcon, NotebookPenIcon, PlusIcon, ReceiptIcon } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { useState, useTransition } from "react"
+import { useEffect, useState, useTransition } from "react"
 import { toast } from "sonner"
 import { EventSheet } from "@/app/(app)/agenda/agenda-client"
 import { TransactionSheet } from "@/app/(app)/finance/finance-client"
-import { saveNote } from "@/app/(app)/notes/actions"
-import { QuickAddTask } from "@/app/(app)/todo/todo-client"
+import { type ComposerOptions, TaskComposer } from "@/app/(app)/todo/task-composer"
+import { grabber, sheetTitle } from "@/components/form"
+import { Segmented } from "@/components/segmented"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
-import { isNetworkError, NOTE_DRAFT } from "@/lib/offline"
+import { addDays } from "@/lib/dates"
+import { NOTE_DRAFT } from "@/lib/offline"
+import { detectKind, type Kind } from "@/lib/universal-input"
 import { cn } from "@/lib/utils"
 import { quickAddData } from "./quick-add-actions"
 
@@ -22,41 +25,102 @@ const ACTIONS = [
   { id: "event", label: "Add event", icon: CalendarPlusIcon, tone: "brand" },
   { id: "note", label: "Write note", icon: NotebookPenIcon, tone: "peach" },
 ] as const
+const KINDS: [Kind, string][] = [
+  ["task", "Task"],
+  ["transaction", "Money"],
+  ["event", "Event"],
+  ["note", "Note"],
+]
 const PAGES = { event: "/agenda?new=1", transaction: "/finance?new=1" }
+/** Other parts of the app (shortcuts, PWA shortcuts) open a form with `window.dispatchEvent(new CustomEvent(ADD_EVENT, { detail: "task" }))`. */
+export const ADD_EVENT = "lifo:add"
 
 type Data = Awaited<ReturnType<typeof quickAddData>>
+const localDate = () => new Date().toLocaleDateString("en-CA")
 
 /**
  * "Add" FAB: orange in the bottom nav (mobile), teal in the bottom-right corner (desktop).
- * Every form opens over the current page; on desktop the sheets show as centered modals.
+ * The sheet starts with one "Type anything…" field (CX-06) that opens the right form already filled in;
+ * every form opens over the current page; on desktop the sheets show as centered modals.
  */
 export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
   const [open, setOpen] = useState(false)
-  const [form, setForm] = useState<"task" | "note" | null>(null)
+  const [text, setText] = useState("")
+  const [picked, setPicked] = useState<Kind | null>(null)
+  const [task, setTask] = useState<{ options: ComposerOptions; text: string } | null>(null)
   const [data, setData] = useState<Data | null>(null)
   const [sheet, setSheet] = useState<"event" | "transaction" | null>(null)
+  const [prefill, setPrefill] = useState<ReturnType<typeof detectKind> | null>(null)
   const [pending, start] = useTransition()
   const router = useRouter()
 
-  const close = () => (setOpen(false), setForm(null))
-  // the event and transaction forms need the user's calendars and accounts, loaded when picked
-  const openSheet = (id: "event" | "transaction") =>
+  const detected = text.trim() ? detectKind(text, data?.today ?? localDate()) : null
+  const kind = picked ?? detected?.kind ?? "task"
+
+  const close = () => {
+    setOpen(false)
+    setTask(null)
+    setText("")
+    setPicked(null)
+  }
+
+  /** Open one form; `from` = the universal input's text, already split up. */
+  const openForm = (id: Kind, from: ReturnType<typeof detectKind> | null) => {
+    if (id === "note") {
+      // NT-13: the full editor, starting from the typed text (the editor restores the new-note draft)
+      if (from?.rest) localStorage.setItem(`${NOTE_DRAFT}new`, JSON.stringify({ title: "", body: from.rest, at: Date.now() }))
+      close()
+      return router.push("/notes/new")
+    }
     start(async () => {
+      let d: Data
       try {
-        const d = await quickAddData()
-        close()
-        if (id === "transaction" && !d.options.wallets.length) {
-          toast("Add an account first")
-          return router.push("/finance")
-        }
-        setData(d)
-        setSheet(id)
+        d = await quickAddData()
       } catch {
-        // offline: the module page is cached with its form
+        // offline: tasks still work (Inbox); the event and transaction forms live on their cached pages
+        if (id === "task") return setTask({ options: { lists: [], labels: [], today: localDate() }, text: from ? text : "" })
         close()
-        router.push(PAGES[id])
+        return router.push(PAGES[id])
       }
+      setData(d)
+      if (id === "task") return setTask({ options: d.task, text: from ? text : "" })
+      if (id === "transaction" && !d.options.wallets.length) {
+        close()
+        toast("Add an account first")
+        return router.push("/finance")
+      }
+      close()
+      setPrefill(from)
+      setSheet(id)
     })
+  }
+
+  useEffect(() => {
+    const onAdd = (e: Event) => {
+      const id = (e as CustomEvent<Kind>).detail
+      setOpen(true)
+      openForm(id, null)
+    }
+    window.addEventListener(ADD_EVENT, onAdd)
+    return () => window.removeEventListener(ADD_EVENT, onAdd)
+  })
+
+  const event = data && {
+    ...data.event,
+    ...(sheet === "event" && prefill?.kind === "event"
+      ? {
+          title: prefill.rest,
+          ...(prefill.date && prefill.time
+            ? {
+                startDate: prefill.date,
+                startTime: prefill.time,
+                endDate: prefill.time >= "23:00" ? addDays(prefill.date, 1) : prefill.date,
+                endTime: `${String((Number(prefill.time.slice(0, 2)) + 1) % 24).padStart(2, "0")}${prefill.time.slice(2)}`,
+              }
+            : {}),
+        }
+      : {}),
+  }
 
   return (
     <>
@@ -73,53 +137,77 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
           <PlusIcon className="size-6" strokeWidth={2} />
         </SheetTrigger>
         <SheetContent side="bottom" className="mx-auto max-w-lg gap-4 px-5 pt-3">
-          <span aria-hidden="true" className="mx-auto h-1 w-10 rounded-full bg-line-strong" />
-          <SheetTitle className="text-xl leading-7 font-bold text-ink">
-            {form === "task" ? "Add task" : form === "note" ? "Write note" : "Add"}
-          </SheetTitle>
-          <SheetDescription className="sr-only">Choose what to add</SheetDescription>
-          {form === "task" ? (
-            <QuickAddTask
+          {grabber}
+          <SheetTitle className={sheetTitle}>{task ? "Add task" : "Add"}</SheetTitle>
+          <SheetDescription className="sr-only">Type anything, or choose what to add</SheetDescription>
+          {task ? (
+            <TaskComposer
+              options={task.options}
+              initialText={task.text}
               listId={null}
               defaultDay="today"
               autoFocus
               onAdded={(queued) => {
-                close()
                 if (!queued) toast.success("Task added")
               }}
             />
-          ) : form === "note" ? (
-            <QuickNote onSaved={close} />
           ) : (
-            <div className="grid grid-cols-2 gap-2">
-              {ACTIONS.map(({ id, label, icon: Icon, tone }) => (
-                <button
-                  key={id}
-                  type="button"
-                  disabled={pending}
-                  onClick={() => (id === "task" || id === "note" ? setForm(id) : openSheet(id))}
-                  className={cn(
-                    "flex h-[52px] items-center gap-2 rounded-md px-2 text-sm font-semibold disabled:opacity-45",
-                    tone === "brand" ? "bg-brand-soft text-brand-ink" : "bg-peach-soft text-peach-ink",
-                  )}
-                >
-                  <span className="grid size-[34px] flex-none place-items-center rounded-full bg-surface">
-                    <Icon className="size-[18px]" strokeWidth={1.75} aria-hidden="true" />
-                  </span>
-                  {label}
-                </button>
-              ))}
-            </div>
+            <>
+              <form
+                className="flex flex-col gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  if (text.trim()) openForm(kind, detected && { ...detected, kind })
+                }}
+              >
+                <div className="flex gap-2">
+                  <Input
+                    aria-label="Type anything"
+                    placeholder="Type anything… e.g. 25k lunch, meeting friday 2pm"
+                    value={text}
+                    maxLength={600}
+                    autoFocus
+                    onChange={(e) => {
+                      setText(e.target.value)
+                      setPicked(null)
+                    }}
+                  />
+                  <Button type="submit" variant="primary" size="icon" aria-label="Continue" disabled={pending || !text.trim()}>
+                    <ArrowRightIcon />
+                  </Button>
+                </div>
+                {detected && <Segmented label="Add as" value={kind} onChange={setPicked} options={KINDS} full />}
+              </form>
+              <div className="grid grid-cols-2 gap-2">
+                {ACTIONS.map(({ id, label, icon: Icon, tone }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    disabled={pending}
+                    onClick={() => openForm(id, null)}
+                    className={cn(
+                      "flex h-[52px] items-center gap-2 rounded-md px-2 text-sm font-semibold disabled:opacity-45",
+                      tone === "brand" ? "bg-brand-soft text-brand-ink" : "bg-peach-soft text-peach-ink",
+                    )}
+                  >
+                    <span className="grid size-[34px] flex-none place-items-center rounded-full bg-surface">
+                      <Icon className="size-[18px]" strokeWidth={1.75} aria-hidden="true" />
+                    </span>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </>
           )}
         </SheetContent>
       </Sheet>
-      {data && (
+      {data && event && (
         <>
           <EventSheet
             key={`event-${sheet === "event"}`}
             open={sheet === "event"}
             onOpenChange={(o) => !o && setSheet(null)}
-            initial={data.event}
+            initial={event}
             calendars={data.calendars}
           />
           <TransactionSheet
@@ -128,55 +216,10 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
             onOpenChange={(o) => !o && setSheet(null)}
             options={data.options}
             today={data.today}
+            prefill={prefill?.kind === "transaction" ? { amount: prefill.amount, note: prefill.rest } : undefined}
           />
         </>
       )}
     </>
-  )
-}
-
-/** NT-01 from the FAB: title and text, saved without leaving the page; "Open" goes to the full editor. */
-function QuickNote({ onSaved }: { onSaved: () => void }) {
-  const [title, setTitle] = useState("")
-  const [body, setBody] = useState("")
-  const [pending, start] = useTransition()
-  const router = useRouter()
-  return (
-    <form
-      className="flex flex-col gap-3"
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (!title.trim() && !body.trim()) return
-        start(async () => {
-          try {
-            const r = await saveNote(null, { title, body })
-            if (!r.ok) return void toast.error(r.error)
-            onSaved()
-            router.refresh()
-            toast.success("Note saved", { action: { label: "Open", onClick: () => router.push(`/notes/${r.id}`) } })
-          } catch (err) {
-            // offline: keep it as the new-note draft; OfflineSync saves it once back online
-            const key = `${NOTE_DRAFT}new`
-            if (!isNetworkError(err) || localStorage.getItem(key)) return void toast.error("Couldn't save the note")
-            localStorage.setItem(key, JSON.stringify({ title, body, at: Date.now() }))
-            onSaved()
-            toast("Saved on this device. It syncs when you're back online.")
-          }
-        })
-      }}
-    >
-      <Input aria-label="Title" placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
-      <textarea
-        aria-label="Note"
-        placeholder="Start writing…"
-        value={body}
-        onChange={(e) => setBody(e.target.value)}
-        rows={6}
-        className="w-full rounded-sm border border-line-strong bg-surface px-4 py-2.5 text-[15px] text-ink placeholder:text-ink-muted focus:border-ring focus:outline-2 focus:outline-offset-1 focus:outline-ring"
-      />
-      <Button type="submit" variant="primary" className="self-end" disabled={pending || (!title.trim() && !body.trim())}>
-        Save note
-      </Button>
-    </form>
   )
 }

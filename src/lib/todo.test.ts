@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { addDays, formatDue, isOverdue, todayIn, zonedToUtc } from "./dates"
-import { parseQuickAdd } from "./quick-add"
+import { parseQuickAdd, withoutToken } from "./quick-add"
 import type { Weekday } from "./agenda"
 import { buildTaskRule, moveItem, nextDue, parseTaskRule, type Repeat, repeatLabel } from "./todo"
 
@@ -17,7 +17,38 @@ describe("parseQuickAdd", () => {
     ["exam dec 20", { title: "exam", dueDate: "2026-12-20", dueTime: null, listName: null, priority: null }],
     ["renew passport 3 jan", { title: "renew passport", dueDate: "2027-01-03", dueTime: null, listName: null, priority: null }],
     ["groceries", { title: "groceries", dueDate: null, dueTime: null, listName: null, priority: null }],
-  ])("%s", (input, expected) => expect(parseQuickAdd(input, today)).toEqual(expected))
+  ])("%s", (input, expected) => expect(parseQuickAdd(input, today)).toMatchObject(expected))
+
+  it.each([
+    ["read next week", "2026-12-14"], // Tuesday → next Monday
+    ["pay tax end of month", "2026-12-31"],
+    ["call bank in 3 days", "2026-12-11"],
+    ["visa in 2 weeks", "2026-12-22"],
+  ])("%s", (input, date) => expect(parseQuickAdd(input, today)).toMatchObject({ dueDate: date }))
+
+  it("repeats", () => {
+    expect(parseQuickAdd("gym every monday 7am", today)).toMatchObject({
+      title: "gym",
+      dueDate: "2026-12-14",
+      dueTime: "07:00",
+      repeat: { repeat: "weekly", days: ["MO"] },
+    })
+    expect(parseQuickAdd("water plants every 3 days", today)).toMatchObject({ dueDate: today, repeat: { repeat: "days", interval: 3 } })
+    expect(parseQuickAdd("rent every month", today).repeat?.repeat).toBe("monthly")
+  })
+
+  it("labels and token positions", () => {
+    const input = "draft intro @thesis tomorrow 2pm #work"
+    const p = parseQuickAdd(input, today)
+    expect(p).toMatchObject({ title: "draft intro", labels: ["thesis"], listName: "work" })
+    expect(p.tokens.map((t) => [t.kind, input.slice(t.start, t.end)])).toEqual([
+      ["label", "@thesis"],
+      ["date", "tomorrow"],
+      ["time", "2pm"],
+      ["list", "#work"],
+    ])
+    expect(withoutToken(input, p.tokens[1])).toBe("draft intro @thesis 2pm #work")
+  })
 
   it("leaves impossible dates and times in the title", () => {
     expect(parseQuickAdd("party feb 31 13pm", today)).toMatchObject({ title: "party feb 31 13pm", dueDate: null, dueTime: null })

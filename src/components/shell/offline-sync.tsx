@@ -5,11 +5,15 @@ import { useEffect } from "react"
 import { toast } from "sonner"
 import { createTransaction } from "@/app/(app)/finance/actions"
 import { saveNote } from "@/app/(app)/notes/actions"
-import { quickAddTask } from "@/app/(app)/todo/actions"
+import { createTask, quickAddTask } from "@/app/(app)/todo/actions"
 import { drainQueue, isNetworkError, NOTE_DRAFT, openDrafts, type Queued } from "@/lib/offline"
 
 const replay = (q: Queued) =>
-  q.kind === "task" ? quickAddTask(q.text, q.listId, q.day, { id: q.id, at: q.at }) : createTransaction(q.input, q.id)
+  q.kind === "task"
+    ? quickAddTask(q.text, q.listId, q.day, { id: q.id, at: q.at })
+    : q.kind === "task-full"
+      ? createTask(q.input, q.id)
+      : createTransaction(q.input, q.id)
 
 /** Note drafts left on this device (written offline, then the editor was closed). Last write wins. */
 async function syncDrafts() {

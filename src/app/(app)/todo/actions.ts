@@ -10,7 +10,7 @@ import { labelIds } from "@/lib/labels-db"
 import { parseQuickAdd } from "@/lib/quick-add"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
-import { nextDue } from "@/lib/todo"
+import { buildTaskRule, nextDue } from "@/lib/todo"
 import { firstIssue } from "@/lib/result"
 
 type Result = { ok: true } | { ok: false; error: string; field?: string }
@@ -105,13 +105,15 @@ export async function quickAddTask(
         dueDate,
         dueTime: p.dueTime,
         priority: p.priority ?? 0,
+        recurrenceRule: p.repeat && dueDate ? buildTaskRule(p.repeat, dueDate) : null,
         position: await nextPosition(tx, list),
       })
       .onConflictDoNothing()
       .returning({ id: tasks.id })
-    if (t && label) {
-      const [labelId] = await labelIds(tx, userId, [label])
-      await tx.insert(taskLabels).values({ taskId: t.id, labelId })
+    const names = label ? [label, ...p.labels] : p.labels
+    if (t && names.length) {
+      const ids = await labelIds(tx, userId, names)
+      await tx.insert(taskLabels).values(ids.map((labelId) => ({ taskId: t.id, labelId })))
     }
     refresh()
     return { ok: true }
@@ -183,29 +185,74 @@ export async function setTaskDone(id: string, done: boolean): Promise<Result> {
   })
 }
 
-const taskInput = z
-  .object({
-    title: z.string().trim().min(1, "Add a title").max(500, "At most 500 characters"),
-    notes: z.string().max(10_000, "Notes are too long").nullable(),
-    dueDate: z.iso.date().nullable(),
-    dueTime: z
-      .string()
-      .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
-      .nullable(),
-    priority: z.number().int().min(0).max(3),
-    listId: z.uuid(),
-    reminderMinutes: z.number().int().min(0).max(10_080).nullable(),
-    recurrenceRule: z
-      .string()
-      .regex(/^FREQ=(DAILY(;INTERVAL=\d{1,3})?|WEEKLY;BYDAY=(SU|MO|TU|WE|TH|FR|SA)(,(SU|MO|TU|WE|TH|FR|SA)){0,6}|MONTHLY;BYMONTHDAY=([1-9]|[12]\d|3[01]))$/)
-      .nullable(),
-    labels: z.array(z.string().trim().min(1).max(30, "Labels have at most 30 characters")).max(10, "At most 10 labels"),
-  })
-  .refine((v) => !v.dueTime || v.dueDate, "Pick a date for the time")
-  .refine((v) => !v.recurrenceRule || v.dueDate, "Pick a date to repeat from")
-  .refine((v) => v.reminderMinutes == null || v.dueTime, "Reminders need a time")
+const taskFields = z.object({
+  title: z.string().trim().min(1, "Add a title").max(500, "At most 500 characters"),
+  notes: z.string().max(10_000, "Notes are too long").nullable(),
+  dueDate: z.iso.date().nullable(),
+  dueTime: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+    .nullable(),
+  priority: z.number().int().min(0).max(3),
+  listId: z.uuid(),
+  reminderMinutes: z.number().int().min(0).max(10_080).nullable(),
+  recurrenceRule: z
+    .string()
+    .regex(/^FREQ=(DAILY(;INTERVAL=\d{1,3})?|WEEKLY;BYDAY=(SU|MO|TU|WE|TH|FR|SA)(,(SU|MO|TU|WE|TH|FR|SA)){0,6}|MONTHLY;BYMONTHDAY=([1-9]|[12]\d|3[01]))$/)
+    .nullable(),
+  labels: z.array(z.string().trim().min(1).max(30, "Labels have at most 30 characters")).max(10, "At most 10 labels"),
+})
+type Fields = Pick<z.infer<typeof taskFields>, "dueDate" | "dueTime" | "recurrenceRule" | "reminderMinutes">
+const consistent = <T extends z.ZodType<Fields>>(s: T) =>
+  s
+    .refine((v) => !v.dueTime || v.dueDate, { message: "Pick a date for the time", path: ["dueTime"] })
+    .refine((v) => !v.recurrenceRule || v.dueDate, { message: "Pick a date to repeat from", path: ["recurrenceRule"] })
+    .refine((v) => v.reminderMinutes == null || v.dueTime, { message: "Reminders need a time", path: ["reminderMinutes"] })
+
+const taskInput = consistent(taskFields)
+const newTaskInput = consistent(
+  taskFields.extend({
+    listId: z.uuid().nullable(),
+    subtasks: z.array(z.string().trim().min(1).max(500, "At most 500 characters")).max(50, "At most 50 subtasks"),
+  }),
+)
 
 export type TaskInput = z.input<typeof taskInput>
+export type NewTaskInput = z.input<typeof newTaskInput>
+
+/**
+ * TD-15/16: a task with every field set in the Add task form. `clientId` makes offline replays idempotent.
+ * No list = Inbox.
+ */
+export async function createTask(input: NewTaskInput, clientId?: string): Promise<Result & { id?: string }> {
+  const { userId, tz } = await context()
+  const v = newTaskInput.safeParse(input)
+  if (!v.success) return firstIssue(v.error)
+  const id = z.uuid().safeParse(clientId).data
+  return withUser(userId, async (tx) => {
+    const { labels, subtasks, listId, ...fields } = v.data
+    let list = listId ? await ownList(tx, listId) : undefined
+    if (listId && !list) return { ok: false, error: "List not found", field: "listId" }
+    if (!list) {
+      const [inbox] = await tx.select({ id: taskLists.id }).from(taskLists).where(eq(taskLists.isInbox, true))
+      list = inbox.id
+    }
+    let position = await nextPosition(tx, list)
+    const [t] = await tx
+      .insert(tasks)
+      .values({ id, userId, listId: list, ...fields, notes: fields.notes?.trim() || null, position: position++ })
+      .onConflictDoNothing()
+      .returning()
+    if (!t) return { ok: true, id } // already synced
+    const ids = await labelIds(tx, userId, labels)
+    if (ids.length) await tx.insert(taskLabels).values(ids.map((labelId) => ({ taskId: t.id, labelId })))
+    if (subtasks.length)
+      await tx.insert(tasks).values(subtasks.map((title) => ({ userId, listId: list, parentTaskId: t.id, title, position: position++ })))
+    await syncReminder(tx, t, tz)
+    refresh()
+    return { ok: true, id: t.id }
+  })
+}
 
 /** TD-02/03/07/08 */
 export async function updateTask(id: string, input: TaskInput): Promise<Result> {

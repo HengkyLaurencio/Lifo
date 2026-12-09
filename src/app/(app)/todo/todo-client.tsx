@@ -14,7 +14,6 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { LabelField } from "@/components/label-field"
 import { WeekdayPicker } from "@/components/weekday-picker"
 import { formatDue, isOverdue } from "@/lib/dates"
-import { OFFLINE_SAVED, orQueue } from "@/lib/offline"
 import { buildTaskRule, moveItem, parseTaskRule, type Repeat, repeatLabel } from "@/lib/todo"
 import { cn } from "@/lib/utils"
 import {
@@ -22,7 +21,6 @@ import {
   createList,
   moveList,
   moveToTomorrow,
-  quickAddTask,
   reorderTasks,
   renameList,
   setListArchived,
@@ -71,72 +69,6 @@ const REPEAT_OPTIONS: [Repeat, string][] = [
   ["monthly", "Monthly"],
   ["days", "Every x days"],
 ]
-
-/** TD-01: one line; the text may carry a date, time, #list and !priority. */
-export function QuickAddTask({
-  listId,
-  defaultDay,
-  onAdded,
-  autoFocus,
-}: {
-  listId: string | null
-  defaultDay: "today" | null
-  onAdded?: (queued: boolean) => void
-  autoFocus?: boolean
-}) {
-  const [text, setText] = useState("")
-  const [day, setDay] = useState<"none" | "today" | "tomorrow">(defaultDay ?? "none")
-  const [error, setError] = useState<string>()
-  const [pending, start] = useTransition()
-  return (
-    <form
-      className="flex flex-col gap-2 rounded-lg bg-surface p-4 shadow-card"
-      onSubmit={(e) => {
-        e.preventDefault()
-        start(async () => {
-          const d = day === "none" ? null : day
-          const r = await orQueue({ kind: "task", text, listId, day: d }, (id, at) => quickAddTask(text, listId, d, { id, at }))
-          if (!r.ok) return setError(r.error)
-          setText("")
-          setError(undefined)
-          if (r.queued) toast(OFFLINE_SAVED)
-          onAdded?.(!!r.queued)
-        })
-      }}
-    >
-      <div className="flex gap-2">
-        <Input
-          aria-label="New task"
-          placeholder="Add a task, e.g. Revise chapter 3 tomorrow 2pm"
-          value={text}
-          maxLength={600}
-          autoFocus={autoFocus}
-          onChange={(e) => setText(e.target.value)}
-          aria-invalid={!!error}
-          aria-describedby="quick-add-hint"
-        />
-        <Button type="submit" variant="primary" disabled={pending || !text.trim()}>
-          <PlusIcon /> Add
-        </Button>
-      </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Segmented
-          label="Due"
-          value={day}
-          onChange={setDay}
-          options={[
-            ["none", "No date"],
-            ["today", "Today"],
-            ["tomorrow", "Tomorrow"],
-          ]}
-        />
-        <p id="quick-add-hint" role={error ? "alert" : undefined} className={error ? "text-xs text-negative" : hint}>
-          {error ?? "Type a date or time, #list, or !3 for Important."}
-        </p>
-      </div>
-    </form>
-  )
-}
 
 /** One task + its detail sheet. */
 export function TaskRow({

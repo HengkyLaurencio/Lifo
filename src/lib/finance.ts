@@ -38,6 +38,44 @@ export function parseAmount(text: string) {
   return Number(digits)
 }
 
+const UNITS: Record<string, number> = { k: 1e3, rb: 1e3, ribu: 1e3, jt: 1e6, juta: 1e6, m: 1e6 }
+
+/** One number: "25k", "1.5jt", "1,5jt", "100,000", "100.000", "12.5". */
+function amountTerm(t: string): number | null {
+  const m = t.match(/^(\d+(?:[.,]\d+)*)(k|rb|ribu|jt|juta|m)?$/)
+  if (!m) return null
+  const [, digits, unit] = m
+  // with a unit, or a separator not followed by exactly 3 digits, the last separator is a decimal point
+  const decimal = unit || !/^\d{1,3}([.,]\d{3})+$/.test(digits)
+  const n = decimal ? Number(digits.replace(/[.,](?=.*[.,])/g, "").replace(",", ".")) : Number(digits.replace(/[.,]/g, ""))
+  return Number.isFinite(n) ? n * (unit ? UNITS[unit] : 1) : null
+}
+
+/**
+ * FN-14: the amount field as a small calculator. "25k+12.5k" → 37,500; "3x15000" → 45,000; "1.5jt" → 1,500,000.
+ * + − × only, left to right with × first; null when the text isn't a positive whole-rupiah amount.
+ */
+export function evalAmount(text: string): number | null {
+  const s = text.toLowerCase().replace(/\s+|idr|rp/g, "").replace(/[−–]/g, "-").replace(/[×*]/g, "x")
+  const parts = s.match(/[+-]?[^+-]+/g)
+  if (!parts || parts.join("") !== s) return null
+  let total = 0
+  for (const part of parts) {
+    let product = part.startsWith("-") ? -1 : 1
+    for (const f of part.replace(/^[+-]/, "").split("x")) {
+      const n = amountTerm(f)
+      if (n == null) return null
+      product *= n
+    }
+    total += product
+  }
+  total = Math.round(total)
+  return total > 0 && total < 1e15 ? total : null
+}
+
+/** True when the text is more than a plain number (so the form shows "= IDR …"). */
+export const isAmountExpression = (text: string) => /[+\-−x×*]|\d\s*(k|rb|ribu|jt|juta|m)\b/i.test(text.trim().replace(/^-/, ""))
+
 /** 25000 → "25,000" while typing. */
 export function groupDigits(n: number | null) {
   return n == null ? "" : n.toLocaleString("en-US")

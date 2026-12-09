@@ -9,7 +9,7 @@ import { buildRule, FREQS, REMINDER_MINUTES, WEEKDAYS } from "@/lib/agenda"
 import { addDays, todayIn, zonedToUtc } from "@/lib/dates"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
-import { syncEventReminders } from "@/lib/agenda-db"
+import { occurrencesBetween, syncEventReminders } from "@/lib/agenda-db"
 import { firstIssue } from "@/lib/result"
 
 type Result = { ok: true } | { ok: false; error: string; field?: string }
@@ -219,4 +219,28 @@ export async function deleteCalendar(id: string): Promise<Result> {
     refresh()
     return { ok: true }
   })
+}
+
+/** AG-13: titles of other events overlapping this time (all-day events don't count). Saving is still allowed. */
+export async function eventOverlaps(
+  input: Pick<EventInput, "startDate" | "startTime" | "endDate" | "endTime" | "allDay">,
+  except?: { eventId: string; originalStart: string | null },
+): Promise<string[]> {
+  const { userId, tz } = await context()
+  const v = z
+    .object({ startDate: z.iso.date(), startTime: z.string().regex(/^\d\d:\d\d$/), endDate: z.iso.date(), endTime: z.string().regex(/^\d\d:\d\d$/), allDay: z.boolean() })
+    .safeParse(input)
+  if (!v.success || v.data.allDay) return []
+  const from = zonedToUtc(v.data.startDate, v.data.startTime, tz)
+  const to = zonedToUtc(v.data.endDate, v.data.endTime, tz)
+  if (to <= from) return []
+  const found = await withUser(userId, (tx) => occurrencesBetween(tx, from, to, tz))
+  return [
+    ...new Set(
+      found
+        .filter((o) => !o.allDay && o.start < to && o.end > from)
+        .filter((o) => !except || o.eventId !== except.eventId || (except.originalStart !== null && o.originalStart?.toISOString() !== except.originalStart))
+        .map((o) => o.title),
+    ),
+  ].slice(0, 3)
 }

@@ -93,7 +93,7 @@ Every create/edit form in every module follows the same pattern.
 | CX-01 | Same layout: title, fields, a Save button pinned to the bottom of the sheet/modal; `Enter` saves single-line forms, `Ctrl/⌘+Enter` saves any form | P0 |
 | CX-02 | Errors show under the field they belong to, not only as a toast | P0 |
 | CX-03 | "Save & add another" keeps the form open with the same defaults (task, transaction, event) | P1 |
-| CX-04 | Closing a form with unsaved input asks "Discard changes?"; an accidentally closed new form reopens with its draft | P1 |
+| CX-04 | Closing a new form with unsaved input keeps it as a draft (toast "Draft kept" with a Discard action); reopening the form restores it | P1 |
 | CX-05 | Defaults follow context and history: the list/view/day/calendar the form was opened from, the last account and calendar used | P1 |
 | CX-06 | One universal input at the top of the + sheet ("Type anything…"): "25k lunch" → transaction, "meeting fri 2pm" → event, other text → task; the detected type is shown and can be switched before saving. Rule-based first, Assistant-backed when it is on | P1 |
 

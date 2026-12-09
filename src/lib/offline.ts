@@ -1,10 +1,12 @@
 // Offline writes (cross-module "Offline" rule): adds made without a connection wait in localStorage
 // and are replayed in order once online. Each item carries a client id, so a replay never duplicates.
 import type { TransactionInput } from "@/app/(app)/finance/actions"
+import type { NewTaskInput } from "@/app/(app)/todo/actions"
 
 type TaskAdd = { kind: "task"; text: string; listId: string | null; day: "today" | "tomorrow" | null }
+type TaskCreate = { kind: "task-full"; input: NewTaskInput }
 type TransactionAdd = { kind: "transaction"; input: TransactionInput }
-type QueuedInput = TaskAdd | TransactionAdd
+type QueuedInput = TaskAdd | TaskCreate | TransactionAdd
 export type Queued = QueuedInput & { id: string; at: number }
 
 const KEY = "lifo:queue"

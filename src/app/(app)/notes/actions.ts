@@ -6,7 +6,7 @@ import { z } from "zod"
 import { withUser } from "@/db"
 import { events, noteImages, noteLabels, notes } from "@/db/schema"
 import { labelIds } from "@/lib/labels-db"
-import { MAX_BODY } from "@/lib/notes"
+import { MAX_BODY, NOTE_TEMPLATES } from "@/lib/notes"
 import { requireUnlocked } from "@/lib/session"
 import { firstIssue } from "@/lib/result"
 
@@ -87,7 +87,10 @@ export async function createEventNote(eventId: string, title: string): Promise<R
     // RLS hides other users' events; the FK check alone would not
     const [e] = await tx.select({ id: events.id }).from(events).where(eq(events.id, v.data.eventId))
     if (!e) return { ok: false, error: "Event not found" }
-    const [n] = await tx.insert(notes).values({ userId, title: v.data.title, eventId: e.id }).returning({ id: notes.id })
+    const [n] = await tx
+      .insert(notes)
+      .values({ userId, title: v.data.title, body: NOTE_TEMPLATES.meeting, eventId: e.id })
+      .returning({ id: notes.id })
     return { ok: true, id: n.id }
   })
 }

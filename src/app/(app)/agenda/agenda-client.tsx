@@ -3,7 +3,7 @@
 import { ListTodoIcon, MoreHorizontalIcon, NotebookPenIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { useState, useTransition } from "react"
+import { useEffect, useState, useTransition } from "react"
 import { toast } from "sonner"
 import { Segmented } from "@/components/segmented"
 import { Button } from "@/components/ui/button"
@@ -18,8 +18,9 @@ import { REMINDER_MINUTES, type Freq, type Weekday } from "@/lib/agenda"
 import { cn } from "@/lib/utils"
 import { createEventNote } from "../notes/actions"
 import { createEventTask } from "../todo/actions"
-import { createEvent, deleteCalendar, deleteEvent, saveCalendar, setCalendarVisible, updateEvent, type Scope } from "./actions"
-import { fieldLabel, grabber, hint, select } from "@/components/form"
+import { createEvent, deleteCalendar, deleteEvent, eventOverlaps, saveCalendar, setCalendarVisible, updateEvent, type Scope } from "./actions"
+import { fieldLabel, formFooter, grabber, hint, select, sheetBody } from "@/components/form"
+import { lastUsed, rememberLast, useFormDraft } from "@/components/use-form-draft"
 
 export type EventForm = {
   title: string
@@ -54,6 +55,12 @@ export type CalendarOption = { id: string; name: string; tone: "brand" | "peach"
 
 // the Segmented look, for multi-select toggles
 const track = "flex flex-wrap gap-1 rounded-[22px] bg-sunken p-1"
+const DURATIONS = [
+  [30, "30 min"],
+  [60, "1 hour"],
+  [90, "1.5 hours"],
+  [120, "2 hours"],
+] as const
 const pill =
   "h-9 flex-1 rounded-full px-2 text-sm font-semibold whitespace-nowrap text-ink-muted transition-colors duration-150 aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-card"
 const FREQ_LABELS: [Freq, string][] = [
@@ -140,11 +147,36 @@ export function EventSheet({
   calendars: CalendarOption[]
   event?: EventView
 }) {
-  const [f, setF] = useState(initial)
+  // CX-05: the calendar used last on this device
+  const fresh = () => {
+    const last = lastUsed("calendar")
+    return !event && calendars.some((c) => c.id === last) ? { ...initial, calendarId: last! } : initial
+  }
+  const [f, setF] = useState(fresh)
   const [error, setError] = useState<string>()
   const [asking, setAsking] = useState<"save" | "delete" | null>(null)
+  const [overlaps, setOverlaps] = useState<string[]>([])
   const [pending, start] = useTransition()
-  const set = (patch: Partial<EventForm>) => setF({ ...f, ...patch })
+  const set = (patch: Partial<EventForm>) => (setF({ ...f, ...patch }), setError(undefined))
+  const dirty = !event && JSON.stringify(f) !== JSON.stringify(fresh())
+  // CX-04: a new event that was closed unsaved reopens with its draft (not when it came prefilled)
+  const draft = useFormDraft(event || initial.title ? null : "event", open, f, dirty, setF)
+
+  // AG-13: warn about other events at the same time, without blocking the save
+  useEffect(() => {
+    if (!open || f.allDay) return
+    const t = setTimeout(() => {
+      eventOverlaps(f, event && { eventId: event.eventId, originalStart: event.originalStart }).then(setOverlaps, () => setOverlaps([]))
+    }, 400)
+    return () => clearTimeout(t)
+  }, [open, f, event])
+
+  /** AG-12: the end follows the picked duration. */
+  const setDuration = (minutes: number) => {
+    const end = fromFloating(floating(f.startDate, f.startTime) + minutes * 60_000)
+    set({ endDate: end.date, endTime: end.time })
+  }
+  const duration = f.allDay ? null : (floating(f.endDate, f.endTime) - floating(f.startDate, f.startTime)) / 60_000
 
   // moving the start keeps the duration
   const moveStart = (patch: Partial<Pick<EventForm, "startDate" | "startTime">>) => {
@@ -155,25 +187,32 @@ export function EventSheet({
     setF({ ...next, endDate: f.allDay ? addDays(next.startDate, daysBetween(f.startDate, f.endDate)) : end.date, endTime: f.allDay ? f.endTime : end.time })
   }
 
-  const run = (fn: () => Promise<{ ok: boolean; error?: string }>, done: string) =>
+  const run = (fn: () => Promise<{ ok: boolean; error?: string }>, done: string, another = false) =>
     start(async () => {
       const r = await fn()
-      if (!r.ok) {
-        setAsking(null)
-        return setError(r.error)
-      }
       setAsking(null)
-      onOpenChange(false)
+      if (!r.ok) return setError(r.error)
+      rememberLast("calendar", f.calendarId)
+      draft.clear()
       toast.success(done)
+      // CX-03: same day and calendar for the next one
+      if (another) setF({ ...initial, calendarId: f.calendarId, title: "", location: "", description: "" })
+      else onOpenChange(false)
     })
 
-  const save = (scope: Scope) =>
-    run(() => (event ? updateEvent(event.eventId, f, scope, event.originalStart) : createEvent(f)), event ? "Event saved" : "Event added")
+  const save = (scope: Scope, another = false) =>
+    run(() => (event ? updateEvent(event.eventId, f, scope, event.originalStart) : createEvent(f)), event ? "Event saved" : "Event added", another)
   const remove = (scope: Scope) => event && run(() => deleteEvent(event.eventId, scope, event.originalStart), "Event deleted")
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className="mx-auto max-h-[90dvh] max-w-lg gap-4 overflow-y-auto px-5 pt-3">
+    <Sheet
+      open={open}
+      onOpenChange={(o) => {
+        if (!o) draft.onClose()
+        onOpenChange(o)
+      }}
+    >
+      <SheetContent side="bottom" className={sheetBody}>
         {grabber}
         <SheetTitle className="text-xl leading-7 font-bold text-ink">{event ? "Edit event" : "New event"}</SheetTitle>
         <SheetDescription className="sr-only">Title, time, repeat and reminders</SheetDescription>
@@ -183,6 +222,9 @@ export function EventSheet({
             e.preventDefault()
             if (event?.recurring && event.originalStart) setAsking("save")
             else save("all")
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !event?.recurring) save("all")
           }}
         >
           <label className="flex flex-col gap-1.5">
@@ -219,6 +261,20 @@ export function EventSheet({
               </label>
             )}
           </div>
+          {!f.allDay && (
+            <div role="group" aria-label="Duration" className={track}>
+              {DURATIONS.map(([m, label]) => (
+                <button key={m} type="button" aria-pressed={duration === m} className={pill} onClick={() => setDuration(m)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {overlaps.length > 0 && !f.allDay && (
+            <p className={hint} role="status">
+              Overlaps with {overlaps.join(", ")}
+            </p>
+          )}
           <label className="flex flex-col gap-1.5">
             <span className={fieldLabel}>Location or link</span>
             <Input value={f.location} maxLength={500} onChange={(e) => set({ location: e.target.value })} />
@@ -289,15 +345,17 @@ export function EventSheet({
           <p role="alert" className="min-h-4 text-xs text-negative">
             {error}
           </p>
-          <div className="flex items-center justify-between gap-2">
+          <div className={formFooter}>
             {event ? (
               <Button type="button" variant="ghost" onClick={() => setAsking("delete")} disabled={pending}>
                 <Trash2Icon /> Delete
               </Button>
             ) : (
-              <span />
+              <Button type="button" variant="ghost" onClick={() => save("all", true)} disabled={pending || !f.title.trim()}>
+                Save & add another
+              </Button>
             )}
-            <Button type="submit" variant="primary" disabled={pending || !f.title.trim()}>
+            <Button type="submit" variant="primary" className="ml-auto" disabled={pending || !f.title.trim()}>
               Save
             </Button>
           </div>
