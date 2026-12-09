@@ -51,3 +51,35 @@ export function canConfirm(due: string, today: string) {
 export function reminderDates(due: string, daysBefore: number) {
   return [...new Set([addDays(due, -daysBefore), due])]
 }
+
+export type SpendRow = { note: string | null; amount: number; occurredOn: string; walletId: string; categoryId: string | null }
+
+/**
+ * SB-10: expenses with the same note and amount that came back every week or every month
+ * (at least twice), and that no subscription covers yet. Newest-first suggestions.
+ */
+export function suggestSubscriptions(rows: SpendRow[], subscriptionNames: string[], today: string) {
+  const known = new Set(subscriptionNames.map((n) => n.trim().toLowerCase()))
+  const groups = new Map<string, SpendRow[]>()
+  for (const r of rows) {
+    const name = r.note?.trim()
+    if (!name || known.has(name.toLowerCase())) continue
+    const key = `${name.toLowerCase()}|${r.amount}`
+    groups.set(key, [...(groups.get(key) ?? []), r])
+  }
+  const out: { name: string; amount: number; cycleUnit: CycleUnit; nextBillingDate: string; walletId: string; categoryId: string | null; times: number }[] = []
+  for (const g of groups.values()) {
+    if (g.length < 2) continue
+    const dates = [...new Set(g.map((r) => r.occurredOn))].sort()
+    if (dates.length < 2) continue
+    const gaps = dates.slice(1).map((d, i) => daysBetween(dates[i], d))
+    const unit: CycleUnit | null = gaps.every((n) => n >= 26 && n <= 35) ? "month" : gaps.every((n) => n >= 6 && n <= 8) ? "week" : null
+    if (!unit) continue
+    const last = dates.at(-1)!
+    let next = nextBillingDate(last, unit, 1, Number(last.slice(8)))
+    while (next < today) next = nextBillingDate(next, unit, 1, Number(last.slice(8)))
+    const latest = g.find((r) => r.occurredOn === last)!
+    out.push({ name: latest.note!.trim(), amount: latest.amount, cycleUnit: unit, nextBillingDate: next, walletId: latest.walletId, categoryId: latest.categoryId, times: dates.length })
+  }
+  return out.sort((a, b) => b.nextBillingDate.localeCompare(a.nextBillingDate))
+}

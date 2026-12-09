@@ -24,6 +24,7 @@ import {
   type CategoryIcon as IconName,
   type WalletType,
 } from "@/lib/finance"
+import { shrinkPhoto } from "@/lib/photo"
 import { cn } from "@/lib/utils"
 import {
   copyBudgets,
@@ -682,17 +683,6 @@ function CategoryForm({ category, onDone }: { category?: CategoryOption; onDone:
       </Button>
     </form>
   )
-}
-
-/** Longest side 1280 px, JPEG: a receipt stays readable at ~150 KB. */
-async function shrinkPhoto(file: File) {
-  const img = await createImageBitmap(file)
-  const scale = Math.min(1, 1280 / Math.max(img.width, img.height))
-  const canvas = document.createElement("canvas")
-  canvas.width = Math.round(img.width * scale)
-  canvas.height = Math.round(img.height * scale)
-  canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height)
-  return canvas.toDataURL("image/jpeg", 0.7)
 }
 
 /** FN-09: one receipt photo per transaction (camera on phones). */

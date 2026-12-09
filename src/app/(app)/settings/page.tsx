@@ -1,7 +1,7 @@
-import { desc, eq } from "drizzle-orm"
+import { desc, eq, sql } from "drizzle-orm"
 import type { Metadata } from "next"
-import { db } from "@/db"
-import { passkeys, sessions } from "@/db/schema"
+import { db, withUser } from "@/db"
+import { labels, noteLabels, passkeys, sessions, taskLabels } from "@/db/schema"
 import { Avatar } from "@/components/avatar"
 import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { deviceLabel } from "@/lib/device"
@@ -9,7 +9,7 @@ import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { DeleteAccount, ExportData } from "./data-settings"
 import { NotificationSettings } from "./notification-settings"
-import { BiometricSwitch, ChangePin, DeviceList, NicknameForm, RegionalForm, SignOutButton, ThemeForm, TodayForm } from "./settings-forms"
+import { BiometricSwitch, ChangePin, DeviceList, LabelManager, NicknameForm, RegionalForm, SignOutButton, ThemeForm, TodayForm } from "./settings-forms"
 
 export const metadata: Metadata = { title: "Settings · Lifo" }
 
@@ -22,6 +22,17 @@ export default async function SettingsPage() {
     .leftJoin(passkeys, eq(passkeys.sessionId, sessions.id))
     .where(eq(sessions.userId, userId))
     .orderBy(desc(sessions.lastSeenAt))
+
+  const labelRows = await withUser(userId, (tx) =>
+    tx
+      .select({
+        id: labels.id,
+        name: labels.name,
+        uses: sql<number>`(select count(*) from ${taskLabels} where ${taskLabels.labelId} = ${labels.id}) + (select count(*) from ${noteLabels} where ${noteLabels.labelId} = ${labels.id})`.mapWith(Number),
+      })
+      .from(labels)
+      .orderBy(sql`lower(${labels.name})`),
+  )
 
   return (
     <>
@@ -47,6 +58,9 @@ export default async function SettingsPage() {
         </Card>
         <Card title="Today">
           <TodayForm target={settings.weeklyTaskTarget} hideBalance={settings.hideBalance} />
+        </Card>
+        <Card title="Labels">
+          <LabelManager labels={labelRows} />
         </Card>
         <Card title="Notifications">
           <NotificationSettings

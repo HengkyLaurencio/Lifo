@@ -4,7 +4,7 @@ import { and, eq, isNotNull, isNull, sql } from "drizzle-orm"
 import { refresh } from "next/cache"
 import { z } from "zod"
 import { withUser } from "@/db"
-import { events, noteLabels, notes } from "@/db/schema"
+import { events, noteImages, noteLabels, notes } from "@/db/schema"
 import { labelIds } from "@/lib/labels-db"
 import { MAX_BODY } from "@/lib/notes"
 import { requireUnlocked } from "@/lib/session"
@@ -117,4 +117,17 @@ export async function setNoteTone(id: string, tone: string): Promise<Result> {
   await withUser(userId, (tx) => tx.update(notes).set({ tone: v.data, updatedAt: sql`${notes.updatedAt}` }).where(eq(notes.id, id)))
   refresh()
   return { ok: true }
+}
+
+/** NT-11: store a photo for a note (resized on the device); the editor puts its markdown in the body. */
+export async function addNoteImage(noteId: string, dataUrl: string): Promise<Result & { id?: string }> {
+  const { userId } = await requireUnlocked()
+  if (!z.uuid().safeParse(noteId).success) return { ok: false, error: "Note not found" }
+  if (dataUrl.length > 700_000 || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(dataUrl)) return { ok: false, error: "That photo can't be added" }
+  return withUser(userId, async (tx) => {
+    const [n] = await tx.select({ id: notes.id }).from(notes).where(and(eq(notes.id, noteId), isNull(notes.deletedAt)))
+    if (!n) return { ok: false, error: "Note not found" }
+    const [img] = await tx.insert(noteImages).values({ userId, noteId, data: dataUrl }).returning({ id: noteImages.id })
+    return { ok: true, id: img.id }
+  })
 }

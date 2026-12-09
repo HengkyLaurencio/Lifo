@@ -4,7 +4,7 @@ import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lt, sql } from "driz
 import { refresh } from "next/cache"
 import { z } from "zod"
 import { type Tx, withUser } from "@/db"
-import { notifications, taskLabels, taskLists, tasks } from "@/db/schema"
+import { events, notifications, taskLabels, taskLists, tasks } from "@/db/schema"
 import { addDays, formatDue, todayIn, zonedToUtc } from "@/lib/dates"
 import { labelIds } from "@/lib/labels-db"
 import { parseQuickAdd } from "@/lib/quick-add"
@@ -374,4 +374,25 @@ export async function reorderTasks(listId: string, ids: string[]): Promise<Resul
   })
   refresh()
   return { ok: true }
+}
+
+/** TD-14: a prep task in the Inbox, linked to the event and due on the occurrence's day. */
+export async function createEventTask(eventId: string, date: string): Promise<Result> {
+  const { userId } = await requireUnlocked()
+  if (!z.uuid().safeParse(eventId).success || !z.iso.date().safeParse(date).success) return { ok: false, error: "Event not found" }
+  return withUser(userId, async (tx) => {
+    const [e] = await tx.select({ title: events.title }).from(events).where(eq(events.id, eventId))
+    if (!e) return { ok: false, error: "Event not found" }
+    const [inbox] = await tx.select({ id: taskLists.id }).from(taskLists).where(eq(taskLists.isInbox, true))
+    await tx.insert(tasks).values({
+      userId,
+      listId: inbox.id,
+      eventId,
+      title: `Prepare: ${e.title}`.slice(0, 500),
+      dueDate: date,
+      position: await nextPosition(tx, inbox.id),
+    })
+    refresh()
+    return { ok: true }
+  })
 }

@@ -1,6 +1,6 @@
 "use client"
 
-import { MoreHorizontalIcon, NotebookPenIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { ListTodoIcon, MoreHorizontalIcon, NotebookPenIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useState, useTransition } from "react"
@@ -17,6 +17,7 @@ import { addDays, daysBetween } from "@/lib/dates"
 import { REMINDER_MINUTES, type Freq, type Weekday } from "@/lib/agenda"
 import { cn } from "@/lib/utils"
 import { createEventNote } from "../notes/actions"
+import { createEventTask } from "../todo/actions"
 import { createEvent, deleteCalendar, deleteEvent, saveCalendar, setCalendarVisible, updateEvent, type Scope } from "./actions"
 
 export type EventForm = {
@@ -510,6 +511,21 @@ function EventNotes({ event }: { event: EventView }) {
         }
       >
         <NotebookPenIcon /> Write note
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        className="self-start"
+        disabled={pending}
+        onClick={() =>
+          start(async () => {
+            const r = await createEventTask(event.eventId, event.form.startDate)
+            if (!r.ok) return void toast.error(r.error)
+            toast.success("Prep task added to Inbox", { action: { label: "Open Todo", onClick: () => router.push("/todo?view=upcoming") } })
+          })
+        }
+      >
+        <ListTodoIcon /> Add prep task
       </Button>
     </div>
   )

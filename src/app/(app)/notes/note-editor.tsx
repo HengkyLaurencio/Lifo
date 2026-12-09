@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowLeftIcon, BoldIcon, CalendarDaysIcon, ItalicIcon, LinkIcon, ListChecksIcon, ListIcon, ListOrderedIcon, PinIcon, Trash2Icon } from "lucide-react"
+import { ArrowLeftIcon, BoldIcon, CalendarDaysIcon, ImageIcon, ItalicIcon, LinkIcon, ListChecksIcon, ListIcon, ListOrderedIcon, PinIcon, Trash2Icon } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState, useTransition } from "react"
@@ -9,11 +9,12 @@ import { LabelField } from "@/components/label-field"
 import { Markdown } from "@/components/markdown"
 import { Segmented } from "@/components/segmented"
 import { Button, buttonVariants } from "@/components/ui/button"
-import { MAX_BODY, prefixLines, toggleTask, wrapSelection } from "@/lib/notes"
+import { imageMarkdown, MAX_BODY, prefixLines, toggleTask, wrapSelection } from "@/lib/notes"
+import { shrinkPhoto } from "@/lib/photo"
 import { NOTE_DRAFT, openDrafts } from "@/lib/offline"
 import { cn } from "@/lib/utils"
 import { quickAddTask } from "../todo/actions"
-import { saveNote, setNoteDeleted, setNoteLabels, setNotePinned, setNoteTone } from "./actions"
+import { addNoteImage, saveNote, setNoteDeleted, setNoteLabels, setNotePinned, setNoteTone } from "./actions"
 
 type Content = { title: string; body: string }
 type Tone = "none" | "brand" | "peach"
@@ -86,6 +87,7 @@ export function NoteEditor({
   const queue = useRef(Promise.resolve())
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const area = useRef<HTMLTextAreaElement>(null)
+  const photoRef = useRef<HTMLInputElement>(null)
 
   // saves run one after another, so a new note is created once
   const flush = () => {
@@ -230,6 +232,43 @@ export function NoteEditor({
             <Button variant="ghost" size="icon" className={tool} aria-label="Checklist" onClick={() => edit((t, s, e) => prefixLines(t, s, e, "task"))}>
               <ListChecksIcon />
             </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className={tool}
+              aria-label={hasId ? "Photo" : "Photo (type something first to save the note)"}
+              disabled={!hasId || busy}
+              onClick={() => photoRef.current?.click()}
+            >
+              <ImageIcon />
+            </Button>
+            <input
+              ref={photoRef}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                e.target.value = ""
+                if (!file) return
+                start(async () => {
+                  try {
+                    const r = await addNoteImage(idRef.current!, await shrinkPhoto(file))
+                    if (!r.ok || !r.id) return void toast.error(r.ok ? "Couldn't add the photo" : r.error)
+                    // the latest text: the user may have typed while the photo uploaded
+                    const cur = latest.current
+                    const el = area.current
+                    const at = el ? el.selectionStart : cur.body.length
+                    const head = cur.body.slice(0, at)
+                    const md = `${head && !head.endsWith("\n") ? "\n" : ""}${imageMarkdown(r.id)}\n`
+                    change({ ...cur, body: head + md + cur.body.slice(at) })
+                    requestAnimationFrame(() => el?.setSelectionRange(at + md.length, at + md.length))
+                  } catch {
+                    toast.error("Couldn't read that photo")
+                  }
+                })
+              }}
+            />
             <Button variant="ghost" size="icon" className={tool} aria-label="Link" onClick={() => edit(link)}>
               <LinkIcon />
             </Button>

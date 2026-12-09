@@ -17,3 +17,10 @@ export function percentChange(now: number, prev: number) {
   if (!prev) return null
   return Math.round(((now - prev) / Math.abs(prev)) * 100)
 }
+
+/** TY-12: "+3 vs the week before" style change; null when the week before had nothing to compare. */
+export function weekChange(now: number, before: number) {
+  if (!before) return null
+  const diff = now - before
+  return { diff, pct: Math.round((diff / before) * 100) }
+}

@@ -286,3 +286,63 @@ export async function copyBudgets(monthStart: string): Promise<Result> {
   refresh()
   return { ok: true }
 }
+
+const importInput = z.object({
+  walletId: z.uuid("Pick an account"),
+  expenseCategoryId: z.uuid("Pick a category for spending"),
+  incomeCategoryId: z.uuid("Pick a category for income"),
+  rows: z
+    .array(
+      z.object({
+        occurredOn: z.iso.date(),
+        amount: z.number().int().min(1).max(MAX),
+        type: z.enum(["expense", "income"]),
+        note: z.string().trim().max(500),
+      }),
+    )
+    .min(1, "No rows to import")
+    .max(2000, "At most 2,000 rows at a time"),
+})
+
+/**
+ * FN-12: transactions parsed from a bank statement CSV on the device. A row the account already has
+ * (same date, type, amount and note) is skipped, so importing the same file twice adds nothing.
+ */
+export async function importStatement(input: z.input<typeof importInput>): Promise<Result & { added?: number; duplicates?: number }> {
+  const { userId } = await requireUnlocked()
+  const v = importInput.safeParse(input)
+  if (!v.success) return { ok: false, error: v.error.issues[0].message }
+  const { walletId, expenseCategoryId, incomeCategoryId, rows } = v.data
+  return withUser(userId, async (tx) => {
+    if (!(await ownWallet(tx, walletId))) return { ok: false, error: "Account not found" }
+    if ((await ownCategory(tx, expenseCategoryId)) !== "expense" || (await ownCategory(tx, incomeCategoryId)) !== "income")
+      return { ok: false, error: "Category not found" }
+    const dates = rows.map((r) => r.occurredOn).sort()
+    const existing = await tx
+      .select({ occurredOn: transactions.occurredOn, type: transactions.type, amount: transactions.amount, note: transactions.note })
+      .from(transactions)
+      .where(and(eq(transactions.walletId, walletId), isNull(transactions.deletedAt), sql`${transactions.occurredOn} between ${dates[0]} and ${dates.at(-1)}`))
+    const key = (r: { occurredOn: string; type: string; amount: number; note: string | null }) => `${r.occurredOn}|${r.type}|${r.amount}|${r.note ?? ""}`
+    const seen = new Set(existing.map(key))
+    const fresh = rows.filter((r) => {
+      const k = key({ ...r, note: r.note || null })
+      if (seen.has(k)) return false
+      seen.add(k)
+      return true
+    })
+    if (fresh.length)
+      await tx.insert(transactions).values(
+        fresh.map((r) => ({
+          userId,
+          walletId,
+          type: r.type,
+          amount: r.amount,
+          categoryId: r.type === "expense" ? expenseCategoryId : incomeCategoryId,
+          occurredOn: r.occurredOn,
+          note: r.note || null,
+        })),
+      )
+    refresh()
+    return { ok: true, added: fresh.length, duplicates: rows.length - fresh.length }
+  })
+}

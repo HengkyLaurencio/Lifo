@@ -12,6 +12,7 @@ import { formOptions, transactionRows } from "@/lib/finance-db"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { NewTransactionButton, TransactionRow, type TxView } from "../finance-client"
+import { ImportStatementButton } from "../import-statement"
 import { FinanceNav } from "../parts"
 
 export const metadata: Metadata = { title: "Transactions · Lifo" }
@@ -69,7 +70,12 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
       </PageHeader>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <FinanceNav current="/finance/transactions" />
-        {data.options.wallets.length > 0 && <NewTransactionButton options={data.options} today={today} />}
+        {data.options.wallets.length > 0 && (
+          <div className="flex items-center gap-2">
+            <ImportStatementButton options={data.options} />
+            <NewTransactionButton options={data.options} today={today} />
+          </div>
+        )}
       </div>
       <form
         action="/finance/transactions"

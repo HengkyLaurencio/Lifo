@@ -7,28 +7,35 @@ const MD_MARKS = /(\*\*|__|\*|_|`|^#+\s+|^\s*(?:[-*+]|\d+\.)\s+(?:\[[ xX]\]\s?)?
 
 /** Markdown → plain text for titles and excerpts. */
 export function plain(md: string) {
-  return md.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(MD_MARKS, "")
+  return md.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(MD_MARKS, "")
 }
 
 /** Empty title → the first non-empty line of the body. */
 export function displayTitle(title: string | null, body: string) {
   const t = title?.trim()
   if (t) return t
-  const line = body.split("\n").find((l) => l.trim())
-  return line ? plain(line).trim().slice(0, 80) || "Untitled" : "Untitled"
+  const line = body.split("\n").find((l) => plain(l).trim())
+  return line ? plain(line).trim().slice(0, 80) : "Untitled"
 }
 
 /** Card preview: the body as one line of plain text, minus the line used as the title. */
 export function excerpt(title: string | null, body: string) {
-  const lines = body.split("\n").filter((l) => l.trim())
+  const lines = body.split("\n").filter((l) => plain(l).trim())
   return (title?.trim() ? lines : lines.slice(1)).map(plain).join(" ").replace(/\s+/g, " ").trim().slice(0, 240)
 }
 
 export type Inline = { t: "text" | "b" | "i"; text: string } | { t: "link"; text: string; href: string }
 export type Task = { checked: boolean; text: string; parts: Inline[]; line: number }
-export type Block = { t: "p"; lines: Inline[][] } | { t: "ul" | "ol"; items: Inline[][] } | { t: "task"; items: Task[] }
+export type Block =
+  | { t: "p"; lines: Inline[][] }
+  | { t: "ul" | "ol"; items: Inline[][] }
+  | { t: "task"; items: Task[] }
+  | { t: "img"; alt: string; src: string }
 
 /** NT-08: a checklist line, "- [ ] eggs" / "- [x] eggs". */
+/** NT-11: only photos stored with the note, never outside URLs (no tracking pixels). */
+const IMAGE_LINE = /^\s*!\[([^\]]*)\]\((\/api\/note-images\/[0-9a-f-]{36})\)\s*$/i
+export const imageMarkdown = (id: string) => `![photo](/api/note-images/${id})`
 const TASK_LINE = /^(\s*[-*+]\s+)\[( |x|X)\]\s?(.*)$/
 
 const SAFE_URL = /^(https?:\/\/|mailto:)/i
@@ -52,6 +59,11 @@ export function parseInline(s: string): Inline[] {
 export function parseMarkdown(md: string): Block[] {
   const blocks: Block[] = []
   for (const [n, line] of md.split("\n").entries()) {
+    const img = line.match(IMAGE_LINE)
+    if (img) {
+      blocks.push({ t: "img", alt: img[1], src: img[2] })
+      continue
+    }
     const task = line.match(TASK_LINE)
     if (task) {
       const item = { checked: task[2] !== " ", text: task[3], parts: parseInline(task[3]), line: n }

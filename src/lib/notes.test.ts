@@ -89,3 +89,17 @@ describe("checklists (NT-08)", () => {
     expect(excerpt("List", "- [ ] eggs\n- [x] milk")).toBe("eggs milk")
   })
 })
+
+describe("images (NT-11)", () => {
+  const id = "01a258a9-135d-7cf2-93d1-b438ac2b3ebb"
+  it("renders only the note's own photos", () => {
+    expect(parseMarkdown(`Board\n![photo](/api/note-images/${id})`)).toEqual([
+      { t: "p", lines: [[{ t: "text", text: "Board" }]] },
+      { t: "img", alt: "photo", src: `/api/note-images/${id}` },
+    ])
+    expect(parseMarkdown("![x](https://tracker.example/p.gif)")[0].t).toBe("p")
+  })
+  it("leaves images out of titles and excerpts", () => {
+    expect(displayTitle(null, `![photo](/api/note-images/${id})\nWhiteboard`)).toBe("Whiteboard")
+  })
+})

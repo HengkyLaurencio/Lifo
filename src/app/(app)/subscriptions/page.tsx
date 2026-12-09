@@ -1,17 +1,17 @@
-import { and, asc, desc, eq, isNull } from "drizzle-orm"
-import { RepeatIcon } from "lucide-react"
+import { and, asc, desc, eq, gte, isNull } from "drizzle-orm"
+import { RepeatIcon, SparklesIcon } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { EmptyState } from "@/components/empty-state"
 import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { buttonVariants } from "@/components/ui/button"
 import { withUser } from "@/db"
-import { categories, subscriptionCharges, subscriptions, wallets } from "@/db/schema"
-import { formatDue, todayIn } from "@/lib/dates"
+import { categories, subscriptionCharges, subscriptions, transactions, wallets } from "@/db/schema"
+import { addDays, formatDue, todayIn } from "@/lib/dates"
 import { formatIDR, formatIDRCompact } from "@/lib/finance"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
-import { canConfirm, cycleLabel, dueChip, monthlyCost, dueOf } from "@/lib/subscriptions"
+import { canConfirm, cycleLabel, dueChip, monthlyCost, dueOf, suggestSubscriptions } from "@/lib/subscriptions"
 import { FinanceNav } from "../finance/parts"
 import { NewSubscriptionButton, SubscriptionRow, type SubForm, type SubView } from "./subscriptions-client"
 
@@ -25,6 +25,17 @@ export default async function SubscriptionsPage() {
   const today = todayIn(timezone)
   const data = await withUser(userId, async (tx) => ({
     subs: await tx.select().from(subscriptions),
+    // SB-10: the last ~4 months of named expenses, to spot repeating charges
+    spending: await tx
+      .select({
+        note: transactions.note,
+        amount: transactions.amount,
+        occurredOn: transactions.occurredOn,
+        walletId: transactions.walletId,
+        categoryId: transactions.categoryId,
+      })
+      .from(transactions)
+      .where(and(isNull(transactions.deletedAt), eq(transactions.type, "expense"), gte(transactions.occurredOn, addDays(today, -125)))),
     // SB-07: billing history, newest first (pending ones also decide which bill is open)
     charges: await tx
       .select({
@@ -127,6 +138,8 @@ export default async function SubscriptionsPage() {
     trialEndsOn: "",
   }
 
+  const suggestions = suggestSubscriptions(data.spending, data.subs.map((s) => s.name), today).slice(0, 3)
+
   return (
     <>
       {header}
@@ -143,6 +156,40 @@ export default async function SubscriptionsPage() {
             </span>
           </section>
           {data.wallets.length > 0 && <NewSubscriptionButton choices={choices} today={today} initial={initial} />}
+          {data.wallets.length > 0 && suggestions.length > 0 && (
+            <section aria-labelledby="suggest-title" className="rounded-lg bg-surface p-5 shadow-card">
+              <h2 id="suggest-title" className="flex items-center gap-1.5 text-base leading-6 font-bold">
+                <SparklesIcon className="size-[18px] text-brand-ink" strokeWidth={1.75} aria-hidden="true" />
+                Looks like a subscription
+              </h2>
+              <ul className="mt-2 flex flex-col">
+                {suggestions.map((g) => (
+                  <li key={`${g.name}:${g.amount}`} className="flex min-h-14 items-center gap-3 border-b border-line py-2 last:border-0">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold">{g.name}</p>
+                      <p className="text-xs leading-4 text-ink-muted tabular-nums">
+                        {formatIDR(g.amount)} · {cycleLabel(g.cycleUnit, 1)} · paid {g.times} times
+                      </p>
+                    </div>
+                    <NewSubscriptionButton
+                      choices={choices}
+                      today={today}
+                      label="Add"
+                      initial={{
+                        ...initial,
+                        name: g.name,
+                        amount: g.amount,
+                        cycleUnit: g.cycleUnit,
+                        nextBillingDate: g.nextBillingDate,
+                        walletId: data.wallets.some((w) => w.id === g.walletId) ? g.walletId : initial.walletId,
+                        categoryId: g.categoryId ?? initial.categoryId,
+                      }}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
         <section aria-labelledby="subs-title" className="rounded-lg bg-surface px-5 pt-4 pb-1 shadow-card">
           <h2 id="subs-title" className="text-base leading-6 font-bold">

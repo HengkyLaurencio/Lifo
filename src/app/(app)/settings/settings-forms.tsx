@@ -1,6 +1,6 @@
 "use client"
 
-import { FingerprintIcon, LogOutIcon, MonitorSmartphoneIcon } from "lucide-react"
+import { FingerprintIcon, LogOutIcon, MonitorSmartphoneIcon, Trash2Icon } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useEffect, useState, useTransition } from "react"
 import { toast } from "sonner"
@@ -15,8 +15,9 @@ import { biometricSupported, enableBiometric } from "@/lib/biometric"
 import { formatDateTime } from "@/lib/format"
 import { tellServiceWorker } from "@/lib/offline"
 import { pinSchema } from "@/lib/pin"
+import { cn } from "@/lib/utils"
 import { changePin } from "../../(auth)/actions"
-import { disableBiometric, revokeSession, saveRegional, saveTheme, saveTodayPrefs, updateNickname } from "./actions"
+import { deleteLabel, disableBiometric, renameLabel, revokeSession, saveRegional, saveTheme, saveTodayPrefs, updateNickname } from "./actions"
 
 const fieldLabel = "text-[13px] leading-[18px] font-semibold"
 const hint = "text-xs leading-4 text-ink-muted"
@@ -308,5 +309,53 @@ export function TodayForm({ target, hideBalance }: { target: number; hideBalance
         />
       </div>
     </>
+  )
+}
+
+/** Labels shared by Todo and Notes: rename or delete. */
+export function LabelManager({ labels }: { labels: { id: string; name: string; uses: number }[] }) {
+  const [pending, start] = useTransition()
+  if (!labels.length) return <p className={hint}>No labels yet. Type #name when adding a task, or add one to a note.</p>
+  return (
+    <ul className="flex flex-col">
+      {labels.map((l) => (
+        <li key={l.id} className="flex min-h-14 items-center gap-2 border-b border-line py-2 last:border-0">
+          <form
+            className="flex flex-1 items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const name = String(new FormData(e.currentTarget).get("name") ?? "")
+              if (name.trim() === l.name) return
+              start(async () => {
+                const r = await renameLabel(l.id, name)
+                if (r.ok) toast.success("Label renamed")
+                else toast.error(r.error)
+              })
+            }}
+          >
+            <Input name="name" aria-label={`Rename ${l.name}`} defaultValue={l.name} maxLength={30} className="flex-1" />
+            <span className={cn(hint, "w-20 flex-none text-right")}>{l.uses === 1 ? "1 item" : `${l.uses} items`}</span>
+            <Button type="submit" variant="ghost" size="sm" disabled={pending}>
+              Rename
+            </Button>
+          </form>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`Delete label ${l.name}`}
+            disabled={pending}
+            onClick={() =>
+              start(async () => {
+                const r = await deleteLabel(l.id)
+                if (r.ok) toast.success(`Label "${l.name}" deleted`)
+                else toast.error(r.error)
+              })
+            }
+          >
+            <Trash2Icon />
+          </Button>
+        </li>
+      ))}
+    </ul>
   )
 }

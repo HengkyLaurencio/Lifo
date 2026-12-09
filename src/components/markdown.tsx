@@ -60,6 +60,9 @@ export function Markdown({
               </li>
             ))}
           </ul>
+        ) : b.t === "img" ? (
+          // eslint-disable-next-line @next/next/no-img-element -- a private API image, not for next/image
+          <img key={i} src={b.src} alt={b.alt === "photo" ? "Photo in this note" : b.alt} loading="lazy" className="max-h-96 w-auto max-w-full self-start rounded-md shadow-card" />
         ) : b.t === "p" ? (
           <p key={i}>
             {b.lines.map((l, j) => (

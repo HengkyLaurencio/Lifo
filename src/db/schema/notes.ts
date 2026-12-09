@@ -47,3 +47,21 @@ export const noteLabels = pgTable(
   },
   (t) => [primaryKey({ columns: [t.noteId, t.labelId] }), parentPolicy("note_labels", "notes", "note_id")],
 )
+
+/** NT-11: photos inside a note, as data URLs (resized on the device), referenced from the body as ![](/api/note-images/{id}). */
+// shortcut: images live in Postgres like receipts; move both to object storage if they grow large
+export const noteImages = pgTable(
+  "note_images",
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    noteId: uuid()
+      .notNull()
+      .references(() => notes.id, { onDelete: "cascade" }),
+    data: text().notNull(),
+    ...timestamps,
+  },
+  (t) => [check("note_images_size_ck", sql`char_length(${t.data}) <= 700000`), index("note_images_note_idx").on(t.noteId), ownerPolicy("note_images")],
+)

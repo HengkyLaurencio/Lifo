@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { canConfirm, cycleLabel, dueChip, monthlyCost, nextBillingDate, reminderDates } from "./subscriptions"
+import { canConfirm, cycleLabel, dueChip, monthlyCost, nextBillingDate, reminderDates, suggestSubscriptions } from "./subscriptions"
 
 describe("nextBillingDate", () => {
   it("moves one cycle from the billing date", () => {
@@ -54,5 +54,31 @@ describe("chips and labels", () => {
     expect(cycleLabel("week", 2)).toBe("Every 2 weeks")
     expect(reminderDates("2026-12-10", 1)).toEqual(["2026-12-09", "2026-12-10"])
     expect(reminderDates("2026-12-10", 0)).toEqual(["2026-12-10"])
+  })
+})
+
+describe("suggestSubscriptions (SB-10)", () => {
+  const row = (note: string | null, amount: number, occurredOn: string) => ({ note, amount, occurredOn, walletId: "w", categoryId: "c" })
+  it("finds a monthly charge that is not a subscription yet", () => {
+    const rows = [row("Netflix", 54_000, "2026-10-05"), row("Netflix", 54_000, "2026-11-05"), row(" netflix ", 54_000, "2026-12-05")]
+    expect(suggestSubscriptions(rows, [], "2026-12-09")).toEqual([
+      { name: "netflix", amount: 54_000, cycleUnit: "month", nextBillingDate: "2027-01-05", walletId: "w", categoryId: "c", times: 3 },
+    ])
+  })
+  it("finds weekly ones and rolls the next date past today", () => {
+    const rows = [row("Gym", 50_000, "2026-11-20"), row("Gym", 50_000, "2026-11-27")]
+    expect(suggestSubscriptions(rows, [], "2026-12-09")[0]).toMatchObject({ cycleUnit: "week", nextBillingDate: "2026-12-11" })
+  })
+  it("skips irregular, one-off, unnamed and already covered spending", () => {
+    const rows = [
+      row("Coffee", 25_000, "2026-11-01"),
+      row("Coffee", 25_000, "2026-11-12"),
+      row("Spotify Premium", 54_990, "2026-10-08"),
+      row("Spotify Premium", 54_990, "2026-11-08"),
+      row(null, 10_000, "2026-10-01"),
+      row(null, 10_000, "2026-11-01"),
+      row("Laptop", 9_000_000, "2026-11-03"),
+    ]
+    expect(suggestSubscriptions(rows, ["spotify premium"], "2026-12-09")).toEqual([])
   })
 })

@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest"
+import { guessDateFormat, parseAmount, parseCsv, parseDate, toStatementRows } from "./statement"
+
+describe("parseCsv", () => {
+  it("reads quoted cells, the delimiter and CRLF", () => {
+    expect(parseCsv('﻿Date;Desc;Amount\r\n01/12/2026;"Toko ""A"";B";-50.000\r\n\r\n')).toEqual([
+      ["Date", "Desc", "Amount"],
+      ["01/12/2026", 'Toko "A";B', "-50.000"],
+    ])
+    expect(parseCsv("a\tb\n1\t2")).toEqual([
+      ["a", "b"],
+      ["1", "2"],
+    ])
+  })
+})
+
+describe("parseAmount", () => {
+  it("reads Indonesian and English formats", () => {
+    expect(parseAmount("1.250.000")).toBe(1_250_000)
+    expect(parseAmount("Rp 1.250.000,00")).toBe(1_250_000)
+    expect(parseAmount("1,250,000.00")).toBe(1_250_000)
+    expect(parseAmount("54.990,50")).toBe(54_991)
+  })
+  it("marks spending as negative", () => {
+    expect(parseAmount("-50000")).toBe(-50_000)
+    expect(parseAmount("(50.000)")).toBe(-50_000)
+    expect(parseAmount("50.000 DB")).toBe(-50_000)
+    expect(parseAmount("50.000 CR")).toBe(50_000)
+  })
+  it("gives null for text", () => {
+    expect(parseAmount("")).toBeNull()
+    expect(parseAmount("n/a")).toBeNull()
+  })
+})
+
+describe("parseDate", () => {
+  it("reads the three formats and rejects impossible dates", () => {
+    expect(parseDate("2026-12-01", "YYYY-MM-DD")).toBe("2026-12-01")
+    expect(parseDate("01/12/2026", "DD/MM/YYYY")).toBe("2026-12-01")
+    expect(parseDate("12.01.26", "MM/DD/YYYY")).toBe("2026-12-01")
+    expect(parseDate("31/02/2026", "DD/MM/YYYY")).toBeNull()
+    expect(parseDate("13/25/2026", "MM/DD/YYYY")).toBeNull()
+  })
+  it("guesses the format from samples", () => {
+    expect(guessDateFormat(["2026-12-01"])).toBe("YYYY-MM-DD")
+    expect(guessDateFormat(["25/11/2026", "01/12/2026"])).toBe("DD/MM/YYYY")
+  })
+})
+
+describe("toStatementRows", () => {
+  const rows = [
+    ["01/12/2026", "Grab", "-25.000", ""],
+    ["02/12/2026", "Salary", "5.000.000", ""],
+    ["bad", "x", "1", ""],
+  ]
+  it("uses the sign, or a debit/credit column", () => {
+    expect(toStatementRows(rows, { date: 0, note: 1, amount: 2, type: null }, "DD/MM/YYYY", false)).toEqual({
+      rows: [
+        { occurredOn: "2026-12-01", amount: 25_000, type: "expense", note: "Grab" },
+        { occurredOn: "2026-12-02", amount: 5_000_000, type: "income", note: "Salary" },
+      ],
+      skipped: 1,
+    })
+    const marked = [["01/12/2026", "Transfer in", "100.000", "CR"], ["01/12/2026", "ATM", "100.000", "DB"]]
+    expect(toStatementRows(marked, { date: 0, note: 1, amount: 2, type: 3 }, "DD/MM/YYYY", false).rows.map((r) => r.type)).toEqual(["income", "expense"])
+  })
+})

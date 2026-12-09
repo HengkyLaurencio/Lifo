@@ -4,7 +4,7 @@ import { and, eq, ne } from "drizzle-orm"
 import { refresh } from "next/cache"
 import { z } from "zod"
 import { withUser, db } from "@/db"
-import { passkeys, sessions, userSettings, users } from "@/db/schema"
+import { labels, passkeys, sessions, userSettings, users } from "@/db/schema"
 import { checkPin, type PinResult } from "@/lib/pin-check"
 import { requireUnlocked } from "@/lib/session"
 
@@ -81,6 +81,31 @@ export async function saveTodayPrefs(weeklyTaskTarget: number, hideBalance: bool
   })
   if (!v.success) return { ok: false, error: v.error.issues[0].message }
   await withUser(userId, (tx) => tx.update(userSettings).set(v.data).where(eq(userSettings.userId, userId)))
+  refresh()
+  return { ok: true }
+}
+
+const labelName = z.string().trim().transform((s) => s.replace(/^#/, "")).pipe(z.string().min(1, "Add a name").max(30, "At most 30 characters"))
+
+/** TD-09/NT-07: rename a label everywhere it is used (Todo and Notes share labels). */
+export async function renameLabel(id: string, name: string): Promise<Result> {
+  const { userId } = await requireUnlocked()
+  const v = labelName.safeParse(name)
+  if (!v.success || !z.uuid().safeParse(id).success) return { ok: false, error: v.error?.issues[0].message ?? "Label not found" }
+  try {
+    await withUser(userId, (tx) => tx.update(labels).set({ name: v.data, updatedAt: new Date() }).where(eq(labels.id, id)))
+  } catch {
+    return { ok: false, error: "A label with that name already exists" }
+  }
+  refresh()
+  return { ok: true }
+}
+
+/** Deleting a label takes it off every task and note (the link rows cascade); the items stay. */
+export async function deleteLabel(id: string): Promise<Result> {
+  const { userId } = await requireUnlocked()
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Label not found" }
+  await withUser(userId, (tx) => tx.delete(labels).where(eq(labels.id, id)))
   refresh()
   return { ok: true }
 }

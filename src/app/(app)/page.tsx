@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gte, isNull, lt, lte, or, sql } from "drizzle-orm"
 import {
   ArrowRightIcon,
+  CalendarRangeIcon,
   CalendarDaysIcon,
   ListChecksIcon,
   ReceiptIcon,
@@ -25,7 +26,7 @@ import { formatLongDate, greeting, hourIn } from "@/lib/format"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { dueChip, dueOf } from "@/lib/subscriptions"
-import { percentChange, weekGoal } from "@/lib/today"
+import { percentChange, weekChange, weekGoal } from "@/lib/today"
 import { labelNames, withTaskDetails } from "@/lib/todo-db"
 import { cn } from "@/lib/utils"
 import { Donut } from "./finance/parts"
@@ -61,6 +62,33 @@ export default async function TodayPage() {
   // the same set as Todo → Today: open and due today, plus anything checked off today
   const todayView = or(and(open, eq(tasks.dueDate, today)), gte(tasks.completedAt, todayStart))
   const notDeleted = isNull(transactions.deletedAt)
+
+  // TY-12: on the first day of the week, last week next to the week before
+  const lastFrom = addDays(week, -7)
+  const prevFrom = addDays(week, -14)
+  const lastWeek =
+  today !== week
+    ? null
+    : await withUser(userId, async (tx) => {
+        const done = (from: string, to: string) =>
+          tx
+            .select({ n: count })
+            .from(tasks)
+            .where(and(isNull(tasks.deletedAt), isNull(tasks.parentTaskId), gte(tasks.completedAt, zonedToUtc(from, "00:00", tz)), lt(tasks.completedAt, zonedToUtc(to, "00:00", tz))))
+            .then((r) => r[0].n)
+        const spent = (from: string, to: string) =>
+          tx
+            .select({ n: sql<number>`coalesce(sum(${transactions.amount}), 0)`.mapWith(Number) })
+            .from(transactions)
+            .where(and(isNull(transactions.deletedAt), eq(transactions.type, "expense"), gte(transactions.occurredOn, from), lt(transactions.occurredOn, to)))
+            .then((r) => r[0].n)
+        return {
+          done: await done(lastFrom, week),
+          donePrev: await done(prevFrom, lastFrom),
+          spent: await spent(lastFrom, week),
+          spentPrev: await spent(prevFrom, lastFrom),
+        }
+      })
 
   const d = await withUser(userId, async (tx) => ({
     lists: await tx.select().from(taskLists).orderBy(desc(taskLists.isInbox), asc(taskLists.position)),
@@ -224,6 +252,16 @@ export default async function TodayPage() {
             </nav>
             </>
           ) },
+          ...(lastWeek
+            ? [
+                {
+                  id: "weekly",
+                  label: "Last week",
+                  wide: true,
+                  node: <WeeklySummary {...lastWeek} />,
+                },
+              ]
+            : []),
           { id: "goal", label: "This week's goal", wide: true, node: (
             <>
             <section aria-label="This week's goal" className="relative overflow-hidden rounded-lg bg-brand p-5 text-on-brand">
@@ -452,5 +490,44 @@ export default async function TodayPage() {
         ]}
       />
     </>
+  )
+}
+
+/** TY-12: last week's finished tasks and spending, each against the week before. */
+function WeeklySummary({ done, donePrev, spent, spentPrev }: { done: number; donePrev: number; spent: number; spentPrev: number }) {
+  const rows = [
+    { label: "Tasks finished", value: String(done), change: weekChange(done, donePrev), good: (n: number) => n >= 0 },
+    { label: "Spent", value: formatIDR(spent), change: weekChange(spent, spentPrev), good: (n: number) => n <= 0 },
+  ]
+  return (
+    <section aria-labelledby="weekly-title" className={card}>
+      <h2 id="weekly-title" className="mb-3 flex items-center gap-1.5 text-base leading-6 font-bold">
+        <CalendarRangeIcon className="size-5 text-brand-ink" strokeWidth={1.75} aria-hidden="true" />
+        Last week
+      </h2>
+      <dl className="grid grid-cols-2 gap-3">
+        {rows.map((r) => (
+          <div key={r.label} className="flex flex-col gap-1">
+            <dt className="text-[13px] leading-[18px] font-medium text-ink-muted">{r.label}</dt>
+            <dd className="font-display text-[22px] leading-7 font-bold tracking-[-0.02em] tabular-nums">{r.value}</dd>
+            <dd className="text-[13px] text-ink-muted">
+              {r.change ? (
+                <span
+                  className={cn(
+                    "inline-flex h-6 items-center rounded-full px-2.5 font-semibold",
+                    r.good(r.change.diff) ? "bg-brand-soft text-brand-ink" : "bg-peach-soft text-peach-ink",
+                  )}
+                >
+                  {r.change.pct > 0 ? "+" : ""}
+                  {r.change.pct}% vs the week before
+                </span>
+              ) : (
+                "Nothing to compare yet"
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   )
 }

@@ -118,13 +118,13 @@ export function SubscriptionRow({ sub, choices, today }: { sub: SubView; choices
   )
 }
 
-export function NewSubscriptionButton({ choices, today, initial }: { choices: Choices; today: string; initial: SubForm }) {
+export function NewSubscriptionButton({ choices, today, initial, label }: { choices: Choices; today: string; initial: SubForm; label?: string }) {
   const [open, setOpen] = useState(false)
   return (
     <>
       {/* the peach total card is this screen's highlight, so the main button is soft */}
-      <Button variant="soft" onClick={() => setOpen(true)}>
-        <PlusIcon /> Add subscription
+      <Button variant="soft" size={label ? "sm" : "default"} aria-label={label && `Add ${initial.name} as a subscription`} onClick={() => setOpen(true)}>
+        <PlusIcon /> {label ?? "Add subscription"}
       </Button>
       <SubscriptionSheet key={String(open)} open={open} onOpenChange={setOpen} choices={choices} today={today} initial={initial} />
     </>
