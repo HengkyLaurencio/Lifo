@@ -4,20 +4,18 @@ import {
   HouseIcon,
   ListChecksIcon,
   type LucideIcon,
-  SparklesIcon,
   WalletIcon,
 } from "lucide-react"
 
 export type NavItem = { href: string; label: string; icon: LucideIcon }
 
-/** Desktop order (Sidebar README). */
+/** Desktop order (Sidebar README). The Assistant is a floating button (AssistantFab), not a nav item. */
 export const NAV: NavItem[] = [
   { href: "/", label: "Today", icon: HouseIcon },
   { href: "/todo", label: "Todo", icon: ListChecksIcon },
   { href: "/agenda", label: "Agenda", icon: CalendarDaysIcon },
   { href: "/finance", label: "Finance", icon: WalletIcon },
   { href: "/notes", label: "Notes", icon: FileTextIcon },
-  { href: "/assistant", label: "Assistant", icon: SparklesIcon },
 ]
 
 /** Mobile: 4 destinations + FAB. Todo opens from Today. Bills & Subscriptions live in Finance on every screen size. */

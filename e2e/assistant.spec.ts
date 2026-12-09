@@ -39,3 +39,16 @@ test("keyboard shortcuts open forms and the shortcut list", async ({ page }) => 
   await page.keyboard.press("n")
   await expect(page.getByRole("textbox", { name: "New task" })).toBeVisible()
 })
+
+test("the floating Assistant button opens the chat in a panel, not a new page", async ({ page }) => {
+  await page.goto("/todo")
+  await expect(async () => {
+    await page.getByRole("button", { name: "Open Assistant" }).click()
+    await expect(page.getByRole("dialog", { name: "Assistant" })).toBeVisible({ timeout: 2000 })
+  }).toPass({ timeout: 20_000 })
+  await expect(page).toHaveURL(/\/todo$/)
+  // no key in the test account: the panel points to Settings
+  await expect(page.getByRole("dialog").getByText("Add your Gemini API key")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("dialog")).toBeHidden()
+})

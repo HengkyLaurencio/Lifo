@@ -1,5 +1,6 @@
 import { Suspense } from "react"
 import { Avatar } from "@/components/avatar"
+import { AssistantFab } from "@/components/shell/assistant-fab"
 import { BottomNav } from "@/components/shell/bottom-nav"
 import { CommandPalette } from "@/components/shell/command-palette"
 import { LockGuard } from "@/components/shell/lock-guard"
@@ -20,6 +21,7 @@ async function Gate({ children }: { children: React.ReactNode }) {
       <LockGuard />
       <OfflineSync />
       <CommandPalette />
+      <AssistantFab enabled={settings.aiEnabled} />
       <ThemeSync theme={settings.theme} />
     </>
   )
@@ -45,7 +47,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </Suspense>
         }
       />
-      <main className="flex min-w-0 flex-1 flex-col gap-4 pb-28 md:gap-6 md:pb-0">
+      <main className="flex min-w-0 flex-1 flex-col gap-4 pb-28 md:gap-6 md:pb-20">
         <Suspense fallback={<p className="sr-only">Loading…</p>}>
           <Gate>{children}</Gate>
         </Suspense>

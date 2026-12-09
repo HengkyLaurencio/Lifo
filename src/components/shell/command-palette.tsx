@@ -10,6 +10,7 @@ import { FINANCE_SECTIONS } from "@/app/(app)/finance/finance-nav"
 import { cn } from "@/lib/utils"
 import { NAV } from "./nav-items"
 import { paletteSearch } from "./palette-actions"
+import { OPEN_ASSISTANT } from "./assistant-fab"
 import { ADD_EVENT } from "./quick-add"
 
 type Item = { key: string; group: string; title: string; meta?: string; run: () => void | Promise<void> }
@@ -116,7 +117,7 @@ export function CommandPalette() {
     { key: "p:/notifications", group: "Go to", title: "Notifications", run: () => go("/notifications") },
     { key: "p:/trash", group: "Go to", title: "Trash", run: () => go("/trash") },
   ].filter((p) => match(p.title))
-  const ask: Item[] = q.trim() ? [{ key: "ai", group: "Ask AI", title: `Ask AI: “${q.trim()}”`, run: () => go(`/assistant`) }] : []
+  const ask: Item[] = q.trim() ? [{ key: "ai", group: "Ask AI", title: `Ask AI: “${q.trim()}”`, run: () => void window.dispatchEvent(new Event(OPEN_ASSISTANT)) }] : []
   const items = [...actions, ...pages, ...(needle.length >= 2 ? hits : []), ...ask]
   const pick = (i: Item) => {
     setOpen(false)

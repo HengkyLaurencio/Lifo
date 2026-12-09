@@ -40,13 +40,18 @@ export function AssistantChat({ initial = "", compact = false }: { initial?: str
     const saved = sessionStorage.getItem(CHAT_KEY)
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from storage after mount
     if (saved) setMsgs(JSON.parse(saved) as Msg[])
-    // text handed over from the command palette (kept out of the URL)
-    const draft = sessionStorage.getItem("lifo:assistant-draft")
-    if (draft) {
-      setText(draft)
-      sessionStorage.removeItem("lifo:assistant-draft")
+    // text handed over from the command palette (kept out of the URL); also when the chat is already open
+    const takeDraft = () => {
+      const draft = sessionStorage.getItem("lifo:assistant-draft")
+      if (draft) {
+        setText(draft)
+        sessionStorage.removeItem("lifo:assistant-draft")
+      }
     }
+    takeDraft()
     setMic(!!speech())
+    window.addEventListener("lifo:assistant-open", takeDraft)
+    return () => window.removeEventListener("lifo:assistant-open", takeDraft)
   }, [])
   useEffect(() => {
     if (msgs.length) sessionStorage.setItem(CHAT_KEY, JSON.stringify(msgs))
