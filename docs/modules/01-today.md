@@ -20,10 +20,13 @@ Today is the first screen after sign-in: one page that summarizes today's tasks,
 | TY-06 | Agenda preview | 7-day strip + timeline of today's events; the event in progress is marked | P0 |
 | TY-07 | Due soon | 2–3 nearest subscriptions (≤ 7 days) with a "Today" / "in x days" chip | P0 |
 | TY-08 | Spending this month | 4-segment donut by category + percent of budget used | P0 |
-| TY-09 | Global + button | Sheet of choices: Add task, Log transaction, Add event, Write note | P0 |
+| TY-09 | Global + button | Sheet with a universal input (CX-06) and the choices Add task, Log transaction, Add event, Write note, Ask AI | P0 |
 | TY-10 | Arrange cards | The user hides or reorders cards | P1 |
 | TY-11 | Evening summary | 9:00 PM notification: unfinished tasks + total spending today, option to move them to tomorrow | P1 |
 | TY-12 | Weekly summary | A card every Monday: last week vs this week (tasks, money) | P2 |
+| TY-13 | Focus mode | A "Next up" view: only the next task and the next event, with Done/Open buttons; toggled from the Today header | P2 |
+| TY-14 | Flexible weekly goal | The goal card tracks one of: tasks done (default), staying within the monthly budget, or a savings goal (Finance FN-22); chosen in Settings | P2 |
+| TY-15 | Getting started | For new users: optional sample data (removable with one tap) and a checklist card (add an account, a task, an event, a bill; turn on notifications) that disappears when done | P2 |
 
 ## Main flows
 

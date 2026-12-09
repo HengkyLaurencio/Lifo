@@ -31,6 +31,13 @@ The base module every other module uses: user identity, preferences (theme, time
 | AC-15 | Delete account | Confirm with the PIN + a fresh Google sign-in; data is permanently deleted within 30 days | P0 |
 | AC-16 | Weekly goal | Percent goal of tasks done (default 80%) for the Today card | P1 |
 | AC-17 | Hide balance | The balance is masked by default until tapped | P1 |
+| AC-19 | Command palette | `Ctrl/⌘+K`: search across modules, run actions ("New task", "Go to Budgets", "Move today's tasks to tomorrow") and "Ask AI" with the typed text | P1 |
+| AC-20 | Keyboard shortcuts | `N`, `T`, `E`, `W`, `/`, `Ctrl/⌘+K`, `?` (see the PRD); `?` opens the shortcut list | P1 |
+| AC-21 | PWA app shortcuts & share target | Long-press the app icon → Add task / Log transaction / Add event; share text, links or photos from other apps into Lifo (note, or receipt for a new transaction) | P1 |
+| AC-22 | Actionable notifications | Push notifications carry buttons: task → Done / Snooze 1h; bill → Paid / Skip; event → Open notes. An action from a locked phone still needs the app unlocked when it changes money (Paid opens the app) | P1 |
+| AC-23 | Combined Trash | One Trash page with deleted tasks, transactions and notes; Restore or delete forever per item | P2 |
+| AC-24 | Usage events | First-party events (app opened, + tapped → saved with duration, bill missed, assistant action confirmed/undone) stored in Lifo's own database for the success metrics; no content, no third-party analytics; can be turned off | P2 |
+| AC-25 | Assistant settings | Enter, test, replace or remove your own Gemini API key; turn the Assistant on/off (default off); see what is sent to Google, requests today, and the log of actions it took (see 8. Assistant) | P1 |
 
 ## Security: PIN and biometrics
 
@@ -50,6 +57,8 @@ The base module every other module uses: user identity, preferences (theme, time
 | Subscriptions | Bill approaching / on the day | x days before at 8:00 AM and on the day at 8:00 AM |
 | Budget | Category at 80% and 100% | When a transaction is saved |
 | Evening summary | Unfinished tasks + spending today | 9:00 PM (configurable) |
+| Credit card due | Credit card due day approaching | 3 days before and on the day at 8:00 AM |
+| Debt due | Debt due date approaching | 1 day before and on the day at 8:00 AM |
 
 ## Business rules
 
@@ -79,6 +88,9 @@ The base module every other module uses: user identity, preferences (theme, time
 - [ ] Changing the theme applies instantly on every screen without reloading.
 - [ ] The export contains all user data and can be read back (valid JSON, UTF-8 CSV).
 - [ ] Notifications turned off per type are never sent.
+- [ ] A notification action (Done, Skip, Snooze) works without opening the app; Paid opens the app and confirms after unlock.
+- [ ] No keyboard shortcut fires while the focus is in a text field.
+- [ ] The Gemini API key is write-only from the browser's point of view: after saving, only its last 4 characters are shown.
 
 ## Data
 

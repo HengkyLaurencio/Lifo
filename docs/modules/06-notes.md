@@ -23,6 +23,9 @@ Notes stores free text: ideas, class notes, meeting minutes, shopping lists. As 
 | NT-09 | Link to event | A note created from an Agenda event keeps the link and shows in the event details | P1 |
 | NT-10 | Card color | Teal or peach tone to tell notes apart | P1 |
 | NT-11 | Image attachments | Insert photos (whiteboard, receipt) | P2 |
+| NT-12 | Templates | Start a note from a template: Meeting, Class, Checklist; event notes use Meeting by default | P1 |
+| NT-13 | Full editor from + | "Write note" from the + button opens the full editor (with formatting) instead of a plain text box; the quick note stays available in the universal input | P1 |
+| NT-14 | Share into Lifo | Text, links or photos shared from another app (PWA share target) become a new note | P1 |
 
 ## Main flows
 

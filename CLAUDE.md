@@ -1,11 +1,11 @@
 # Lifo
 
-"All in one" personal dashboard (Today, Todo, Agenda, Finance, Subscriptions, Notes, Account & Settings). Everything is in English: UI text, routes, code, comments and docs. Formatting: `en-US`; currency: IDR.
+"All in one" personal dashboard (Today, Todo, Agenda, Finance with Bills & Subscriptions, Notes, Assistant, Account & Settings). Everything is in English: UI text, routes, code, comments and docs. Formatting: `en-US`; currency: IDR.
 
 ## Read before building a feature
 
 - `docs/` — PRD and ERD (source of truth for features and schema). Start at `docs/README.md`.
-  - Per-module specs: `docs/modules/`. Database schema (24 tables): `docs/ERD.md`; schema code in `src/db/schema/`.
+  - Per-module specs: `docs/modules/`. Database schema: `docs/ERD.md`; schema code in `src/db/schema/`.
 - Design tokens: `src/app/tokens.css` (colors for light/dark themes, typography, spacing, radius, shadows), mapped to Tailwind in `src/app/globals.css`.
 - Components: `src/components/ui/` (shadcn-based, restyled for Lifo) and `src/components/`.
 

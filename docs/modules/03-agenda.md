@@ -22,7 +22,9 @@ Agenda is a personal calendar: classes, meetings and events tied to a specific t
 | AG-08 | Month view | Month grid with the number of events per day | P1 |
 | AG-09 | Meeting notes | "Write note" button on an event → creates a note linked to the event | P1 |
 | AG-10 | Tasks & bills on the calendar | Show task deadlines and subscription billing dates as markers (not editable here) | P1 |
-| AG-11 | Google Calendar sync | One-way import, then two-way | P2 |
+| AG-11 | Google Calendar sync | One-way import, then two-way (moved up from P2) | P1 |
+| AG-12 | Smart defaults | A new event starts at the next round hour (or the tapped slot), with duration chips 30m / 1h / 2h; the calendar defaults to the last used | P1 |
+| AG-13 | Conflict warning | Saving an event that overlaps another shows "Overlaps with {title}" (saving is still allowed) | P1 |
 
 ## Main flows
 

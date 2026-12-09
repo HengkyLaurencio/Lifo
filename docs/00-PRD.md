@@ -18,7 +18,7 @@ Today, daily needs are spread over 4–6 apps (to-do, calendar, a finance spread
 **Goals**
 
 1. One daily summary screen that answers "what do I need to do today" in ≤ 5 seconds.
-2. Capture tasks, events, transactions and notes as fast as opening a chat app.
+2. Capture tasks, events, transactions and notes as fast as opening a chat app — or by just telling the Assistant.
 3. No more missed subscription bills: reminders the day before and on the day.
 4. The user knows the remaining monthly budget per category at all times.
 
@@ -49,17 +49,19 @@ The main persona is one person managing their own life; there are no admin or te
 
 ## Module map
 
-Lifo has 6 feature modules and 1 base module (account, settings, notifications, search). The **Today** module stores no data of its own: it reads from the other 5 modules. Full specs are in each module file; table design is in the ERD.
+Lifo has 6 feature modules and 1 base module (account, settings, notifications, search). The **Today** module stores no data of its own: it reads from the other modules. The **Assistant** stores no domain data either: it reads and writes through the other modules' actions. Full specs are in each module file; table design is in the ERD.
 
 | Module | Purpose | Main data | Core features (P0) | Spec |
 | --- | --- | --- | --- | --- |
 | Today | Daily summary on one screen, the app's entry point | (reads other modules) | Greeting, 4 stat tiles, this week's goal, balance, agenda, due soon, + button | 1. Today |
-| Todo | Capture and finish tasks | Tasks, subtasks, projects/lists, labels | Quick add, deadline + time, priority, check off, Today/Upcoming filters | 2. Todo |
+| Todo | Capture and finish tasks | Tasks, subtasks, projects/lists, labels | Quick add with chips, deadline + time, priority, check off, Today/Upcoming filters | 2. Todo |
 | Agenda | Class, meeting and event schedule | Events, calendars, recurrence | Week view + day timeline, recurring events, reminders | 3. Agenda |
-| Finance | Log money in/out and stay on budget | Accounts/wallets, transactions, categories, budgets | Log transaction, balance per account, monthly budget per category, monthly chart | 4. Finance |
-| Subscriptions | Remember recurring bills so none are missed | Subscriptions, billing history | Subscription list, monthly total, reminders the day before and on the day, confirm as transaction | 5. Subscriptions |
+| Finance | Money in/out, budgets, recurring bills and income, goals, debts | Accounts/wallets, transactions, categories, budgets, recurring items, goals, debts | Log transaction, balance per account, monthly budget per category, Bills & Subscriptions with reminders, section dropdown | 4. Finance |
 | Notes | Ideas, meeting notes, class notes | Notes, labels | Quick writing, pin, labels, search, link to event | 6. Notes |
 | Account & Settings | Identity, preferences, notifications, data | User, preferences, notifications, devices | Sign in with Google, app PIN + biometrics, light/dark theme, time zone & currency, notification center, data export | 7. Account & Settings |
+| Assistant | AI chat that reads and changes data in every module | AI action log, usage | Chat, create/edit/delete through confirmation cards, answers about the user's data | 8. Assistant |
+
+Subscriptions (formerly module 5) is now the **Bills & Subscriptions** section of Finance; its SB-xx feature IDs are kept.
 
 ## Cross-module requirements
 
@@ -69,18 +71,35 @@ The rules below apply to every module; module files only list their exceptions.
 | --- | --- |
 | Platform | Responsive web (desktop ≥ 1024px with a sidebar, mobile < 768px with a bottom nav) and a PWA installable on phones. Stack: Next.js + Tailwind + shadcn/ui, PostgreSQL. |
 | Appearance | Follows the Lifo Design System: light, dark and "system" themes; English UI; `en-US` formatting (IDR 4,560,000, 6:00 PM, Dec 8, 2026). Currency is IDR. |
-| Quick add | The + button (FAB) is on every screen: Add task, Log transaction, Add event, Write note. Short form in a sheet, ≤ 3 required fields. |
-| Notifications | One notification center; push (PWA) and in-app channels; configurable quiet hours. Details in Account & Settings. |
-| Global search | One search field in the header: tasks, events, transactions, subscriptions, notes; results grouped by module, < 300 ms for 10,000 records. |
-| Offline | Read the latest data without internet; added tasks/transactions/notes are stored locally and synced when online (conflicts: last write wins). |
-| Security & privacy | All data belongs to one user (`user_id` on every table, row-level security). Sign-in with Google only. Every time the app opens: a 6-digit PIN (argon2id hash, locked for 5 minutes after 5 wrong attempts) or fingerprint/face via WebAuthn (passkey). HTTPS, 30-day sessions, deleting the account deletes all data within 30 days. |
+| Quick add | The + button (FAB) is on every screen: Add task, Log transaction, Add event, Write note, Ask AI. Short form in a sheet, ≤ 3 required fields. |
+| Create forms | See "Create form standard" below. |
+| Notifications | One notification center; push (PWA) and in-app channels; configurable quiet hours; push notifications carry action buttons where an action exists (Done, Paid, Snooze). Details in Account & Settings. |
+| Global search | One search field in the header and in the command palette (`Ctrl/⌘+K`): tasks, events, transactions, recurring items, notes; results grouped by module, < 300 ms for 10,000 records. |
+| Keyboard | Shortcuts on desktop: `N` new task, `T` log transaction, `E` new event, `W` write note, `/` search, `Ctrl/⌘+K` command palette, `?` shortcut list. Never active while typing in a field. |
+| Offline | Read the latest data without internet; added tasks/transactions/notes are stored locally and synced when online (conflicts: last write wins). The Assistant needs a connection. |
+| Security & privacy | All data belongs to one user (`user_id` on every table, row-level security). Sign-in with Google only. Every time the app opens: a 6-digit PIN (argon2id hash, locked for 5 minutes after 5 wrong attempts) or fingerprint/face via WebAuthn (passkey). HTTPS, 30-day sessions, deleting the account deletes all data within 30 days. Data leaves Lifo for an AI provider only when the user has turned the Assistant on (see 8. Assistant). |
 | Performance | The Today screen renders in < 1.5 seconds on 4G; add/check actions feel instant (optimistic updates). |
 | Accessibility | WCAG AA contrast in both themes, touch targets ≥ 40px, usable with a keyboard and a screen reader. |
-| Data | Soft delete (`deleted_at`) for tasks, transactions and notes with a 5-second "Undo" and a 30-day Trash. CSV/JSON export at any time. |
+| Data | Soft delete (`deleted_at`) for tasks, transactions and notes with a 5-second "Undo" and a 30-day Trash (one combined Trash page). Bulk actions (select several → move, change, delete) in Todo and Transactions. CSV/JSON export at any time. |
+| Quality | End-to-end tests (Playwright) cover the create flows (task, transaction, event, note, recurring item) and unlock; server errors are reported to error monitoring without user content. |
+| Measurement | Minimal first-party usage events (no third-party analytics) to measure the success metrics below; see 7. Account & Settings (AC-24). |
+
+### Create form standard (CX)
+
+Every create/edit form in every module follows the same pattern.
+
+| ID | Rule | Priority |
+| --- | --- | --- |
+| CX-01 | Same layout: title, fields, a Save button pinned to the bottom of the sheet/modal; `Enter` saves single-line forms, `Ctrl/⌘+Enter` saves any form | P0 |
+| CX-02 | Errors show under the field they belong to, not only as a toast | P0 |
+| CX-03 | "Save & add another" keeps the form open with the same defaults (task, transaction, event) | P1 |
+| CX-04 | Closing a form with unsaved input asks "Discard changes?"; an accidentally closed new form reopens with its draft | P1 |
+| CX-05 | Defaults follow context and history: the list/view/day/calendar the form was opened from, the last account and calendar used | P1 |
+| CX-06 | One universal input at the top of the + sheet ("Type anything…"): "25k lunch" → transaction, "meeting fri 2pm" → event, other text → task; the detected type is shown and can be switched before saving. Rule-based first, Assistant-backed when it is on | P1 |
 
 ## Success metrics
 
-Targets are measured 8 weeks after the MVP release.
+Targets are measured 8 weeks after the MVP release, from the usage events in AC-24.
 
 | Metric | Definition | Target |
 | --- | --- | --- |
@@ -88,9 +107,10 @@ Targets are measured 8 weeks after the MVP release.
 | Morning habit | Users who open Today before 10:00 AM, ≥ 4 days a week | ≥ 30% of active users |
 | Capture speed | Median time from tapping + to saved (task/transaction) | ≤ 8 seconds |
 | Finance logging | Active users who log ≥ 1 transaction per day | ≥ 50% |
-| Missed bills | Subscription bills that pass without being confirmed or snoozed | < 5% |
+| Missed bills | Recurring bills that pass without being confirmed or snoozed | < 5% |
 | Tasks done | Tasks with a deadline finished before the deadline | ≥ 60% |
 | Retention | Users still active in week 4 | ≥ 35% |
+| Assistant success | Assistant actions confirmed and not undone ÷ actions proposed | ≥ 80% |
 
 ## Phased release plan
 
@@ -98,16 +118,22 @@ The MVP focuses on the core daily flow; convenience features follow once there i
 
 | Release | Contents | Gate to continue |
 | --- | --- | --- |
-| MVP | All P0 features: Today, Todo, Agenda, Finance (1–3 accounts, budget per category), Subscriptions with reminders, text Notes, sign in with Google + PIN/biometrics, light/dark theme, PWA | 20 test users use it for ≥ 2 weeks with no critical bugs |
+| MVP | All P0 features: Today, Todo, Agenda, Finance (1–3 accounts, budget per category, Bills & Subscriptions with reminders), text Notes, sign in with Google + PIN/biometrics, light/dark theme, PWA | 20 test users use it for ≥ 2 weeks with no critical bugs |
 | v1.1 | P1 features: subtasks, recurring tasks, transfers between accounts, monthly report, receipt photo attachments, month view in Agenda, checklists in Notes, full offline | Week-4 retention ≥ 35% |
-| v2 | P2 features: Google Calendar sync, bank statement CSV import, home-screen widget, weekly summary assistant, list sharing | Decided from v1.1 user feedback |
+| v1.2 — Capture & Finance | Improvement round of Dec 9, 2026, in this order: (1) new Add task form, create form standard, E2E tests; (2) Finance merge + section dropdown, credit cards, goals, debts, payees, templates, calculator keypad, calendar view, statistics, net worth; (3) Assistant + command palette; (4) shortcuts, PWA shortcuts/share target, actionable push, combined Trash, Google Calendar sync, the rest | Capture speed ≤ 8 s; no regression in E2E create flows |
+| v2 | P2 features: bank statement CSV import, home-screen widget, list sharing, split transactions, receipt scan | Decided from v1.2 user feedback |
 
 ## Assumptions and open questions
 
 - Sign-in with a Google account only (no email + password, no Apple ID), and the app is always opened with a 6-digit PIN or fingerprint/face (optional; the PIN stays as a backup).
 - One currency per user (IDR by default); multiple currencies are not supported yet.
 - One user per account; no shared workspaces.
+- The Assistant uses the Google Gemini API with **each user's own API key**, entered in Settings (Lifo pays nothing and has no shared key). With a free-tier key Google may use prompts and responses to improve its products and they may be read by human reviewers; this is shown before the user turns the Assistant on. Rate limits and quota are those of the user's key.
 
-* [ ] Subscription reminders: is the transaction created automatically, or does it always wait for the user's confirmation? (Currently: waits for confirmation.)
-* [ ] This week's goal on Today: counted from finished tasks only, or configurable by the user (e.g. a savings goal)?
+* [ ] Recurring bills: is the transaction created automatically, or does it always wait for the user's confirmation? (Currently: waits for confirmation.)
+* [x] This week's goal on Today: configurable — tasks done, staying within budget, or a savings goal (TY-14).
 * [ ] Is Lifo completely free, or is there a paid plan (e.g. calendar sync and attachments in v2)?
+
+## Change log
+
+- **Dec 9, 2026 — improvement round.** Subscriptions merged into Finance (section dropdown, recurring income/transfers, credit cards, goals, debts, payees, templates, calculator keypad, calendar view, statistics, net worth, split transactions); new Assistant module (Gemini API, the user's own key) with confirmation cards; redesigned Add task form; create form standard (CX); command palette and keyboard shortcuts; PWA app shortcuts and share target; actionable push notifications; bulk actions; combined Trash; Today focus mode and configurable weekly goal; onboarding sample data and checklist; Google Calendar sync moved to P1; first-party usage events; E2E tests.

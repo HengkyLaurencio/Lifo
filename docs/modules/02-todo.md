@@ -12,7 +12,7 @@ Todo holds all of the user's tasks: from ones due at a specific time to small id
 
 | ID | Feature | Description | Priority |
 | --- | --- | --- | --- |
-| TD-01 | Quick add | One title field; date, time and list are recognized from the text ("meeting tomorrow 2pm #work") or picked with chips | P0 |
+| TD-01 | Quick add | One title field; date, time, list and priority are recognized from the text ("meeting tomorrow 2pm #work !3") and every recognized part is highlighted live and turned into a removable chip | P0 |
 | TD-02 | Deadline | Date only or date + time; past-due tasks are marked "Overdue" (red) | P0 |
 | TD-03 | Priority | None, Low, Medium, Important; Important shows as a peach chip | P0 |
 | TD-04 | Lists | Create, rename, reorder and archive lists; default list "Inbox" | P0 |
@@ -26,10 +26,16 @@ Todo holds all of the user's tasks: from ones due at a specific time to small id
 | TD-12 | Move to tomorrow | One action for all of today's unfinished tasks | P1 |
 | TD-13 | Manual order | Drag to reorder within a list | P1 |
 | TD-14 | Tasks from events | Create a prep task from an Agenda event (linked) | P2 |
+| TD-15 | Chip row | Always-visible chips under the title: Date (Today / Tomorrow / Next week / Pick…), Time, Priority, List, Labels, Reminder, Repeat; the text syntax is optional, never the only way | P0 |
+| TD-16 | More details | "More" expands description and subtasks in the same form, so nothing needs a save-then-edit round trip | P1 |
+| TD-17 | More phrases | The parser also understands "next week", "in 3 days", "every monday", "end of month", labels as `@label` | P1 |
+| TD-18 | Keep adding | `Enter` saves and keeps the form open and focused for the next task; `Esc` closes | P1 |
+| TD-19 | Context defaults | Opened from a list or view, the form starts with that list and day (Upcoming → tomorrow, a list → that list) | P1 |
+| TD-20 | Bulk actions | Select several tasks → move to a date, change list/priority/labels, mark done, delete (with Undo) | P2 |
 
 ## Main flows
 
-1. + button → Add task → type a title → pick the Today / Tomorrow / date chip → Save. The task shows on Today if it is due today.
+1. + button → Add task → type "Revise chapter 3 tomorrow 2pm #thesis" → "tomorrow 2pm" and "#thesis" become chips as you type → optionally set Priority/Reminder with a chip → `Enter`. The form stays open for the next task; the task shows on Today if it is due today.
 2. In a list, tap the check circle → the task is done, `completed_at` is set, weekly progress goes up.
 3. Tap a task → detail sheet: title, notes, deadline, priority, list, labels, subtasks, recurrence.
 
@@ -44,6 +50,8 @@ Todo holds all of the user's tasks: from ones due at a specific time to small id
 ## Acceptance criteria
 
 - [ ] A new task can be created in ≤ 3 taps and ≤ 8 seconds.
+- [ ] Every field of "Edit task" can be set while creating, without the text syntax.
+- [ ] Removing a chip puts nothing back into the title; the saved title never contains the recognized tokens.
 - [ ] Undo restores the task's status exactly as before.
 - [ ] The Overdue view only contains open tasks whose deadline has passed.
 - [ ] Tasks created offline appear on other devices once online.

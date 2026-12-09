@@ -1,16 +1,16 @@
 # Lifo product docs
 
-Markdown copy of the "Lifo — PRD & ERD" document (original source: https://claude.ai/artifact/HsFWQgbV4axZiKKYwZDpJR, exported Dec 8, 2026; translated to English).
+Markdown copy of the "Lifo — PRD & ERD" document (original source: https://claude.ai/artifact/HsFWQgbV4axZiKKYwZDpJR, exported Dec 8, 2026; translated to English). Updated Dec 9, 2026 with the improvement round (see "Change log" in the PRD).
 
 - [00-PRD.md](00-PRD.md) — product summary, goals, personas, module map, cross-module requirements, metrics, release plan
 - Per-module specs:
   - [01 Today](modules/01-today.md)
   - [02 Todo](modules/02-todo.md)
   - [03 Agenda](modules/03-agenda.md)
-  - [04 Finance](modules/04-finance.md)
-  - [05 Subscriptions](modules/05-subscriptions.md)
+  - [04 Finance](modules/04-finance.md) — includes Bills & Subscriptions (the former 05 module)
   - [06 Notes](modules/06-notes.md)
   - [07 Account & Settings](modules/07-account-settings.md)
-- [ERD.md](ERD.md) — 24 PostgreSQL tables, indexes, integrity rules, scheduled jobs
+  - [08 Assistant](modules/08-assistant.md) — AI chat
+- [ERD.md](ERD.md) — PostgreSQL tables, indexes, integrity rules, scheduled jobs, planned tables
 
-Feature IDs: TY (Today), TD (Todo), AG (Agenda), FN (Finance), SB (Subscriptions), NT (Notes), AC (Account & Settings).
+Feature IDs: TY (Today), TD (Todo), AG (Agenda), FN (Finance), SB (Bills & Subscriptions, inside Finance), NT (Notes), AC (Account & Settings), AI (Assistant), CX (cross-module).

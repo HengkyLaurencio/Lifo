@@ -19,6 +19,15 @@ Adjusted to use the standard Better Auth schema and the data isolation supported
 - `transactions.occurred_on` has no default (the "today" date depends on the user's time zone, set by the app).
 - `notifications` is unique per (`user_id`, `source_type`, `source_id`, `scheduled_for`).
 
+## Planned changes (Dec 9, 2026 improvement round)
+
+Not yet in `src/db/schema/`; added when each feature is built. Details in "Planned tables and columns" at the end.
+
+- **New tables (9):** `payees`, `transaction_splits`, `transaction_templates`, `goals`, `debts` (Finance); `user_ai_keys`, `ai_actions`, `ai_usage` (Assistant); `usage_events` (Account & Settings).
+- **Subscriptions become recurring items** (UI: Bills & Subscriptions, inside Finance). The table keeps its name `subscriptions`; new `kind` and `to_wallet_id` columns allow recurring income and transfers.
+- **New columns:** `wallets.statement_day`, `wallets.due_day` (credit cards); `transactions.payee_id`, `goal_id`, `debt_id`; `user_settings.ai_enabled`, `ai_consented_at`, `weekly_goal_kind`, `weekly_goal_ref_id`, `today_layout`, `usage_events_enabled`.
+- **`notifications.type`** adds `credit_card` and `debt`.
+
 ## Summary and conventions
 
 | Group | Tables | Count |
@@ -382,3 +391,135 @@ The balance is not stored; it is computed = `opening_balance` + Σ income − Σ
 - ORM: Drizzle (`drizzle-orm/neon-serverless`); RLS via `pgPolicy` + `withUser()` (`src/db/index.ts`). Cross-user jobs use the owner role.
 - Recurring event occurrences are computed on the server with an RRULE library (`rrule` in Node), then merged with `event_exceptions`.
 - Data export = one JSON file per user-owned table + CSV for tasks, transactions, subscriptions and notes.
+
+## Planned tables and columns
+
+Same conventions as above (`id`, `user_id` with RLS, `created_at`, `updated_at`).
+
+**subscriptions** — new columns
+
+| Column | Type | Constraint | Notes |
+| --- | --- | --- | --- |
+| kind | text | check in (expense, income, transfer), default expense | Recurring bill, income or transfer |
+| to\_wallet\_id | uuid | FK wallets, null; required only when kind = transfer | Destination account |
+
+`category_id` is required except for transfers (same rule as `transactions`).
+
+**wallets** — new columns
+
+| Column | Type | Constraint | Notes |
+| --- | --- | --- | --- |
+| statement\_day | smallint | 1–31, null; only for type = credit | Statement closing day |
+| due\_day | smallint | 1–31, null; only for type = credit | Payment due day |
+
+**payees**
+
+| Column | Type | Constraint | Notes |
+| --- | --- | --- | --- |
+| name | text | not null; UQ (user\_id, lower(name)) | "Kopi Kenangan" |
+| default\_category\_id | uuid | FK categories, null, on delete set null | Last category used, for suggestions |
+
+**transactions** — new columns
+
+| Column | Type | Constraint | Notes |
+| --- | --- | --- | --- |
+| payee\_id | uuid | FK payees, null, on delete set null |  |
+| goal\_id | uuid | FK goals, null, on delete set null | Contribution to / withdrawal from a goal (transfers) |
+| debt\_id | uuid | FK debts, null, on delete set null | Lending, borrowing or a repayment |
+
+**transaction\_splits** — parts of a split expense; when a transaction has splits, budgets use the splits instead of its `category_id`.
+
+| Column | Type | Constraint | Notes |
+| --- | --- | --- | --- |
+| transaction\_id | uuid | FK transactions, on delete cascade |  |
+| category\_id | uuid | FK categories (kind = expense) |  |
+| amount | bigint | not null; check amount > 0 | Σ parts = transaction amount (checked by the app in the same DB transaction) |
+| note | text | null |  |
+
+**transaction\_templates**
+
+| Column | Type | Constraint | Notes |
+| --- | --- | --- | --- |
+| name | text | not null | "Lunch" |
+| type | text | check in (income, expense, transfer) |  |
+| amount | bigint | null; check > 0 | Empty = asked when used |
+| wallet\_id, to\_wallet\_id | uuid | FK wallets, null |  |
+| category\_id | uuid | FK categories, null |  |
+| payee\_id | uuid | FK payees, null |  |
+| note | text | null |  |
+| position | integer | not null |  |
+
+**goals** — savings goals.
+
+| Column | Type | Constraint | Notes |
+| --- | --- | --- | --- |
+| name | text | not null | "Laptop" |
+| target\_amount | bigint | not null; check > 0 |  |
+| target\_date | date | null |  |
+| wallet\_id | uuid | FK wallets, null | Account the savings go to |
+| tone | text | check in (brand, peach) |  |
+| archived\_at | timestamptz | null |  |
+
+Progress is computed from transactions with this `goal_id`, not stored.
+
+**debts**
+
+| Column | Type | Constraint | Notes |
+| --- | --- | --- | --- |
+| direction | text | check in (i\_owe, owed\_to\_me) |  |
+| person | text | not null |  |
+| amount | bigint | not null; check > 0 | Original amount |
+| due\_date | date | null |  |
+| note | text | null |  |
+| settled\_at | timestamptz | null | Set when the remaining amount reaches 0 |
+
+Remaining = `amount` − Σ repayment transactions with this `debt_id`.
+
+**user\_ai\_keys** — the user's own Gemini API key; 1:1 with users. Excluded from the data export.
+
+| Column | Type | Constraint | Notes |
+| --- | --- | --- | --- |
+| user\_id | uuid | PK, FK users |  |
+| ciphertext | bytea | not null | AES-256-GCM of the key with `AI_KEY_SECRET` |
+| iv | bytea | not null | 12-byte nonce, new on every save |
+| last4 | text | not null | Shown in Settings |
+| verified\_at | timestamptz | not null | Test call succeeded |
+| failed\_at | timestamptz | null | Last time Google rejected the key |
+
+**ai\_actions** — log of confirmed Assistant actions (no chat messages).
+
+| Column | Type | Constraint | Notes |
+| --- | --- | --- | --- |
+| tool | text | not null | e.g. `create_transaction` |
+| summary | text | not null | What the confirmation card showed |
+| affected | jsonb | not null | `[{ table, id, before }]`, used for Undo |
+| undone\_at | timestamptz | null |  |
+
+**ai\_usage** — daily request count, shown in Settings.
+
+| Column | Type | Constraint | Notes |
+| --- | --- | --- | --- |
+| user\_id | uuid | PK, FK users |  |
+| day | date | PK | In the user's time zone |
+| requests | integer | default 0 |  |
+
+**usage\_events** — first-party events for the success metrics; no content.
+
+| Column | Type | Constraint | Notes |
+| --- | --- | --- | --- |
+| name | text | not null | app\_opened, capture\_saved, bill\_missed, ai\_confirmed, ai\_undone |
+| props | jsonb | null | e.g. `{ kind: "task", ms: 5200 }` |
+| occurred\_at | timestamptz | default now() |  |
+
+Purged after 13 months by the 3:00 AM job.
+
+**user\_settings** — new columns
+
+| Column | Type | Constraint | Notes |
+| --- | --- | --- | --- |
+| ai\_enabled | boolean | default false | Assistant on/off |
+| ai\_consented\_at | timestamptz | null | Accepted the provider terms |
+| weekly\_goal\_kind | text | check in (tasks, budget, savings), default tasks | TY-14 |
+| weekly\_goal\_ref\_id | uuid | null | The goal, when kind = savings |
+| today\_layout | jsonb | null | Card order and hidden cards (TY-10) |
+| usage\_events\_enabled | boolean | default true | AC-24 |
