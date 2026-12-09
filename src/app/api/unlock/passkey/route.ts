@@ -2,7 +2,7 @@
 // A passkey cannot sign in; it only unlocks an existing Google session.
 import {
   type AuthenticationResponseJSON,
-  type AuthenticatorTransportFuture,
+  type AuthenticatorTransport,
   generateAuthenticationOptions,
   verifyAuthenticationResponse,
 } from "@simplewebauthn/server"
@@ -36,7 +36,7 @@ export async function GET() {
     rpID,
     userVerification: "required",
     allowCredentials: [
-      { id: d.key.credentialID, transports: d.key.transports?.split(",").filter(Boolean) as AuthenticatorTransportFuture[] },
+      { id: d.key.credentialID, transports: d.key.transports?.split(",").filter(Boolean) as AuthenticatorTransport[] },
     ],
   })
   await db.update(sessions).set({ unlockChallenge: options.challenge }).where(eq(sessions.id, d.a.session.id))

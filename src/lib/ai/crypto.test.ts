@@ -8,11 +8,11 @@ beforeAll(() => {
 
 describe("Gemini key encryption", () => {
   it("round-trips and uses a new IV every time", () => {
-    const a = encryptKey("AIzaSyExample-key_1234")
-    const b = encryptKey("AIzaSyExample-key_1234")
+    const a = encryptKey("AQ.Ab8RN6Example-key_1234.x")
+    const b = encryptKey("AQ.Ab8RN6Example-key_1234.x")
     expect(a.iv).not.toBe(b.iv)
-    expect(a.ciphertext).not.toContain("AIza")
-    expect(decryptKey(a.ciphertext, a.iv)).toBe("AIzaSyExample-key_1234")
+    expect(a.ciphertext).not.toContain("AQ.")
+    expect(decryptKey(a.ciphertext, a.iv)).toBe("AQ.Ab8RN6Example-key_1234.x")
   })
 
   it("refuses tampered data", () => {

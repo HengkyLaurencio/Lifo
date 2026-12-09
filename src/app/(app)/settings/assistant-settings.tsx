@@ -61,7 +61,7 @@ export function AssistantSettings({ enabled, status, timezone }: { enabled: bool
             Gemini API key
           </label>
           <div className="flex gap-2">
-            <Input id="ai-key" type="password" autoComplete="off" value={key} placeholder="AIza…" onChange={(e) => setKey(e.target.value)} aria-invalid={!!error} />
+            <Input id="ai-key" type="password" autoComplete="off" value={key} placeholder="AQ.…" onChange={(e) => setKey(e.target.value)} aria-invalid={!!error} />
             <Button type="submit" variant="primary" disabled={pending || !key.trim()}>
               {pending ? "Testing…" : "Agree & save"}
             </Button>

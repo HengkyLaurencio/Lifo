@@ -1,6 +1,8 @@
 // Gemini REST API over fetch (no SDK). Server only: the key is the user's own (AI-12).
 const BASE = "https://generativelanguage.googleapis.com/v1beta"
-export const MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash"
+// gemini-2.5-flash is deprecated (routed elsewhere since Dec 1, 2026); 3.8 Flash is the current stable Flash with function calling.
+// Set GEMINI_MODEL to try another, e.g. gemini-4-hydrogen.
+export const MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash"
 
 export type Part =
   | { text: string }

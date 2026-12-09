@@ -189,7 +189,13 @@ export async function undoAiAction(id: string): Promise<Result> {
   return { ok: true }
 }
 
-const keyInput = z.string().trim().min(20, "That doesn't look like a Gemini API key").max(200).regex(/^[A-Za-z0-9_-]+$/, "That doesn't look like a Gemini API key")
+// AI Studio's auth keys ("AQ.Ab…", since May 2026) contain dots; older standard keys ("AIza…") don't
+const keyInput = z
+  .string()
+  .trim()
+  .min(20, "That doesn't look like a Gemini API key")
+  .max(200)
+  .regex(/^[A-Za-z0-9._-]+$/, "That doesn't look like a Gemini API key")
 
 /** AI-11/12: consent + the user's own key, tested with Google before it is stored. */
 export async function saveAiKey(raw: string): Promise<Result & { last4?: string }> {
@@ -199,7 +205,15 @@ export async function saveAiKey(raw: string): Promise<Result & { last4?: string 
   try {
     await testKey(v.data)
   } catch (e) {
-    if (e instanceof GeminiError && e.kind === "key") return { ok: false, error: "Google didn't accept this key. Check it in Google AI Studio.", field: "key" }
+    if (e instanceof GeminiError && e.kind === "key")
+      return {
+        ok: false,
+        // Google now rejects unrestricted standard keys: a new AI Studio key (AQ.…) is the fix
+        error: v.data.startsWith("AIza")
+          ? "Google didn't accept this key. Older AIza… keys only work when restricted to the Gemini API; create a new key (AQ.…) in Google AI Studio."
+          : "Google didn't accept this key. Check it in Google AI Studio.",
+        field: "key",
+      }
     if (e instanceof GeminiError && e.kind === "limit") return { ok: false, error: "This key is over its limit right now. Try again later.", field: "key" }
     return { ok: false, error: "Couldn't reach Google to test the key. Try again.", field: "key" }
   }
