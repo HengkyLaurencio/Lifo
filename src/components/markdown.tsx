@@ -17,12 +17,50 @@ function Inlines({ parts }: { parts: Inline[] }) {
   )
 }
 
-/** NT-02: renders the note's Markdown subset as React elements (never as raw HTML). */
-export function Markdown({ source }: { source: string }) {
+/**
+ * NT-02: renders the note's Markdown subset as React elements (never as raw HTML).
+ * NT-08: checklist items tick with `onToggle` and become tasks with `onTodo` (read-only without them).
+ */
+export function Markdown({
+  source,
+  onToggle,
+  onTodo,
+}: {
+  source: string
+  onToggle?: (line: number) => void
+  onTodo?: (text: string) => void
+}) {
   return (
     <div className="flex flex-col gap-3 text-[15px] leading-6 break-words">
       {parseMarkdown(source).map((b, i) =>
-        b.t === "p" ? (
+        b.t === "task" ? (
+          <ul key={i} className="flex flex-col gap-1">
+            {b.items.map((t) => (
+              <li key={t.line} className="flex min-h-10 items-center gap-3">
+                <input
+                  type="checkbox"
+                  checked={t.checked}
+                  disabled={!onToggle}
+                  onChange={() => onToggle?.(t.line)}
+                  aria-label={t.text}
+                  className="size-5 flex-none accent-action"
+                />
+                <span className={t.checked ? "flex-1 text-ink-muted line-through" : "flex-1"}>
+                  <Inlines parts={t.parts} />
+                </span>
+                {onTodo && !t.checked && (
+                  <button
+                    type="button"
+                    onClick={() => onTodo(t.text)}
+                    className="h-8 flex-none rounded-full bg-brand-soft px-3 text-xs font-semibold text-brand-ink"
+                  >
+                    Add to Todo
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : b.t === "p" ? (
           <p key={i}>
             {b.lines.map((l, j) => (
               <Fragment key={j}>

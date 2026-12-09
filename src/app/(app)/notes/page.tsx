@@ -1,4 +1,4 @@
-import { and, desc, gt, isNotNull, isNull, sql } from "drizzle-orm"
+import { and, desc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm"
 import { NotebookPenIcon, PinIcon, PlusIcon, SearchIcon, Trash2Icon } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
@@ -6,11 +6,12 @@ import { EmptyState } from "@/components/empty-state"
 import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { buttonVariants } from "@/components/ui/button"
 import { withUser } from "@/db"
-import { notes } from "@/db/schema"
+import { labels, noteLabels, notes } from "@/db/schema"
 import { formatDue, timeIn, todayIn } from "@/lib/dates"
 import { displayTitle, excerpt, HL_START, HL_STOP, plain, splitHighlights, toTsQuery } from "@/lib/notes"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
+import { cn } from "@/lib/utils"
 import { RestoreNoteButton } from "./notes-client"
 
 export const metadata: Metadata = { title: "Notes · Lifo" }
@@ -25,10 +26,15 @@ export default async function NotesPage({ searchParams }: PageProps<"/notes">) {
   const tsq = trash ? null : toTsQuery(q)
   const query = sql`to_tsquery('simple', ${tsq})`
   const today = todayIn(timezone)
+  const allLabels = await withUser(userId, (tx) =>
+    tx.select({ id: labels.id, name: labels.name }).from(labels).orderBy(sql`lower(${labels.name})`),
+  )
+  const label = trash ? undefined : allLabels.find((l) => l.id === sp.label) // NT-07
 
   const rows = await withUser(userId, (tx) =>
     tx
       .select({
+        tone: notes.tone,
         id: notes.id,
         title: notes.title,
         body: notes.body,
@@ -42,12 +48,26 @@ export default async function NotesPage({ searchParams }: PageProps<"/notes">) {
       .where(
         trash
           ? and(isNotNull(notes.deletedAt), gt(notes.deletedAt, sql`now() - interval '30 days'`))
-          : and(isNull(notes.deletedAt), tsq ? sql`${notes.searchVector} @@ ${query}` : undefined),
+          : and(
+              isNull(notes.deletedAt),
+              tsq ? sql`${notes.searchVector} @@ ${query}` : undefined,
+              label ? inArray(notes.id, sql`(select ${noteLabels.noteId} from ${noteLabels} where ${noteLabels.labelId} = ${label.id})`) : undefined,
+            ),
       )
       .orderBy(...(trash ? [desc(notes.deletedAt)] : [desc(notes.isPinned), desc(notes.updatedAt)]))
       .limit(200),
   )
 
+  const ids = rows.map((r) => r.id)
+  const tags = ids.length
+    ? await withUser(userId, (tx) =>
+        tx
+          .select({ noteId: noteLabels.noteId, name: labels.name })
+          .from(noteLabels)
+          .innerJoin(labels, eq(labels.id, noteLabels.labelId))
+          .where(inArray(noteLabels.noteId, ids)),
+      )
+    : []
   const edited = (d: Date) => formatDue(todayIn(timezone, d), timeIn(timezone, d), today)
   const card = (n: (typeof rows)[number]) => {
     const title = displayTitle(n.title, n.body)
@@ -67,13 +87,19 @@ export default async function NotesPage({ searchParams }: PageProps<"/notes">) {
               )
             : excerpt(n.title, n.body)}
         </p>
-        <p className="mt-auto flex items-center justify-between text-xs leading-4 font-medium text-ink-muted">
-          <span>{edited(n.updatedAt)}</span>
+        <p className="mt-auto flex items-center justify-between gap-2 text-xs leading-4 font-medium text-ink-muted">
+          <span className="truncate">
+            {[edited(n.updatedAt), ...tags.filter((t) => t.noteId === n.id).map((t) => `#${t.name}`)].join(" · ")}
+          </span>
           {n.isPinned && !trash && <PinIcon className="size-4" strokeWidth={1.75} aria-label="Pinned" />}
         </p>
       </>
     )
-    const box = "flex h-full flex-col gap-2 rounded-lg bg-surface p-4 shadow-card"
+    // NT-10: teal or peach card
+    const box = cn(
+      "flex h-full flex-col gap-2 rounded-lg p-4 shadow-card",
+      n.tone === "brand" ? "bg-brand-soft" : n.tone === "peach" ? "bg-peach-soft" : "bg-surface",
+    )
     return (
       <li key={n.id}>
         {trash ? (
@@ -129,6 +155,20 @@ export default async function NotesPage({ searchParams }: PageProps<"/notes">) {
         </div>
       </div>
       {trash && <p className="text-sm text-ink-muted">Deleted notes stay here for 30 days.</p>}
+      {!trash && allLabels.length > 0 && (
+        <nav aria-label="Filter by label" className="flex flex-wrap gap-1.5">
+          {[{ id: "", name: "All" }, ...allLabels].map((l) => (
+            <Link
+              key={l.id}
+              href={l.id ? `/notes?label=${l.id}` : "/notes"}
+              aria-current={(label?.id ?? "") === l.id ? "page" : undefined}
+              className="inline-flex h-10 items-center rounded-full bg-surface px-4 text-sm font-semibold text-ink-muted shadow-card aria-[current=page]:bg-brand-soft aria-[current=page]:text-brand-ink"
+            >
+              {l.id ? `#${l.name}` : l.name}
+            </Link>
+          ))}
+        </nav>
+      )}
       {rows.length === 0 ? (
         <div className="rounded-lg bg-surface shadow-card">
           <EmptyState

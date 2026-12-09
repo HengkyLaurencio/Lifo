@@ -4,7 +4,8 @@ import { and, eq, isNotNull, isNull, sql } from "drizzle-orm"
 import { refresh } from "next/cache"
 import { z } from "zod"
 import { withUser } from "@/db"
-import { events, notes } from "@/db/schema"
+import { events, noteLabels, notes } from "@/db/schema"
+import { labelIds } from "@/lib/labels-db"
 import { MAX_BODY } from "@/lib/notes"
 import { requireUnlocked } from "@/lib/session"
 
@@ -88,4 +89,32 @@ export async function createEventNote(eventId: string, title: string): Promise<R
     const [n] = await tx.insert(notes).values({ userId, title: v.data.title, eventId: e.id }).returning({ id: notes.id })
     return { ok: true, id: n.id }
   })
+}
+
+/** NT-07: the note's labels (shared with Todo), by name. */
+export async function setNoteLabels(id: string, names: string[]): Promise<Result> {
+  const { userId } = await requireUnlocked()
+  const v = z
+    .object({ id: z.uuid(), names: z.array(z.string().trim().min(1).max(30, "Labels have at most 30 characters")).max(10, "At most 10 labels") })
+    .safeParse({ id, names })
+  if (!v.success) return { ok: false, error: v.error.issues[0].message }
+  return withUser(userId, async (tx) => {
+    const [n] = await tx.select({ id: notes.id }).from(notes).where(eq(notes.id, v.data.id))
+    if (!n) return { ok: false, error: "Note not found" }
+    await tx.delete(noteLabels).where(eq(noteLabels.noteId, n.id))
+    const ids = await labelIds(tx, userId, v.data.names)
+    if (ids.length) await tx.insert(noteLabels).values(ids.map((labelId) => ({ noteId: n.id, labelId })))
+    refresh()
+    return { ok: true }
+  })
+}
+
+/** NT-10: card color. Not an edit: the "last edited" order stays. */
+export async function setNoteTone(id: string, tone: string): Promise<Result> {
+  const { userId } = await requireUnlocked()
+  const v = z.enum(["none", "brand", "peach"]).safeParse(tone)
+  if (!v.success) return { ok: false, error: "Pick a color" }
+  await withUser(userId, (tx) => tx.update(notes).set({ tone: v.data, updatedAt: sql`${notes.updatedAt}` }).where(eq(notes.id, id)))
+  refresh()
+  return { ok: true }
 }

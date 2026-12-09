@@ -1,19 +1,22 @@
 "use client"
 
-import { ArrowLeftIcon, BoldIcon, ItalicIcon, LinkIcon, ListIcon, ListOrderedIcon, PinIcon, Trash2Icon } from "lucide-react"
+import { ArrowLeftIcon, BoldIcon, CalendarDaysIcon, ItalicIcon, LinkIcon, ListChecksIcon, ListIcon, ListOrderedIcon, PinIcon, Trash2Icon } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState, useTransition } from "react"
 import { toast } from "sonner"
+import { LabelField } from "@/components/label-field"
 import { Markdown } from "@/components/markdown"
 import { Segmented } from "@/components/segmented"
 import { Button, buttonVariants } from "@/components/ui/button"
-import { MAX_BODY, prefixLines, wrapSelection } from "@/lib/notes"
+import { MAX_BODY, prefixLines, toggleTask, wrapSelection } from "@/lib/notes"
 import { NOTE_DRAFT, openDrafts } from "@/lib/offline"
 import { cn } from "@/lib/utils"
-import { saveNote, setNoteDeleted, setNotePinned } from "./actions"
+import { quickAddTask } from "../todo/actions"
+import { saveNote, setNoteDeleted, setNoteLabels, setNotePinned, setNoteTone } from "./actions"
 
 type Content = { title: string; body: string }
+type Tone = "none" | "brand" | "peach"
 type Draft = Content & { at: number }
 type Status = "saved" | "saving" | "local" | "error"
 
@@ -44,12 +47,21 @@ export function NoteEditor({
   body,
   pinned: initialPinned,
   savedAt,
+  labels: initialLabels = [],
+  allLabels = [],
+  tone: initialTone = "none",
+  event = null,
 }: {
   id: string | null
   title: string
   body: string
   pinned: boolean
   savedAt: number
+  labels?: string[]
+  allLabels?: string[]
+  tone?: Tone
+  /** NT-09: the event this note was written from */
+  event?: { title: string; date: string; label: string } | null
 }) {
   const router = useRouter()
   const [f, setF] = useState<Content>(() => {
@@ -61,6 +73,8 @@ export function NoteEditor({
   const [error, setError] = useState<string>()
   const [mode, setMode] = useState<"write" | "preview">("write")
   const [pinned, setPinned] = useState(initialPinned)
+  const [labels, setLabels] = useState(initialLabels)
+  const [tone, setTone] = useState<Tone>(initialTone)
   const [busy, start] = useTransition()
   const idRef = useRef(initialId)
   const [hasId, setHasId] = useState(!!initialId)
@@ -210,6 +224,9 @@ export function NoteEditor({
             <Button variant="ghost" size="icon" className={tool} aria-label="Numbered list" onClick={() => edit((t, s, e) => prefixLines(t, s, e, "ol"))}>
               <ListOrderedIcon />
             </Button>
+            <Button variant="ghost" size="icon" className={tool} aria-label="Checklist" onClick={() => edit((t, s, e) => prefixLines(t, s, e, "task"))}>
+              <ListChecksIcon />
+            </Button>
             <Button variant="ghost" size="icon" className={tool} aria-label="Link" onClick={() => edit(link)}>
               <LinkIcon />
             </Button>
@@ -237,8 +254,73 @@ export function NoteEditor({
           />
         ) : (
           <div className="min-h-[50dvh]">
-            {f.body.trim() ? <Markdown source={f.body} /> : <p className="text-ink-muted">Nothing to preview yet.</p>}
+            {f.body.trim() ? (
+              <Markdown
+                source={f.body}
+                onToggle={(line) => change({ ...f, body: toggleTask(f.body, line) })}
+                onTodo={(text) =>
+                  start(async () => {
+                    const r = await quickAddTask(text, null, null)
+                    if (r.ok) toast.success("Added to Todo")
+                    else toast.error(r.error)
+                  })
+                }
+              />
+            ) : (
+              <p className="text-ink-muted">Nothing to preview yet.</p>
+            )}
           </div>
+        )}
+      </section>
+      {event && (
+        <Link
+          href={`/agenda?date=${event.date}`}
+          className="flex min-h-10 items-center gap-2 self-start rounded-full bg-brand-soft px-4 text-sm font-semibold text-brand-ink"
+        >
+          <CalendarDaysIcon className="size-4" aria-hidden="true" /> {event.title} · {event.label}
+        </Link>
+      )}
+      <section aria-label="Labels and color" className="flex flex-col gap-4 rounded-lg bg-surface p-5 shadow-card">
+        {hasId ? (
+          <>
+            <LabelField
+              value={labels}
+              options={allLabels}
+              onChange={(next) => {
+                const before = labels
+                setLabels(next)
+                start(async () => {
+                  const r = await setNoteLabels(idRef.current!, next)
+                  if (!r.ok) {
+                    setLabels(before)
+                    toast.error(r.error)
+                  }
+                })
+              }}
+            />
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[13px] leading-[18px] font-semibold">Card color</span>
+              <Segmented
+                label="Card color"
+                value={tone}
+                onChange={(next) => {
+                  const before = tone
+                  setTone(next)
+                  start(async () => {
+                    const r = await setNoteTone(idRef.current!, next)
+                    if (!r.ok) setTone(before)
+                  })
+                }}
+                options={[
+                  ["none", "None"],
+                  ["brand", "Teal"],
+                  ["peach", "Peach"],
+                ]}
+              />
+            </div>
+          </>
+        ) : (
+          <p className="text-sm text-ink-muted">Labels and color can be set once the note is saved.</p>
         )}
       </section>
     </article>

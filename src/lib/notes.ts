@@ -3,7 +3,7 @@
 
 export const MAX_BODY = 100_000
 
-const MD_MARKS = /(\*\*|__|\*|_|`|^#+\s+|^\s*(?:[-*+]|\d+\.)\s+)/gm
+const MD_MARKS = /(\*\*|__|\*|_|`|^#+\s+|^\s*(?:[-*+]|\d+\.)\s+(?:\[[ xX]\]\s?)?)/gm
 
 /** Markdown → plain text for titles and excerpts. */
 export function plain(md: string) {
@@ -25,7 +25,11 @@ export function excerpt(title: string | null, body: string) {
 }
 
 export type Inline = { t: "text" | "b" | "i"; text: string } | { t: "link"; text: string; href: string }
-export type Block = { t: "p"; lines: Inline[][] } | { t: "ul" | "ol"; items: Inline[][] }
+export type Task = { checked: boolean; text: string; parts: Inline[]; line: number }
+export type Block = { t: "p"; lines: Inline[][] } | { t: "ul" | "ol"; items: Inline[][] } | { t: "task"; items: Task[] }
+
+/** NT-08: a checklist line, "- [ ] eggs" / "- [x] eggs". */
+const TASK_LINE = /^(\s*[-*+]\s+)\[( |x|X)\]\s?(.*)$/
 
 const SAFE_URL = /^(https?:\/\/|mailto:)/i
 
@@ -47,7 +51,15 @@ export function parseInline(s: string): Inline[] {
 /** Paragraphs and bulleted/numbered lists; blank lines separate blocks. */
 export function parseMarkdown(md: string): Block[] {
   const blocks: Block[] = []
-  for (const line of md.split("\n")) {
+  for (const [n, line] of md.split("\n").entries()) {
+    const task = line.match(TASK_LINE)
+    if (task) {
+      const item = { checked: task[2] !== " ", text: task[3], parts: parseInline(task[3]), line: n }
+      const last = blocks.at(-1)
+      if (last?.t === "task") last.items.push(item)
+      else blocks.push({ t: "task", items: [item] })
+      continue
+    }
     const ul = line.match(/^\s*[-*+]\s+(.*)$/)
     const ol = line.match(/^\s*\d+\.\s+(.*)$/)
     const last = blocks.at(-1)
@@ -78,13 +90,14 @@ export function wrapSelection(text: string, start: number, end: number, mark: st
 }
 
 /** Toolbar: prefix every line touched by the selection ("- " or numbered "1. ", "2. "…). */
-export function prefixLines(text: string, start: number, end: number, kind: "ul" | "ol") {
+export function prefixLines(text: string, start: number, end: number, kind: "ul" | "ol" | "task") {
   const from = text.lastIndexOf("\n", start - 1) + 1
   const to = end > start && text[end - 1] === "\n" ? end - 1 : end
   const lineEnd = text.indexOf("\n", to)
   const stop = lineEnd === -1 ? text.length : lineEnd
   const lines = text.slice(from, stop).split("\n")
-  const next = lines.map((l, i) => (kind === "ul" ? "- " : `${i + 1}. `) + l.replace(/^\s*(?:[-*+]|\d+\.)\s+/, "")).join("\n")
+  const mark = (i: number) => (kind === "ul" ? "- " : kind === "task" ? "- [ ] " : `${i + 1}. `)
+  const next = lines.map((l, i) => mark(i) + l.replace(/^\s*(?:[-*+]|\d+\.)\s+(?:\[[ xX]\]\s?)?/, "")).join("\n")
   return { text: text.slice(0, from) + next + text.slice(stop), start: from, end: from + next.length }
 }
 
@@ -108,3 +121,12 @@ export function toTsQuery(q: string) {
   return words.length ? words.map((w) => `'${w}':*`).join(" & ") : null
 }
 
+
+/** NT-08: tick or untick the checklist item on line `n`. */
+export function toggleTask(md: string, n: number) {
+  const lines = md.split("\n")
+  const m = lines[n]?.match(TASK_LINE)
+  if (!m) return md
+  lines[n] = `${m[1]}[${m[2] === " " ? "x" : " "}] ${m[3]}`
+  return lines.join("\n")
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { displayTitle, excerpt, HL_START, HL_STOP, parseInline, parseMarkdown, prefixLines, splitHighlights, toTsQuery, wrapSelection } from "./notes"
+import { displayTitle, excerpt, HL_START, HL_STOP, parseInline, parseMarkdown, prefixLines, splitHighlights, toggleTask, toTsQuery, wrapSelection } from "./notes"
 
 describe("titles and excerpts", () => {
   it("uses the first body line when the title is empty", () => {
@@ -61,4 +61,31 @@ it("builds a prefix tsquery from free text", () => {
   expect(toTsQuery("chapter 3")).toBe("'chapter':* & '3':*")
   expect(toTsQuery("  it's (draft)! ")).toBe("'its':* & 'draft':*")
   expect(toTsQuery("!!!")).toBeNull()
+})
+
+describe("checklists (NT-08)", () => {
+  const md = "Groceries\n- [ ] eggs\n- [x] **milk**\n- bread"
+  it("parses checklist lines apart from bullets", () => {
+    const [, task, ul] = parseMarkdown(md)
+    expect(task).toEqual({
+      t: "task",
+      items: [
+        { checked: false, text: "eggs", parts: [{ t: "text", text: "eggs" }], line: 1 },
+        { checked: true, text: "**milk**", parts: [{ t: "b", text: "milk" }], line: 2 },
+      ],
+    })
+    expect(ul.t).toBe("ul")
+  })
+  it("toggles one line", () => {
+    expect(toggleTask(md, 1)).toBe("Groceries\n- [x] eggs\n- [x] **milk**\n- bread")
+    expect(toggleTask(md, 2)).toBe("Groceries\n- [ ] eggs\n- [ ] **milk**\n- bread")
+    expect(toggleTask(md, 3)).toBe(md)
+  })
+  it("the toolbar turns lines into checklist items", () => {
+    expect(prefixLines("eggs\n- milk", 0, 11, "task").text).toBe("- [ ] eggs\n- [ ] milk")
+    expect(prefixLines("- [x] eggs", 0, 10, "ul").text).toBe("- eggs")
+  })
+  it("excerpts drop the boxes", () => {
+    expect(excerpt("List", "- [ ] eggs\n- [x] milk")).toBe("eggs milk")
+  })
 })
