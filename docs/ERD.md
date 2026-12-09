@@ -480,19 +480,23 @@ Remaining = `amount` − Σ repayment transactions with this `debt_id`.
 | Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
 | user\_id | uuid | PK, FK users |  |
-| ciphertext | bytea | not null | AES-256-GCM of the key with `AI_KEY_SECRET` |
-| iv | bytea | not null | 12-byte nonce, new on every save |
+| ciphertext | text | not null | AES-256-GCM of the key with `AI_KEY_SECRET` (base64, auth tag appended) |
+| iv | text | not null | 12-byte nonce (base64), new on every save |
 | last4 | text | not null | Shown in Settings |
 | verified\_at | timestamptz | not null | Test call succeeded |
 | failed\_at | timestamptz | null | Last time Google rejected the key |
 
-**ai\_actions** — log of confirmed Assistant actions (no chat messages).
+**ai\_actions** — Assistant write proposals and their outcome (no chat messages). A write tool only stores a proposal; Confirm runs it.
 
 | Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
 | tool | text | not null | e.g. `create_transaction` |
 | summary | text | not null | What the confirmation card showed |
-| affected | jsonb | not null | `[{ table, id, before }]`, used for Undo |
+| input | jsonb | not null | Validated tool arguments, with names resolved to ids |
+| status | text | not null, check | proposed, confirmed, undone |
+| affected | jsonb | null | What Confirm changed, used for Undo; set on Confirm |
+| expires\_at | timestamptz | not null | Proposal can't be confirmed after 10 minutes |
+| confirmed\_at | timestamptz | null |  |
 | undone\_at | timestamptz | null |  |
 
 **ai\_usage** — daily request count, shown in Settings.

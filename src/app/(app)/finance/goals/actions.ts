@@ -22,16 +22,18 @@ const goalInput = z.object({
 export type GoalInput = z.input<typeof goalInput>
 
 /** FN-22 */
-export async function saveGoal(id: string | null, input: GoalInput): Promise<Result> {
+export async function saveGoal(id: string | null, input: GoalInput): Promise<Result & { id?: string }> {
   const { userId } = await requireUnlocked()
   const v = goalInput.safeParse(input)
   if (!v.success) return firstIssue(v.error)
   return withUser(userId, async (tx) => {
     if (!(await ownWallet(tx, v.data.walletId))) return { ok: false, error: "Account not found", field: "walletId" }
-    if (id) await tx.update(goals).set(v.data).where(eq(goals.id, id))
-    else await tx.insert(goals).values({ userId, ...v.data })
+    const [g] = id
+      ? await tx.update(goals).set(v.data).where(eq(goals.id, id)).returning({ id: goals.id })
+      : await tx.insert(goals).values({ userId, ...v.data }).returning({ id: goals.id })
+    if (!g) return { ok: false, error: "Goal not found" }
     refresh()
-    return { ok: true }
+    return { ok: true, id: g.id }
   })
 }
 

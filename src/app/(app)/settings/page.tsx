@@ -9,6 +9,9 @@ import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { DeleteAccount, ExportData } from "./data-settings"
 import { NotificationSettings } from "./notification-settings"
+import { AssistantSettings } from "./assistant-settings"
+import { aiStatus } from "@/lib/ai/status"
+import { todayIn } from "@/lib/dates"
 import { BiometricSwitch, ChangePin, DeviceList, LabelManager, NicknameForm, RegionalForm, SignOutButton, ThemeForm, TodayForm } from "./settings-forms"
 
 // Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
@@ -26,6 +29,7 @@ export default async function SettingsPage() {
     .where(eq(sessions.userId, userId))
     .orderBy(desc(sessions.lastSeenAt))
 
+  const ai = await aiStatus(userId, todayIn(settings.timezone))
   const labelRows = await withUser(userId, (tx) =>
     tx
       .select({
@@ -82,6 +86,9 @@ export default async function SettingsPage() {
             }}
           />
         </Card>
+        <Card title="Assistant" id="assistant">
+          <AssistantSettings enabled={settings.aiEnabled} status={ai} timezone={settings.timezone} />
+        </Card>
         <Card title="Security">
           <ChangePin />
           <BiometricSwitch enabled={devices.some((d) => d.id === sessionId && d.passkeyId)} />
@@ -108,9 +115,9 @@ export default async function SettingsPage() {
   )
 }
 
-function Card({ title, className, children }: { title: string; className?: string; children: React.ReactNode }) {
+function Card({ title, className, id, children }: { title: string; className?: string; id?: string; children: React.ReactNode }) {
   return (
-    <section className={`flex flex-col gap-4 rounded-lg bg-surface p-5 shadow-card ${className ?? ""}`}>
+    <section id={id} className={`flex scroll-mt-4 flex-col gap-4 rounded-lg bg-surface p-5 shadow-card ${className ?? ""}`}>
       <h2 className="text-base leading-6 font-bold">{title}</h2>
       {children}
     </section>

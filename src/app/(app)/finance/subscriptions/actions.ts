@@ -98,7 +98,7 @@ const subInput = z
 export type SubscriptionInput = z.input<typeof subInput>
 
 /** SB-01 */
-export async function saveSubscription(id: string | null, input: SubscriptionInput): Promise<Result> {
+export async function saveSubscription(id: string | null, input: SubscriptionInput): Promise<Result & { id?: string }> {
   const { userId, tz } = await context()
   const v = subInput.safeParse(input)
   if (!v.success) return firstIssue(v.error)
@@ -132,7 +132,7 @@ export async function saveSubscription(id: string | null, input: SubscriptionInp
       .where(and(eq(subscriptionCharges.subscriptionId, s.id), eq(subscriptionCharges.status, "pending"), gte(subscriptionCharges.dueDate, s.nextBillingDate)))
     await syncReminders(tx, s, tz)
     refresh()
-    return { ok: true }
+    return { ok: true, id: s.id }
   })
 }
 

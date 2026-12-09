@@ -1,0 +1,186 @@
+"use client"
+
+import { SearchIcon } from "lucide-react"
+import { useRouter } from "next/navigation"
+import { useEffect, useRef, useState } from "react"
+import { toast } from "sonner"
+import { moveToTomorrow } from "@/app/(app)/todo/actions"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { FINANCE_SECTIONS } from "@/app/(app)/finance/finance-nav"
+import { cn } from "@/lib/utils"
+import { NAV } from "./nav-items"
+import { paletteSearch } from "./palette-actions"
+import { ADD_EVENT } from "./quick-add"
+
+type Item = { key: string; group: string; title: string; meta?: string; run: () => void | Promise<void> }
+
+const SHORTCUTS = [
+  ["N", "New task"],
+  ["T", "Log transaction"],
+  ["E", "New event"],
+  ["W", "Write note"],
+  ["/", "Search"],
+  ["Ctrl/⌘ K", "Command palette"],
+  ["?", "This list"],
+] as const
+
+/** Typing in a field (or with a modifier other than Ctrl/⌘+K) never triggers a shortcut. */
+const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
+
+/** AC-19 command palette (Ctrl/⌘+K) and AC-20 keyboard shortcuts; desktop keyboards only, but harmless elsewhere. */
+export function CommandPalette() {
+  const [open, setOpen] = useState(false)
+  const [help, setHelp] = useState(false)
+  const [q, setQ] = useState("")
+  const [hits, setHits] = useState<Item[]>([])
+  const [active, setActive] = useState(0)
+  const router = useRouter()
+  const seq = useRef(0)
+  const add = (detail: string) => void window.dispatchEvent(new CustomEvent(ADD_EVENT, { detail }))
+  const go = (href: string) => router.push(href)
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault()
+        setOpen((o) => !o)
+        return
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || document.querySelector("[role=dialog]")) return
+      const k = e.key
+      const map: Record<string, () => void> = {
+        n: () => add("task"),
+        t: () => add("transaction"),
+        e: () => add("event"),
+        w: () => add("note"),
+        "/": () => go("/search"),
+        "?": () => setHelp(true),
+      }
+      const fn = map[k.length === 1 ? k.toLowerCase() : ""] ?? (k === "?" ? map["?"] : undefined)
+      if (fn) {
+        e.preventDefault()
+        fn()
+      }
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  })
+
+  // search after a short pause; stale answers are dropped
+  useEffect(() => {
+    const id = ++seq.current
+    if (q.trim().length < 2) return
+    const t = setTimeout(async () => {
+      const r = await paletteSearch(q).catch(() => [])
+      if (id === seq.current) setHits(r.map((h) => ({ key: h.key, group: h.group, title: h.title, meta: h.meta, run: () => go(h.href) })))
+    }, 200)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `go` is stable enough; only the text matters
+  }, [q])
+
+  const needle = q.trim().toLowerCase()
+  const match = (s: string) => !needle || s.toLowerCase().includes(needle)
+  const actions: Item[] = [
+    { key: "a:task", group: "Actions", title: "New task", meta: "N", run: () => add("task") },
+    { key: "a:tx", group: "Actions", title: "Log transaction", meta: "T", run: () => add("transaction") },
+    { key: "a:event", group: "Actions", title: "New event", meta: "E", run: () => add("event") },
+    { key: "a:note", group: "Actions", title: "Write note", meta: "W", run: () => add("note") },
+    {
+      key: "a:tomorrow",
+      group: "Actions",
+      title: "Move today's tasks to tomorrow",
+      run: async () => {
+        const r = await moveToTomorrow()
+        if (!r.ok) return void toast.error(r.error)
+        const ids = r.ids ?? []
+        toast(ids.length ? `${ids.length} moved to tomorrow` : "Nothing left for today", {
+          action: ids.length ? { label: "Undo", onClick: () => void moveToTomorrow(ids) } : undefined,
+        })
+      },
+    },
+  ].filter((a) => match(a.title))
+  const pages: Item[] = [
+    ...NAV.map((n) => ({ key: `p:${n.href}`, group: "Go to", title: n.label, run: () => go(n.href) })),
+    ...FINANCE_SECTIONS.filter(([href]) => href !== "/finance").map(([href, label]) => ({ key: `p:${href}`, group: "Go to", title: label, meta: "Finance", run: () => go(href) })),
+    { key: "p:/settings", group: "Go to", title: "Settings", run: () => go("/settings") },
+    { key: "p:/notifications", group: "Go to", title: "Notifications", run: () => go("/notifications") },
+  ].filter((p) => match(p.title))
+  const ask: Item[] = q.trim() ? [{ key: "ai", group: "Ask AI", title: `Ask AI: “${q.trim()}”`, run: () => go(`/assistant`) }] : []
+  const items = [...actions, ...pages, ...(needle.length >= 2 ? hits : []), ...ask]
+  const pick = (i: Item) => {
+    setOpen(false)
+    setQ("")
+    if (i.key === "ai") sessionStorage.setItem("lifo:assistant-draft", q.trim())
+    void i.run()
+  }
+
+  return (
+    <>
+      <Dialog open={open} onOpenChange={(o) => (setOpen(o), o || setQ(""))}>
+        <DialogContent className="gap-2 p-3 sm:max-w-lg">
+          <DialogTitle className="sr-only">Command palette</DialogTitle>
+          <DialogDescription className="sr-only">Search, run an action or go to a page</DialogDescription>
+          <div className="flex items-center gap-2 border-b border-line px-2 pb-2">
+            <SearchIcon className="size-5 text-ink-muted" aria-hidden="true" />
+            <input
+              autoFocus
+              role="combobox"
+              aria-expanded
+              aria-controls="palette-list"
+              aria-activedescendant={items[active] ? `pi-${active}` : undefined}
+              aria-label="Search or run a command"
+              placeholder="Search, run a command, or ask AI…"
+              value={q}
+              onChange={(e) => (setQ(e.target.value), setActive(0))}
+              onKeyDown={(e) => {
+                const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
+                if (step) {
+                  e.preventDefault()
+                  setActive((a) => Math.min(Math.max(a + step, 0), items.length - 1))
+                } else if (e.key === "Enter" && items[active]) {
+                  e.preventDefault()
+                  pick(items[active])
+                }
+              }}
+              className="h-10 flex-1 bg-transparent text-[15px] outline-none placeholder:text-ink-muted"
+            />
+          </div>
+          <ul id="palette-list" role="listbox" aria-label="Results" className="max-h-[60dvh] overflow-y-auto">
+            {items.map((i, n) => (
+              <li key={i.key} id={`pi-${n}`} role="option" aria-selected={n === active}>
+                {(n === 0 || items[n - 1].group !== i.group) && <p className="px-2 pt-2 pb-1 text-xs font-semibold tracking-[.04em] text-ink-muted uppercase">{i.group}</p>}
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  onMouseEnter={() => setActive(n)}
+                  onClick={() => pick(i)}
+                  className={cn("flex min-h-10 w-full items-center gap-3 rounded-sm px-2 text-left text-sm", n === active && "bg-sunken")}
+                >
+                  <span className="min-w-0 flex-1 truncate font-semibold">{i.title}</span>
+                  {i.meta && <span className="truncate text-xs text-ink-muted">{i.meta}</span>}
+                </button>
+              </li>
+            ))}
+            {!items.length && <li className="px-2 py-6 text-center text-sm text-ink-muted">Nothing found</li>}
+          </ul>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={help} onOpenChange={setHelp}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogTitle className="text-xl leading-7 font-bold">Keyboard shortcuts</DialogTitle>
+          <DialogDescription className="text-sm text-ink-muted">Not active while you type in a field.</DialogDescription>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+            {SHORTCUTS.map(([k, label]) => (
+              <div key={k} className="contents">
+                <dt>
+                  <kbd className="rounded-sm border border-line bg-sunken px-2 py-0.5 font-mono text-xs">{k}</kbd>
+                </dt>
+                <dd>{label}</dd>
+              </div>
+            ))}
+          </dl>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}

@@ -18,6 +18,8 @@ export const getSettings = cache(async (userId: string) => {
       weeklyTaskTarget: 80,
       dailySummaryTime: "21:00:00",
       hideBalance: false,
+      aiEnabled: false,
+      aiConsentedAt: null,
     }
   )
 })

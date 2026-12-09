@@ -4,6 +4,7 @@ import {
   HouseIcon,
   ListChecksIcon,
   type LucideIcon,
+  SparklesIcon,
   WalletIcon,
 } from "lucide-react"
 
@@ -16,6 +17,7 @@ export const NAV: NavItem[] = [
   { href: "/agenda", label: "Agenda", icon: CalendarDaysIcon },
   { href: "/finance", label: "Finance", icon: WalletIcon },
   { href: "/notes", label: "Notes", icon: FileTextIcon },
+  { href: "/assistant", label: "Assistant", icon: SparklesIcon },
 ]
 
 /** Mobile: 4 destinations + FAB. Todo opens from Today. Bills & Subscriptions live in Finance on every screen size. */

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation"
 import { useEffect } from "react"
 import { tellServiceWorker } from "@/lib/offline"
+import { CHAT_KEY } from "@/components/assistant-chat"
 
 /**
  * Keep the session unlocked while the tab is visible (30s heartbeat). When the tab is hidden
@@ -21,6 +22,7 @@ export function LockGuard() {
       const { state } = (await res.json()) as { state: string }
       if (state === "unlocked") return (tellServiceWorker("alive"), tellServiceWorker("warm"))
       tellServiceWorker(state === "signed-out" ? "signed-out" : "locked")
+      sessionStorage.removeItem(CHAT_KEY) // AI: the chat lives only while the app is unlocked
       if (state === "locked") router.replace("/unlock")
       else if (state === "signed-out") router.replace("/sign-in")
       else if (state === "no-pin") router.replace("/create-pin")

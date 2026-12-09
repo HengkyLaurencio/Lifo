@@ -30,6 +30,9 @@ export const userSettings = pgTable(
       .notNull()
       .default({ task: true, event: true, subscription: true, budget: true, summary: true, credit_card: true, debt: true }),
     hideBalance: boolean().notNull().default(false),
+    // AI-11: the Assistant stays off until the user accepts what is sent to Google
+    aiEnabled: boolean().notNull().default(false),
+    aiConsentedAt: timestamp({ withTimezone: true }),
     ...timestamps,
   },
   (t) => [

@@ -1,12 +1,14 @@
 "use client"
 
-import { ArrowRightIcon, CalendarPlusIcon, CheckSquareIcon, NotebookPenIcon, PlusIcon, ReceiptIcon } from "lucide-react"
+import { ArrowRightIcon, CalendarPlusIcon, CheckSquareIcon, NotebookPenIcon, PlusIcon, ReceiptIcon, SparklesIcon } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useEffect, useState, useTransition } from "react"
 import { toast } from "sonner"
 import { EventSheet } from "@/app/(app)/agenda/agenda-client"
 import { TransactionSheet } from "@/app/(app)/finance/finance-client"
 import { type ComposerOptions, TaskComposer } from "@/app/(app)/todo/task-composer"
+import { aiParse } from "@/app/(app)/assistant/actions"
+import { AssistantChat } from "@/components/assistant-chat"
 import { grabber, sheetTitle } from "@/components/form"
 import { Segmented } from "@/components/segmented"
 import { Button } from "@/components/ui/button"
@@ -32,7 +34,7 @@ const KINDS: [Kind, string][] = [
   ["note", "Note"],
 ]
 const PAGES = { event: "/agenda?new=1", transaction: "/finance?new=1" }
-/** Other parts of the app (shortcuts, PWA shortcuts) open a form with `window.dispatchEvent(new CustomEvent(ADD_EVENT, { detail: "task" }))`. */
+/** Other parts of the app (shortcuts, PWA shortcuts) open a form with `window.dispatchEvent(new CustomEvent(ADD_EVENT, { detail: "task" }))`; detail "ai" opens Ask AI. */
 export const ADD_EVENT = "lifo:add"
 
 type Data = Awaited<ReturnType<typeof quickAddData>>
@@ -51,6 +53,7 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
   const [data, setData] = useState<Data | null>(null)
   const [sheet, setSheet] = useState<"event" | "transaction" | null>(null)
   const [prefill, setPrefill] = useState<ReturnType<typeof detectKind> | null>(null)
+  const [asking, setAsking] = useState<string | null>(null)
   const [pending, start] = useTransition()
   const router = useRouter()
 
@@ -60,6 +63,7 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
   const close = () => {
     setOpen(false)
     setTask(null)
+    setAsking(null)
     setText("")
     setPicked(null)
   }
@@ -97,9 +101,12 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
 
   useEffect(() => {
     const onAdd = (e: Event) => {
-      const id = (e as CustomEvent<Kind>).detail
+      // two FABs exist (bottom nav on mobile, corner on desktop): only the visible one answers
+      if (window.matchMedia("(min-width: 768px)").matches !== (variant === "corner")) return
+      const id = (e as CustomEvent<Kind | "ai">).detail
       setOpen(true)
-      openForm(id, null)
+      if (id === "ai") setAsking("")
+      else openForm(id, null)
     }
     window.addEventListener(ADD_EVENT, onAdd)
     return () => window.removeEventListener(ADD_EVENT, onAdd)
@@ -138,9 +145,11 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
         </SheetTrigger>
         <SheetContent side="bottom" className="mx-auto max-w-lg gap-4 px-5 pt-3">
           {grabber}
-          <SheetTitle className={sheetTitle}>{task ? "Add task" : "Add"}</SheetTitle>
+          <SheetTitle className={sheetTitle}>{task ? "Add task" : asking !== null ? "Ask AI" : "Add"}</SheetTitle>
           <SheetDescription className="sr-only">Type anything, or choose what to add</SheetDescription>
-          {task ? (
+          {asking !== null ? (
+            <AssistantChat initial={asking} compact />
+          ) : task ? (
             <TaskComposer
               options={task.options}
               initialText={task.text}
@@ -157,7 +166,14 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
                 className="flex flex-col gap-2"
                 onSubmit={(e) => {
                   e.preventDefault()
-                  if (text.trim()) openForm(kind, detected && { ...detected, kind })
+                  if (!text.trim()) return
+                  if (picked) return openForm(kind, detected && { ...detected, kind })
+                  // AI-08: with the Assistant on, Gemini reads the line; otherwise (or on any failure) the rules do
+                  start(async () => {
+                    const ai = await aiParse(text).catch(() => null)
+                    if (!ai) return openForm(kind, detected && { ...detected, kind })
+                    openForm(ai.kind, { kind: ai.kind, rest: ai.title || text, amount: ai.amount, date: ai.date, time: ai.time })
+                  })
                 }}
               >
                 <div className="flex gap-2">
@@ -178,6 +194,9 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
                 </div>
                 {detected && <Segmented label="Add as" value={kind} onChange={setPicked} options={KINDS} full />}
               </form>
+              <Button type="button" variant="soft" disabled={pending} onClick={() => setAsking(text)}>
+                <SparklesIcon /> Ask AI
+              </Button>
               <div className="grid grid-cols-2 gap-2">
                 {ACTIONS.map(({ id, label, icon: Icon, tone }) => (
                   <button

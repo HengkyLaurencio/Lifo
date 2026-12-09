@@ -24,18 +24,18 @@ export type DebtInput = z.input<typeof debtInput>
 const unsent = (id: string) => and(eq(notifications.sourceType, "debts"), eq(notifications.sourceId, id), sql`${notifications.sentAt} is null`)
 
 /** FN-23 */
-export async function saveDebt(id: string | null, input: DebtInput): Promise<Result> {
+export async function saveDebt(id: string | null, input: DebtInput): Promise<Result & { id?: string }> {
   const { userId } = await requireUnlocked()
   const v = debtInput.safeParse(input)
   if (!v.success) return firstIssue(v.error)
-  await withUser(userId, async (tx) => {
-    if (id) {
-      await tx.update(debts).set(v.data).where(eq(debts.id, id))
-      await tx.delete(notifications).where(unsent(id)) // the reminder job queues it again for the new date
-    } else await tx.insert(debts).values({ userId, ...v.data })
+  const [d] = await withUser(userId, async (tx) => {
+    if (!id) return tx.insert(debts).values({ userId, ...v.data }).returning({ id: debts.id })
+    await tx.delete(notifications).where(unsent(id)) // the reminder job queues it again for the new date
+    return tx.update(debts).set(v.data).where(eq(debts.id, id)).returning({ id: debts.id })
   })
+  if (!d) return { ok: false, error: "Debt not found" }
   refresh()
-  return { ok: true }
+  return { ok: true, id: d.id }
 }
 
 export async function setDebtSettled(id: string, settled: boolean): Promise<Result> {

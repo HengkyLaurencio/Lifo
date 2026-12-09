@@ -80,7 +80,7 @@ function parse(input: EventInput) {
 }
 
 /** AG-01/05/07 */
-export async function createEvent(input: EventInput): Promise<Result> {
+export async function createEvent(input: EventInput): Promise<Result & { id?: string }> {
   const { userId, tz } = await context()
   const v = parse(input)
   if (!v.data) return v
@@ -91,7 +91,7 @@ export async function createEvent(input: EventInput): Promise<Result> {
     await setReminders(tx, userId, e.id, v.data.reminders)
     await syncEventReminders(tx, e.id, tz)
     refresh()
-    return { ok: true }
+    return { ok: true, id: e.id }
   })
 }
 
