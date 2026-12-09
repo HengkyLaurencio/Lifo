@@ -4,7 +4,7 @@ import { and, eq, isNotNull, isNull, sql } from "drizzle-orm"
 import { refresh } from "next/cache"
 import { z } from "zod"
 import { withUser } from "@/db"
-import { notes } from "@/db/schema"
+import { events, notes } from "@/db/schema"
 import { MAX_BODY } from "@/lib/notes"
 import { requireUnlocked } from "@/lib/session"
 
@@ -74,4 +74,18 @@ export async function setNoteDeleted(id: string, deleted: boolean): Promise<Resu
   if (!n) return { ok: false, error: "Note not found" }
   refresh()
   return { ok: true }
+}
+
+/** AG-09 / NT-09: a note written from an event keeps the link; its title is "Event · Dec 8". */
+export async function createEventNote(eventId: string, title: string): Promise<Result & { id?: string }> {
+  const { userId } = await requireUnlocked()
+  const v = z.object({ eventId: z.uuid(), title: z.string().trim().min(1).max(500) }).safeParse({ eventId, title })
+  if (!v.success) return { ok: false, error: "Event not found" }
+  return withUser(userId, async (tx) => {
+    // RLS hides other users' events; the FK check alone would not
+    const [e] = await tx.select({ id: events.id }).from(events).where(eq(events.id, v.data.eventId))
+    if (!e) return { ok: false, error: "Event not found" }
+    const [n] = await tx.insert(notes).values({ userId, title: v.data.title, eventId: e.id }).returning({ id: notes.id })
+    return { ok: true, id: n.id }
+  })
 }

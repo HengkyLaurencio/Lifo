@@ -1,6 +1,7 @@
 "use client"
 
-import { MoreHorizontalIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { MoreHorizontalIcon, NotebookPenIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useState, useTransition } from "react"
 import { toast } from "sonner"
@@ -15,6 +16,7 @@ import { WeekdayPicker } from "@/components/weekday-picker"
 import { addDays, daysBetween } from "@/lib/dates"
 import { REMINDER_MINUTES, type Freq, type Weekday } from "@/lib/agenda"
 import { cn } from "@/lib/utils"
+import { createEventNote } from "../notes/actions"
 import { createEvent, deleteCalendar, deleteEvent, saveCalendar, setCalendarVisible, updateEvent, type Scope } from "./actions"
 
 export type EventForm = {
@@ -43,6 +45,8 @@ export type EventView = {
   meta: string
   isNow: boolean
   form: EventForm
+  notes: { id: string; title: string }[]
+  noteTitle: string
 }
 type CalendarOption = { id: string; name: string; tone: "brand" | "peach"; isDefault: boolean; isVisible: boolean }
 
@@ -283,6 +287,7 @@ function EventSheet({
               className="w-full rounded-sm border border-line-strong bg-surface px-4 py-2.5 text-[15px] text-ink focus:border-ring focus:outline-2 focus:outline-offset-1 focus:outline-ring"
             />
           </label>
+          {event && <EventNotes event={event} />}
           <p role="alert" className="min-h-4 text-xs text-negative">
             {error}
           </p>
@@ -470,5 +475,42 @@ function CalendarDialog({ calendar, onOpenChange }: { calendar: CalendarOption |
         </form>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** AG-09: meeting notes linked to this event, and a button to write one. */
+function EventNotes({ event }: { event: EventView }) {
+  const router = useRouter()
+  const [pending, start] = useTransition()
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className={fieldLabel}>Notes</span>
+      {event.notes.length > 0 && (
+        <ul className="flex flex-col gap-1" aria-label="Linked notes">
+          {event.notes.map((n) => (
+            <li key={n.id}>
+              <Link href={`/notes/${n.id}`} className="flex min-h-10 items-center rounded-sm text-sm font-semibold text-brand-ink hover:underline">
+                <span className="truncate">{n.title}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Button
+        type="button"
+        variant="soft"
+        className="self-start"
+        disabled={pending}
+        onClick={() =>
+          start(async () => {
+            const r = await createEventNote(event.eventId, event.noteTitle)
+            if (!r.ok || !r.id) return void toast.error(r.ok ? "Something went wrong" : r.error)
+            router.push(`/notes/${r.id}`)
+          })
+        }
+      >
+        <NotebookPenIcon /> Write note
+      </Button>
+    </div>
   )
 }

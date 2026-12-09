@@ -1,17 +1,20 @@
-import { asc, desc, inArray } from "drizzle-orm"
-import { CalendarDaysIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm"
+import { CalendarDaysIcon, CheckSquareIcon, ChevronLeftIcon, ChevronRightIcon, RepeatIcon } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { EmptyState } from "@/components/empty-state"
 import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { buttonVariants } from "@/components/ui/button"
 import { withUser } from "@/db"
-import { calendars, eventReminders } from "@/db/schema"
+import { calendars, eventReminders, notes, subscriptions, tasks } from "@/db/schema"
 import { daysOf, formatDuration, parseRule, wallClock, weekOf } from "@/lib/agenda"
 import { occurrencesBetween } from "@/lib/agenda-db"
-import { addDays, formatTime, todayIn, zonedToUtc } from "@/lib/dates"
+import { addDays, formatDue, formatTime, todayIn, zonedToUtc } from "@/lib/dates"
+import { formatIDR } from "@/lib/finance"
+import { displayTitle } from "@/lib/notes"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
+import { cn } from "@/lib/utils"
 import { CalendarList, EventRow, NewEventButton, type EventForm, type EventView } from "./agenda-client"
 
 export const metadata: Metadata = { title: "Agenda · Lifo" }
@@ -27,16 +30,46 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
   const now = new Date()
   const today = todayIn(tz, now)
   const date = isDate(sp.date) ? sp.date : today
+  const month = sp.view === "month" // AG-08
+  const monthStart = date.slice(0, 8) + "01"
+  const monthEnd = addDays(addDays(monthStart, 32).slice(0, 8) + "01", -1)
   const week = weekOf(date, weekStart)
-  const from = zonedToUtc(week, "00:00", tz)
-  const to = zonedToUtc(addDays(week, 7), "00:00", tz)
+  const gridStart = month ? weekOf(monthStart, weekStart) : week
+  const gridEnd = month ? addDays(weekOf(monthEnd, weekStart), 7) : addDays(week, 7)
+  const from = zonedToUtc(gridStart, "00:00", tz)
+  const to = zonedToUtc(gridEnd, "00:00", tz)
 
-  const { cals, occurrences, reminders } = await withUser(userId, async (tx) => {
+  const { cals, occurrences, reminders, linkedNotes, dueTasks, bills } = await withUser(userId, async (tx) => {
     const cals = await tx.select().from(calendars).orderBy(desc(calendars.isDefault), asc(calendars.createdAt))
     const occurrences = await occurrencesBetween(tx, from, to, tz)
     const ids = [...new Set(occurrences.map((o) => o.eventId))]
-    const reminders = ids.length ? await tx.select().from(eventReminders).where(inArray(eventReminders.eventId, ids)) : []
-    return { cals, occurrences, reminders }
+    return {
+      cals,
+      occurrences,
+      reminders: ids.length ? await tx.select().from(eventReminders).where(inArray(eventReminders.eventId, ids)) : [],
+      // AG-09 / NT-09: notes written from an event
+      linkedNotes: ids.length
+        ? await tx
+            .select({ id: notes.id, title: notes.title, body: notes.body, eventId: notes.eventId })
+            .from(notes)
+            .where(and(inArray(notes.eventId, ids), isNull(notes.deletedAt)))
+            .orderBy(desc(notes.updatedAt))
+        : [],
+      // AG-10: task deadlines and billing dates, shown as markers (edited in their own module)
+      dueTasks: month
+        ? []
+        : await tx
+            .select({ id: tasks.id, title: tasks.title, dueTime: tasks.dueTime })
+            .from(tasks)
+            .where(and(eq(tasks.dueDate, date), eq(tasks.status, "open"), isNull(tasks.deletedAt), isNull(tasks.parentTaskId)))
+            .orderBy(asc(tasks.dueTime)),
+      bills: month
+        ? []
+        : await tx
+            .select({ id: subscriptions.id, name: subscriptions.name, amount: subscriptions.amount })
+            .from(subscriptions)
+            .where(and(eq(subscriptions.nextBillingDate, date), eq(subscriptions.status, "active"))),
+    }
   })
 
   const busy = new Set(occurrences.flatMap((o) => daysOf(o, tz)))
@@ -67,6 +100,8 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
         reminders: reminders.filter((r) => r.eventId === o.eventId).map((r) => r.minutesBefore),
       }
       return {
+        notes: linkedNotes.filter((n) => n.eventId === o.eventId).map((n) => ({ id: n.id, title: displayTitle(n.title, n.body) })),
+        noteTitle: `${o.title} · ${fmt(s.date, { month: "short", day: "numeric" })}`,
         key: `${o.eventId}:${o.originalStart?.toISOString() ?? ""}`,
         eventId: o.eventId,
         originalStart: o.originalStart?.toISOString() ?? null,
@@ -113,9 +148,39 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
   return (
     <>
       <PageHeader eyebrow="Agenda">
-        <PageTitle>{fmt(date, { month: "long", year: "numeric" })}</PageTitle>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <PageTitle>{fmt(date, { month: "long", year: "numeric" })}</PageTitle>
+          <nav aria-label="Calendar view" className="inline-flex gap-1 rounded-full bg-sunken p-1">
+            {(
+              [
+                ["week", "Week", `/agenda?date=${date}`],
+                ["month", "Month", `/agenda?view=month&date=${date}`],
+              ] as const
+            ).map(([v, label, href]) => (
+              <Link
+                key={v}
+                href={href}
+                aria-current={(v === "month") === month ? "page" : undefined}
+                className="flex h-9 items-center rounded-full px-4 text-sm font-semibold text-ink-muted transition-colors duration-150 aria-[current=page]:bg-surface aria-[current=page]:text-ink aria-[current=page]:shadow-card"
+              >
+                {label}
+              </Link>
+            ))}
+          </nav>
+        </div>
       </PageHeader>
       <div className="grid gap-4 lg:grid-cols-[1fr_280px] lg:items-start">
+        {month ? (
+          <MonthGrid
+            date={date}
+            today={today}
+            monthStart={monthStart}
+            gridStart={gridStart}
+            gridEnd={gridEnd}
+            counts={occurrences.flatMap((o) => daysOf(o, tz)).reduce<Record<string, number>>((c, d) => ((c[d] = (c[d] ?? 0) + 1), c), {})}
+            nav={nav}
+          />
+        ) : (
         <section aria-label="Week" className="flex min-w-0 flex-col gap-4 rounded-lg bg-surface p-5 shadow-card">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1">
@@ -163,9 +228,106 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
               ))}
             </ul>
           )}
+          {(dueTasks.length > 0 || bills.length > 0) && (
+            <div className="flex flex-col gap-2 border-t border-line pt-4">
+              <h3 className="text-[13px] leading-[18px] font-semibold text-ink-muted">Also due</h3>
+              <ul className="flex flex-col gap-1" aria-label="Also due">
+                {dueTasks.map((t) => (
+                  <li key={t.id}>
+                    <Link href="/todo?view=upcoming" className="flex min-h-10 items-center gap-3 rounded-sm text-sm hover:bg-sunken">
+                      <CheckSquareIcon className="size-[18px] flex-none text-brand-ink" aria-hidden="true" />
+                      <span className="min-w-0 flex-1 truncate font-semibold">{t.title}</span>
+                      <span className="text-[13px] text-ink-muted">{formatDue(date, t.dueTime, date)}</span>
+                    </Link>
+                  </li>
+                ))}
+                {bills.map((b) => (
+                  <li key={b.id}>
+                    <Link href="/subscriptions" className="flex min-h-10 items-center gap-3 rounded-sm text-sm hover:bg-sunken">
+                      <RepeatIcon className="size-[18px] flex-none text-peach-ink" aria-hidden="true" />
+                      <span className="min-w-0 flex-1 truncate font-semibold">{b.name}</span>
+                      <span className="text-[13px] text-ink-muted tabular-nums">{formatIDR(b.amount)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </section>
+        )}
         <CalendarList calendars={calendarOptions} />
       </div>
     </>
+  )
+}
+
+/** AG-08: the month as a grid with the number of events per day; a day opens its week. */
+function MonthGrid({
+  date,
+  today,
+  monthStart,
+  gridStart,
+  gridEnd,
+  counts,
+  nav,
+}: {
+  date: string
+  today: string
+  monthStart: string
+  gridStart: string
+  gridEnd: string
+  counts: Record<string, number>
+  nav: string
+}) {
+  const days: string[] = []
+  for (let d = gridStart; d < gridEnd; d = addDays(d, 1)) days.push(d)
+  const prev = addDays(monthStart, -1).slice(0, 8) + "01"
+  const next = addDays(monthStart, 32).slice(0, 8) + "01"
+  return (
+    <section aria-label="Month" className="flex min-w-0 flex-col gap-4 rounded-lg bg-surface p-5 shadow-card">
+      <div className="flex items-center gap-1">
+        <Link href={`/agenda?view=month&date=${prev}`} className={nav} aria-label="Previous month">
+          <ChevronLeftIcon />
+        </Link>
+        <Link href={`/agenda?view=month&date=${next}`} className={nav} aria-label="Next month">
+          <ChevronRightIcon />
+        </Link>
+        {date.slice(0, 7) !== today.slice(0, 7) && (
+          <Link href="/agenda?view=month" className={buttonVariants({ size: "sm" })}>
+            Today
+          </Link>
+        )}
+      </div>
+      <div className="grid grid-cols-7 gap-1" role="presentation">
+        {days.slice(0, 7).map((d) => (
+          <span key={d} aria-hidden="true" className="text-center text-xs font-semibold text-ink-muted">
+            {fmt(d, { weekday: "short" })}
+          </span>
+        ))}
+        {days.map((d) => {
+          const n = counts[d] ?? 0
+          const inMonth = d.slice(0, 7) === monthStart.slice(0, 7)
+          return (
+            <Link
+              key={d}
+              href={`/agenda?date=${d}`}
+              aria-current={d === today ? "date" : undefined}
+              aria-label={`${fmt(d, { weekday: "long", month: "long", day: "numeric" })}, ${n === 0 ? "no events" : n === 1 ? "1 event" : `${n} events`}`}
+              className={cn(
+                "flex min-h-16 flex-col items-start gap-1 rounded-md p-2 text-left transition-colors duration-150 hover:bg-sunken aria-[current=date]:bg-brand-soft",
+                !inMonth && "opacity-45",
+              )}
+            >
+              <span className="text-sm leading-5 font-bold tabular-nums">{Number(d.slice(8))}</span>
+              {n > 0 && (
+                <span className="rounded-full bg-brand-soft px-2 text-xs leading-5 font-semibold text-brand-ink tabular-nums">
+                  {n}
+                </span>
+              )}
+            </Link>
+          )
+        })}
+      </div>
+    </section>
   )
 }
