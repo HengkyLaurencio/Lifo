@@ -20,7 +20,13 @@ const bricolage = Bricolage_Grotesque({
 export const metadata: Metadata = {
   title: "Lifo",
   description: "Tasks, agenda, money, subscriptions and notes on one screen.",
-  icons: { apple: "/icons/apple-touch-icon.png" },
+  icons: {
+    icon: [
+      { url: "/icons/icon.svg", type: "image/svg+xml" },
+      { url: "/icons/icon-192.png", type: "image/png", sizes: "192x192" },
+    ],
+    apple: "/icons/apple-touch-icon.png",
+  },
   appleWebApp: { capable: true, title: "Lifo", statusBarStyle: "default" },
 };
 

@@ -1,6 +1,7 @@
 // Standard Better Auth tables (Drizzle adapter, usePlural) + Lifo columns.
 // Extra columns are not registered with Better Auth, so they are never sent to the client.
-import { bigint, boolean, index, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core"
+import { sql } from "drizzle-orm"
+import { bigint, boolean, check, index, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core"
 import { id, timestamps } from "./_common"
 
 const ts = () => timestamp({ withTimezone: true })
@@ -28,6 +29,18 @@ export const users = pgTable("users", {
   /** AC-15: deleted (locked, restorable); the purge job removes the account 30 days later */
   deletedAt: ts(),
 })
+
+/** Whitelist: only these Google emails (lowercase) may sign in. Managed by hand in SQL / Drizzle Studio. */
+export const allowedEmails = pgTable(
+  "allowed_emails",
+  {
+    email: text().primaryKey(),
+    note: text(),
+    createdAt: ts().notNull().defaultNow(),
+  },
+  // a mixed-case email would never match the lowercased lookup
+  (t) => [check("allowed_emails_lowercase", sql`${t.email} = lower(${t.email})`)],
+)
 
 export const sessions = pgTable(
   "sessions",

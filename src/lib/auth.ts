@@ -15,7 +15,19 @@ export const rpID = new URL(baseURL).hostname
 export const origin = new URL(baseURL).origin
 
 /** Endpoints usable before the PIN unlock. Everything else needs an unlocked session. */
-const OPEN_PATHS = ["/sign-in/social", "/callback/", "/get-session", "/sign-out", "/error", "/ok"]
+/** The sign-in page shows a notice for ?error=NOT_ALLOWED (the OAuth callback redirects with the code). */
+const notAllowed = () => new APIError("FORBIDDEN", { code: "NOT_ALLOWED", message: "This Google account isn't allowed to use Lifo." })
+
+async function isAllowed(email: string | undefined) {
+  if (!email) return false
+  const [row] = await db
+    .select({ email: schema.allowedEmails.email })
+    .from(schema.allowedEmails)
+    .where(eq(schema.allowedEmails.email, email.toLowerCase()))
+  return !!row
+}
+
+const OPEN_PATHS =["/sign-in/social", "/callback/", "/get-session", "/sign-out", "/error", "/ok"]
 
 export const auth = betterAuth({
   baseURL,
@@ -96,10 +108,20 @@ export const auth = betterAuth({
   },
   databaseHooks: {
     user: {
-      create: { after: (user) => seedUser(user.id) },
+      create: {
+        before: async (user) => {
+          if (!(await isAllowed(user.email))) throw notAllowed()
+        },
+        after: (user) => seedUser(user.id),
+      },
     },
     session: {
       create: {
+        // Whitelist on every sign-in, so removing an email also stops existing users.
+        before: async (session) => {
+          const [u] = await db.select({ email: schema.users.email }).from(schema.users).where(eq(schema.users.id, session.userId))
+          if (!(await isAllowed(u?.email))) throw notAllowed()
+        },
         // AC-03 Forgot PIN: a Google sign-in ≤ 10 minutes after requesting a reset revokes the old
         // PIN, other sessions and all biometrics; the user is sent to create a new PIN.
         after: async (session) => {

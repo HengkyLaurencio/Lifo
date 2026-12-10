@@ -16,7 +16,7 @@ export function GoogleSignIn({ label = "Sign in with Google", callbackURL = "/" 
         onClick={async () => {
           setPending(true)
           setError(undefined)
-          const { error } = await authClient.signIn.social({ provider: "google", callbackURL })
+          const { error } = await authClient.signIn.social({ provider: "google", callbackURL, errorCallbackURL: "/sign-in" })
           if (error) {
             setPending(false)
             setError("Couldn't open Google. Try again in a moment.")

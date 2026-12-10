@@ -153,6 +153,14 @@ Revoked from Settings or on Forgot PIN = row deleted.
 | sent\_at | timestamptz | null |  |
 | read\_at | timestamptz | null |  |
 
+**allowed\_emails** — whitelist: only these Google emails can sign in (checked when a user or session is created). Not user-owned, no RLS. Managed by hand: `INSERT INTO allowed_emails (email) VALUES ('you@gmail.com');` in the Neon SQL console or `pnpm db:studio`. Removing an email blocks new sign-ins; to end open sessions too, `DELETE FROM sessions WHERE user_id = …`.
+
+| Column | Type | Constraint | Notes |
+| --- | --- | --- | --- |
+| email | text | PK | Lowercase |
+| note | text | null | Who it is |
+| created\_at | timestamptz | not null, default now() |  |
+
 ### Shared
 
 **labels** — used by Todo and Notes.
