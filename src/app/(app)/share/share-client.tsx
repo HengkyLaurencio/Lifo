@@ -41,7 +41,8 @@ export function ShareClient({ options, today }: { options: Options; today: strin
       </div>
     )
   const body = [shared.title, shared.text, shared.url].filter((s, i, a) => s && a.indexOf(s) === i).join("\n\n")
-  const guess = detectKind(body, today)
+  // "Log as transaction" reads the text the way the + sheet does (amount, "+" for income)
+  const guess = detectKind(body, today, "transaction")
   const toNote = async () => {
     localStorage.setItem(`${NOTE_DRAFT}new`, JSON.stringify({ title: shared.title.slice(0, 200), body: [shared.text, shared.url].filter(Boolean).join("\n\n"), at: Date.now() }))
     await clearShare()
@@ -68,7 +69,12 @@ export function ShareClient({ options, today }: { options: Options; today: strin
         onOpenChange={setSheet}
         options={options}
         today={today}
-        prefill={{ amount: guess.kind === "transaction" ? guess.amount : null, note: (guess.rest || shared.title).slice(0, 200), receipt: shared.photo ?? undefined }}
+        prefill={{
+          amount: guess.amount,
+          note: (guess.rest || shared.title).slice(0, 200),
+          type: guess.income ? "income" : "expense",
+          receipt: shared.photo ?? undefined,
+        }}
         onSaved={() => void clearShare().then(() => router.push("/finance/transactions"))}
       />
     </section>

@@ -1,9 +1,6 @@
 import { and, asc, eq, isNull, or, sql } from "drizzle-orm"
-import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 import type { Metadata } from "next"
-import Link from "next/link"
 import { PageHeader, PageTitle } from "@/components/shell/page-header"
-import { buttonVariants } from "@/components/ui/button"
 import { withUser } from "@/db"
 import { budgets, categories } from "@/db/schema"
 import { todayIn } from "@/lib/dates"
@@ -54,26 +51,16 @@ export default async function BudgetsPage({ searchParams }: PageProps<"/finance/
   const totalLimit = rows.reduce((s, r) => s + (r.limit ?? 0), 0)
   const totalSpent = rows.filter((r) => r.limit).reduce((s, r) => s + r.spent, 0)
   const total = budgetProgress(totalSpent, totalLimit)
-  const nav = buttonVariants({ variant: "ghost", size: "icon" })
-  const key = (m: string) => m.slice(0, 7)
 
   return (
     <>
-      <PageHeader eyebrow="Finance">
+      <PageHeader eyebrow="Finance" back="/">
         <PageTitle>Budgets</PageTitle>
       </PageHeader>
-      <FinanceNav current="/finance/budgets" />
+      <FinanceNav current="/finance/budgets" month={month} />
       <section aria-label={`${formatMonth(month)} budgets`} className="flex flex-col gap-3 rounded-lg bg-surface p-5 shadow-card">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1">
-            <Link href={`/finance/budgets?month=${key(prev)}`} className={nav} aria-label="Previous month">
-              <ChevronLeftIcon />
-            </Link>
-            <h2 className="min-w-36 text-center text-base leading-6 font-bold">{formatMonth(month)}</h2>
-            <Link href={`/finance/budgets?month=${key(addMonths(month, 1))}`} className={nav} aria-label="Next month">
-              <ChevronRightIcon />
-            </Link>
-          </div>
+          <h2 className="text-base leading-6 font-bold">{formatMonth(month)}</h2>
           {totalLimit > 0 && (
             <span className={`text-[13px] font-bold tabular-nums ${total.over ? "text-negative" : "text-ink-muted"}`}>
               {formatIDR(totalSpent)} / {formatIDR(totalLimit)}

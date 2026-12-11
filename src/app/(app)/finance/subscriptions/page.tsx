@@ -63,7 +63,7 @@ export default async function SubscriptionsPage() {
   const choices = { wallets: data.wallets, categories: data.categories }
   const header = (
     <>
-      <PageHeader eyebrow="Finance">
+      <PageHeader eyebrow="Finance" back="/">
         <PageTitle>Bills & Subscriptions</PageTitle>
       </PageHeader>
       <FinanceNav current="/finance/subscriptions" />

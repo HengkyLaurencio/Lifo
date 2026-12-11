@@ -34,7 +34,9 @@ export function savingsGoal(saved: number, target: number, goal: string, name: s
 /** TY-04: whole-percent change from `prev` to `now`; null when there is nothing to compare with. */
 export function percentChange(now: number, prev: number) {
   if (!prev) return null
-  return Math.round(((now - prev) / Math.abs(prev)) * 100)
+  const pct = Math.round(((now - prev) / Math.abs(prev)) * 100)
+  // a tiny base (e.g. last month started near zero) gives numbers like +917433% that say nothing
+  return Math.abs(pct) > 999 ? null : pct
 }
 
 /** TY-12: "+3 vs the week before" style change; null when the week before had nothing to compare. */

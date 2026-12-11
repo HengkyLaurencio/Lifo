@@ -25,12 +25,15 @@ Agenda is a personal calendar: classes, meetings and events tied to a specific t
 | AG-11 | Google Calendar sync | One-way import, then two-way (moved up from P2) | P1 |
 | AG-12 | Smart defaults | A new event starts at the next round hour (or the tapped slot), with duration chips 30m / 1h / 2h; the calendar defaults to the last used | P1 |
 | AG-13 | Conflict warning | Saving an event that overlaps another shows "Overlaps with {title}" (saving is still allowed) | P1 |
+| AG-14 | Event detail | Tapping an event opens a read-only detail (CX-07): time, location/link, calendar, recurrence, reminders, notes and linked items (CX-09), with Write note, Edit and Delete. A tapped task or bill marker opens that item's own detail | P0 |
+| AG-15 | Row actions | Task and bill markers in the timeline get their row actions (CX-08: task Done / Tomorrow / Delete, bill Paid / Skip), each with Undo | P1 |
 
 ## Main flows
 
 1. + button → Add event → fill in title, time, recurrence → Save → the event shows in the week strip and on Today.
-2. Reminders are sent at the chosen minutes; tapping the notification → event details.
-3. Change the time of one class meeting → pick "Only this one" → an exception is created, the series stays intact.
+2. Reminders are sent at the chosen minutes; tapping the notification → event detail (CX-07).
+3. Tap an event in the timeline → read-only detail → Edit → for a recurring event, "Only this one" or "This and following" is asked on Save.
+4. Change the time of one class meeting → pick "Only this one" → an exception is created, the series stays intact.
 
 ## Business rules
 
@@ -46,6 +49,7 @@ Agenda is a personal calendar: classes, meetings and events tied to a specific t
 - [ ] Editing "Only this one" does not change other occurrences.
 - [ ] Reminders are sent at most 1 minute from schedule.
 - [ ] Events crossing midnight show on both days.
+- [ ] Tapping an event opens its detail, not the form; Cancel in Edit returns to the unchanged detail.
 
 ## Data
 

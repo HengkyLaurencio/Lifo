@@ -1,6 +1,6 @@
 "use client"
 
-import { CheckIcon, GripVerticalIcon, MoreHorizontalIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react"
+import { ArrowRightIcon, CheckIcon, GripVerticalIcon, MoreHorizontalIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useOptimistic, useRef, useState, useTransition } from "react"
@@ -13,11 +13,15 @@ import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { LabelField } from "@/components/label-field"
 import { WeekdayPicker } from "@/components/weekday-picker"
-import { formatDue, isOverdue } from "@/lib/dates"
+import { DetailView } from "@/components/detail-view"
+import { LinkedItems } from "@/components/linked-items"
+import { RowAction, RowActions, useSwipe } from "@/components/row-actions"
+import { addDays, formatDue, isOverdue } from "@/lib/dates"
 import { buildTaskRule, moveItem, parseTaskRule, type Repeat, repeatLabel } from "@/lib/todo"
 import { cn } from "@/lib/utils"
 import {
   addSubtask,
+  bulkUpdateTasks,
   createList,
   moveList,
   moveToTomorrow,
@@ -94,6 +98,7 @@ export function TaskRow({
   const [done, setDone] = useOptimistic(task.status === "done")
   const [, start] = useTransition()
   const [open, setOpen] = useState(false)
+  const swipe = useSwipe()
   const late = !done && isOverdue(task.dueDate, task.dueTime, today, now)
   const meta = [
     task.dueDate && (late ? "Overdue · " : "") + formatDue(task.dueDate, task.dueTime, today),
@@ -117,10 +122,32 @@ export function TaskRow({
         })
     })
 
+  // CX-08: one task to tomorrow, with Undo back to its old date
+  const tomorrow = () =>
+    start(async () => {
+      const old = task.dueDate
+      const r = await bulkUpdateTasks({ ids: [task.id], op: { kind: "date", dueDate: addDays(today, 1) } })
+      if (!r.ok) return void toast.error(r.error)
+      toast("Moved to tomorrow", {
+        duration: 5000,
+        action: { label: "Undo", onClick: () => void bulkUpdateTasks({ ids: [task.id], op: { kind: "date", dueDate: old } }) },
+      })
+    })
+  const remove = () =>
+    start(async () => {
+      const r = await setTaskDeleted(task.id, true)
+      if (!r.ok) return void toast.error(r.error)
+      toast("Task moved to Trash", {
+        duration: 5000,
+        action: { label: "Undo", onClick: () => void setTaskDeleted(task.id, false) },
+      })
+    })
+
   return (
     <li
       data-sort-id={handle ? task.id : undefined}
-      className={cn("flex items-center gap-3 rounded-md bg-surface px-4 py-3 shadow-card", dragging && "relative z-10 shadow-fab")}
+      {...swipe.handlers}
+      className={cn("group flex items-center gap-3 rounded-md bg-surface px-4 py-3 shadow-card", dragging && "relative z-10 shadow-fab")}
     >
       {handle}
       <button
@@ -148,25 +175,45 @@ export function TaskRow({
           Important
         </span>
       )}
-      <TaskSheet key={String(open)} task={task} lists={lists} labels={labels} open={open} onOpenChange={setOpen} />
+      <RowActions open={swipe.open}>
+        {!done && task.dueDate !== addDays(today, 1) && <RowAction label={`Tomorrow: ${task.title}`} icon={ArrowRightIcon} onClick={tomorrow} />}
+        <RowAction label={`Delete: ${task.title}`} icon={Trash2Icon} onClick={remove} />
+      </RowActions>
+      <TaskSheet
+        key={String(open)}
+        task={task}
+        today={today}
+        done={done}
+        onToggle={toggle}
+        lists={lists}
+        labels={labels}
+        open={open}
+        onOpenChange={setOpen}
+      />
     </li>
   )
 }
 
 function TaskSheet({
   task,
+  today,
+  done,
+  onToggle,
   lists,
   labels,
   open,
   onOpenChange,
 }: {
   task: TaskView
+  today: string
+  done: boolean
+  onToggle: () => void
   lists: ListOption[]
   labels: string[]
   open: boolean
   onOpenChange: (o: boolean) => void
 }) {
-  const [f, setF] = useState({
+  const fresh = () => ({
     title: task.title,
     notes: task.notes ?? "",
     dueDate: task.dueDate ?? "",
@@ -177,8 +224,10 @@ function TaskSheet({
     ...parseTaskRule(task.recurrenceRule, task.dueDate),
     labels: task.labels,
   })
+  const [f, setF] = useState(fresh)
   const [error, setError] = useState<string>()
   const [pending, start] = useTransition()
+  const [mode, setMode] = useState<"view" | "edit">("view") // CX-07
   const set = (patch: Partial<typeof f>) => setF({ ...f, ...patch })
   const hasTime = !!f.dueDate && !!f.dueTime
 
@@ -196,7 +245,7 @@ function TaskSheet({
         labels: f.labels,
       })
       if (!r.ok) return setError(r.error)
-      onOpenChange(false)
+      setMode("view")
       toast.success("Task saved")
     })
 
@@ -215,8 +264,45 @@ function TaskSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="bottom" className="mx-auto max-h-[90dvh] max-w-lg gap-4 overflow-y-auto px-5 pt-3">
         {grabber}
-        <SheetTitle className="text-xl leading-7 font-bold text-ink">Edit task</SheetTitle>
-        <SheetDescription className="sr-only">Change the details of this task</SheetDescription>
+        <SheetTitle className="text-xl leading-7 font-bold text-ink">{mode === "view" ? task.title : "Edit task"}</SheetTitle>
+        <SheetDescription className="sr-only">{mode === "view" ? "Task details" : "Change the details of this task"}</SheetDescription>
+        {mode === "view" ? (
+          <DetailView
+            hero={
+              <span
+                className={cn(
+                  "inline-flex h-7 self-start items-center rounded-full px-3 text-[13px] font-semibold",
+                  done ? "bg-brand-soft text-brand-ink" : "bg-peach-soft text-peach-ink",
+                )}
+              >
+                {done ? "Done" : "Open"}
+              </span>
+            }
+            rows={[
+              ["Due", task.dueDate ? formatDue(task.dueDate, task.dueTime, today) : "No date"],
+              ["List", task.listName],
+              ["Priority", PRIORITIES[task.priority]?.[1]],
+              ["Repeat", repeatLabel(task.recurrenceRule, task.dueDate)],
+              ["Reminder", task.reminderMinutes == null ? null : REMINDERS.find(([v]) => v === String(task.reminderMinutes))?.[1]],
+              ["Labels", task.labels.map((l) => `#${l}`).join(" ")],
+              ["Notes", task.notes && <span className="font-medium whitespace-pre-wrap">{task.notes}</span>],
+            ]}
+            secondary={
+              <Button type="button" variant="ghost" onClick={remove} disabled={pending}>
+                <Trash2Icon /> Delete
+              </Button>
+            }
+            primary={
+              <Button type="button" variant="primary" onClick={onToggle}>
+                <CheckIcon /> {done ? "Mark not done" : "Mark done"}
+              </Button>
+            }
+            onEdit={() => setMode("edit")}
+          >
+            <Subtasks task={task} />
+            <LinkedItems kind="task" id={task.id} />
+          </DetailView>
+        ) : (
         <form
           className="flex flex-col gap-4"
           onSubmit={(e) => {
@@ -319,19 +405,19 @@ function TaskSheet({
             </div>
           )}
           <LabelField value={f.labels} options={labels} onChange={(l) => set({ labels: l })} />
-          <Subtasks task={task} />
           <p role="alert" className="min-h-4 text-xs text-negative">
             {error}
           </p>
           <div className="flex items-center justify-between gap-2">
-            <Button type="button" variant="ghost" onClick={remove} disabled={pending}>
-              <Trash2Icon /> Delete
+            <Button type="button" variant="ghost" onClick={() => (setF(fresh()), setError(undefined), setMode("view"))} disabled={pending}>
+              Cancel
             </Button>
             <Button type="submit" variant="primary" disabled={pending}>
               Save
             </Button>
           </div>
         </form>
+        )}
       </SheetContent>
     </Sheet>
   )

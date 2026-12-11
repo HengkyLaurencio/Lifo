@@ -22,19 +22,34 @@ async function accounts(page: Page, second: string) {
 test("the Finance menu reaches every section; the old Subscriptions URL redirects", async ({ page }, info) => {
   await page.goto("/subscriptions")
   await expect(page).toHaveURL(/\/finance\/subscriptions$/)
-  await page.getByRole("button", { name: /Finance section/ }).click()
-  await page.screenshot({ path: info.outputPath("finance-menu.png") })
-  for (const name of ["Overview", "Transactions", "Accounts", "Budgets", "Bills & Subscriptions", "Goals", "Debts", "Report", "Categories"])
-    await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible()
-  await page.getByRole("menuitem", { name: "Goals", exact: true }).click()
-  await expect(page).toHaveURL(/\/finance\/goals$/)
+  const nav = page.getByRole("navigation", { name: "Main navigation" }).filter({ visible: true })
+  if (info.project.name === "mobile") {
+    // phones: bottom tabs, Plan tabs, and the rest under More
+    await expect(nav.getByRole("link", { name: "Plan" })).toHaveAttribute("aria-current", "page")
+    await page.getByRole("button", { name: "Goals", exact: true }).click()
+    await expect(page).toHaveURL(/\/finance\/goals$/)
+    await nav.getByRole("button", { name: "More" }).click()
+    await page.screenshot({ path: info.outputPath("finance-menu.png") })
+    for (const name of ["Accounts", "Debts", "Report", "Categories", "Back to Lifo"]) await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible()
+    await page.getByRole("menuitem", { name: "Debts", exact: true }).click()
+    await expect(page).toHaveURL(/\/finance\/debts$/)
+  } else {
+    await page.screenshot({ path: info.outputPath("finance-menu.png") })
+    for (const name of ["Back to Lifo", "Overview", "Transactions", "Budgets", "Bills & Subscriptions", "Goals", "Accounts", "Debts", "Report", "Categories"])
+      await expect(nav.getByRole("link", { name, exact: true })).toBeVisible()
+    await nav.getByRole("link", { name: "Goals", exact: true }).click()
+    await expect(page).toHaveURL(/\/finance\/goals$/)
+    await nav.getByRole("link", { name: "Back to Lifo" }).click()
+    await expect(page).toHaveURL(/\/$/)
+    await expect(nav.getByRole("link", { name: "Finance" })).toHaveCount(0)
+  }
 })
 
 test("splits an expense with a payee and finds it by payee", async ({ page }, info) => {
   const payee = `Indomaret ${info.project.name}`
   await accounts(page, `Savings ${info.project.name}`)
   await page.goto("/finance/transactions")
-  await page.getByRole("button", { name: "Log transaction" }).click()
+  await page.getByRole("button", { name: "New transaction" }).first().click()
   await page.getByRole("textbox", { name: /Amount/ }).fill("50000")
   await page.getByPlaceholder("e.g. Indomaret, Grab").fill(payee)
   await page.getByRole("button", { name: "Split" }).click()

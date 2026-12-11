@@ -1,5 +1,5 @@
 import { and, asc, eq, gte, ilike, lte, or, type SQL } from "drizzle-orm"
-import { ChevronLeftIcon, ChevronRightIcon, ReceiptIcon } from "lucide-react"
+import { ReceiptIcon } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { EmptyState } from "@/components/empty-state"
@@ -8,12 +8,12 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { withUser } from "@/db"
 import { categories, payees, transactions, wallets } from "@/db/schema"
 import { addDays, todayIn, weekday } from "@/lib/dates"
-import { addMonths, formatIDRCompact, formatMonth, monthEnd, monthOf } from "@/lib/finance"
+import { formatIDRCompact, formatMonth, monthEnd, monthOf } from "@/lib/finance"
 import { dailyTotals, formOptions, transactionRows } from "@/lib/finance-db"
 import { cn } from "@/lib/utils"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
-import { NewTransactionButton, type TxView } from "../finance-client"
+import type { TxView } from "../finance-client"
 import { TransactionList } from "./transaction-list"
 import { ImportStatementButton } from "../import-statement"
 import { FinanceNav } from "../parts"
@@ -74,19 +74,12 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
 
   return (
     <>
-      <PageHeader eyebrow="Finance">
+      <PageHeader eyebrow="Finance" back="/">
         <PageTitle>Transactions</PageTitle>
       </PageHeader>
+      <FinanceNav current="/finance/transactions" month={calendar ? month : undefined} />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <FinanceNav current="/finance/transactions" />
-        {data.options.wallets.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2">
-            <ImportStatementButton options={data.options} />
-            <NewTransactionButton options={data.options} today={today} />
-          </div>
-        )}
-      </div>
-      <nav aria-label="View" className="inline-flex gap-1 self-start rounded-full bg-sunken p-1">
+      <nav aria-label="View" className="inline-flex gap-1 rounded-full bg-sunken p-1">
         {(
           [
             ["/finance/transactions", "List", !calendar],
@@ -103,6 +96,8 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
           </Link>
         ))}
       </nav>
+        {data.options.wallets.length > 0 && <ImportStatementButton options={data.options} />}
+      </div>
       {calendar ? (
         <MonthCalendar month={month} today={today} weekStart={weekStart} days={data.days} />
       ) : (
@@ -191,27 +186,17 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
 
 /** FN-19: a month grid with each day's spending (and income); a day opens its transactions. */
 function MonthCalendar({ month, today, weekStart, days }: { month: string; today: string; weekStart: number; days: Record<string, { income: number; spending: number }> }) {
-  const key = (m: string) => m.slice(0, 7)
   const lead = (weekday(month) - (weekStart % 7) + 7) % 7 // weekStart: 1 = Monday … 7 = Sunday
   const start = addDays(month, -lead)
   const end = monthEnd(month)
   const cells: string[] = []
   for (let d = start; d <= end || cells.length % 7; d = addDays(d, 1)) cells.push(d)
-  const nav = buttonVariants({ variant: "ghost", size: "icon" })
   const names = Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2024, 0, 1 + ((weekStart - 1 + i) % 7))).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }))
   const total = Object.values(days).reduce((n, d) => n + d.spending, 0)
   return (
     <section aria-label={`${formatMonth(month)} by day`} className="flex flex-col gap-3 rounded-lg bg-surface p-4 shadow-card">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1">
-          <Link href={`/finance/transactions?view=calendar&month=${key(addMonths(month, -1))}`} className={nav} aria-label="Previous month">
-            <ChevronLeftIcon />
-          </Link>
-          <h2 className="min-w-36 text-center text-base leading-6 font-bold">{formatMonth(month)}</h2>
-          <Link href={`/finance/transactions?view=calendar&month=${key(addMonths(month, 1))}`} className={nav} aria-label="Next month">
-            <ChevronRightIcon />
-          </Link>
-        </div>
+        <h2 className="text-base leading-6 font-bold">{formatMonth(month)}</h2>
         <span className="text-[13px] font-semibold text-ink-muted tabular-nums">Spent {formatIDRCompact(total)}</span>
       </div>
       <div className="grid grid-cols-7 gap-1 text-center">

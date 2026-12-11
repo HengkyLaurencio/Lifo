@@ -46,10 +46,12 @@ test("Today: focus mode, a budget goal, and sample data in one tap", async ({ pa
 
   await page.getByRole("link", { name: "Focus", exact: true }).click()
   await expect(page).toHaveURL(/focus=1/, { timeout: 20_000 })
-  await expect(page.getByRole("heading", { name: "Next task" })).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Next event" })).toBeVisible()
+  // TY-13: only Needs attention, Schedule and Tasks
+  await expect(page.getByRole("heading", { name: "Needs attention" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Schedule" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Coming up" })).toBeHidden()
   await page.getByRole("link", { name: "Show everything" }).click()
-  await expect(page.getByRole("heading", { name: "Next task" })).toBeHidden()
+  await expect(page.getByRole("heading", { name: "Coming up" })).toBeVisible()
 
   // back to the default goal for the other tests
   await page.goto("/settings")

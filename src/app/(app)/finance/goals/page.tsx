@@ -43,7 +43,7 @@ export default async function GoalsPage() {
   const views = data.goals.map(({ archivedAt, ...g }) => ({ ...g, archived: !!archivedAt }))
   return (
     <>
-      <PageHeader eyebrow="Finance">
+      <PageHeader eyebrow="Finance" back="/">
         <PageTitle>Goals</PageTitle>
       </PageHeader>
       <div className="flex flex-wrap items-center justify-between gap-3">

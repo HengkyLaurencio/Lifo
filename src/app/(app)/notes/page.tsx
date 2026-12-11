@@ -29,48 +29,46 @@ export default async function NotesPage({ searchParams }: PageProps<"/notes">) {
   const tsq = trash ? null : toTsQuery(q)
   const query = sql`to_tsquery('simple', ${tsq})`
   const today = todayIn(timezone)
-  const allLabels = await withUser(userId, (tx) =>
-    tx.select({ id: labels.id, name: labels.name }).from(labels).orderBy(sql`lower(${labels.name})`),
-  )
-  const label = trash ? undefined : allLabels.find((l) => l.id === sp.label) // NT-07
+  // one transaction: each extra one costs database round trips
+  const { allLabels, label, rows, tags } = await withUser(userId, async (tx) => {
+    const allLabels = await tx.select({ id: labels.id, name: labels.name }).from(labels).orderBy(sql`lower(${labels.name})`)
+    const label = trash ? undefined : allLabels.find((l) => l.id === sp.label) // NT-07
 
-  const rows = await withUser(userId, (tx) =>
-    tx
-      .select({
-        tone: notes.tone,
-        id: notes.id,
-        title: notes.title,
-        body: notes.body,
-        isPinned: notes.isPinned,
-        updatedAt: notes.updatedAt,
-        headline: tsq
-          ? sql<string>`ts_headline('simple', coalesce(${notes.title}, '') || ' ' || ${notes.body}, ${query}, ${`StartSel=${HL_START}, StopSel=${HL_STOP}, MaxWords=30, MinWords=12`})`
-          : sql<null>`null`,
-      })
-      .from(notes)
-      .where(
-        trash
-          ? and(isNotNull(notes.deletedAt), gt(notes.deletedAt, sql`now() - interval '30 days'`))
-          : and(
-              isNull(notes.deletedAt),
-              tsq ? sql`${notes.searchVector} @@ ${query}` : undefined,
-              label ? inArray(notes.id, sql`(select ${noteLabels.noteId} from ${noteLabels} where ${noteLabels.labelId} = ${label.id})`) : undefined,
-            ),
-      )
-      .orderBy(...(trash ? [desc(notes.deletedAt)] : [desc(notes.isPinned), desc(notes.updatedAt)]))
-      .limit(200),
-  )
+    const rows = await tx
+        .select({
+          tone: notes.tone,
+          id: notes.id,
+          title: notes.title,
+          body: notes.body,
+          isPinned: notes.isPinned,
+          updatedAt: notes.updatedAt,
+          headline: tsq
+            ? sql<string>`ts_headline('simple', coalesce(${notes.title}, '') || ' ' || ${notes.body}, ${query}, ${`StartSel=${HL_START}, StopSel=${HL_STOP}, MaxWords=30, MinWords=12`})`
+            : sql<null>`null`,
+        })
+        .from(notes)
+        .where(
+          trash
+            ? and(isNotNull(notes.deletedAt), gt(notes.deletedAt, sql`now() - interval '30 days'`))
+            : and(
+                isNull(notes.deletedAt),
+                tsq ? sql`${notes.searchVector} @@ ${query}` : undefined,
+                label ? inArray(notes.id, sql`(select ${noteLabels.noteId} from ${noteLabels} where ${noteLabels.labelId} = ${label.id})`) : undefined,
+              ),
+        )
+        .orderBy(...(trash ? [desc(notes.deletedAt)] : [desc(notes.isPinned), desc(notes.updatedAt)]))
+        .limit(200)
 
-  const ids = rows.map((r) => r.id)
-  const tags = ids.length
-    ? await withUser(userId, (tx) =>
-        tx
+    const ids = rows.map((r) => r.id)
+    const tags = ids.length
+      ? await tx
           .select({ noteId: noteLabels.noteId, name: labels.name })
           .from(noteLabels)
           .innerJoin(labels, eq(labels.id, noteLabels.labelId))
-          .where(inArray(noteLabels.noteId, ids)),
-      )
-    : []
+          .where(inArray(noteLabels.noteId, ids))
+      : []
+    return { allLabels, label, rows, tags }
+  })
   const edited = (d: Date) => formatDue(todayIn(timezone, d), timeIn(timezone, d), today)
   const card = (n: (typeof rows)[number]) => {
     const title = displayTitle(n.title, n.body)

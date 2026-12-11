@@ -81,7 +81,7 @@ export default async function ReportPage({ searchParams }: PageProps<"/finance/r
 
   return (
     <>
-      <PageHeader eyebrow="Finance">
+      <PageHeader eyebrow="Finance" back="/">
         <PageTitle>Report</PageTitle>
       </PageHeader>
       <FinanceNav current="/finance/report" />

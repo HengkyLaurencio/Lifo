@@ -4,19 +4,23 @@ import { ArrowRightIcon, CalendarPlusIcon, CheckSquareIcon, NotebookPenIcon, Plu
 import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState, useTransition } from "react"
 import { toast } from "sonner"
+import { createEvent, deleteEvent } from "@/app/(app)/agenda/actions"
 import { EventSheet } from "@/app/(app)/agenda/agenda-client"
+import { createTransaction, setTransactionDeleted } from "@/app/(app)/finance/actions"
 import { TransactionSheet } from "@/app/(app)/finance/finance-client"
+import { quickAddTask, setTaskDeleted } from "@/app/(app)/todo/actions"
 import { type ComposerOptions, TaskComposer } from "@/app/(app)/todo/task-composer"
-import { aiParse } from "@/app/(app)/assistant/actions"
 import { AssistantChat } from "@/components/assistant-chat"
 import { grabber, sheetTitle } from "@/components/form"
 import { Segmented } from "@/components/segmented"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { lastUsed } from "@/components/use-form-draft"
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
-import { addDays } from "@/lib/dates"
+import { addDays, formatDue, formatTime } from "@/lib/dates"
+import { formatIDR } from "@/lib/finance"
 import { NOTE_DRAFT } from "@/lib/offline"
-import { detectKind, type Kind } from "@/lib/universal-input"
+import { type Detected, detectKind, type Kind, pickAccount, pickCategory } from "@/lib/universal-input"
 import { cn } from "@/lib/utils"
 import { quickAddData, trackCapture } from "./quick-add-actions"
 
@@ -39,6 +43,42 @@ export const ADD_EVENT = "lifo:add"
 
 type Data = Awaited<ReturnType<typeof quickAddData>>
 const localDate = () => new Date().toLocaleDateString("en-CA")
+/** A new event lasts an hour */
+const endOf = (date: string, time: string) => ({
+  endDate: time >= "23:00" ? addDays(date, 1) : date,
+  endTime: `${String((Number(time.slice(0, 2)) + 1) % 24).padStart(2, "0")}${time.slice(2)}`,
+})
+/** "Fri 2:00 PM" */
+const eventWhen = (date: string, time: string) =>
+  `${new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" }).format(new Date(date + "T00:00:00Z"))} ${formatTime(time)}`
+const dayWord = (date: string, today: string) => {
+  const d = formatDue(date, null, today)
+  return d === "Today" || d === "Tomorrow" ? d.toLowerCase() : d
+}
+
+/** The account and category a typed transaction goes to (CX-06). */
+function txTarget(d: Detected, data: Data) {
+  const wallets = data.options.wallets.map((w) => ({ ...w, type: data.walletTypes[w.id] ?? "other" }))
+  return {
+    wallet: pickAccount(wallets, d.income, lastUsed("wallet")),
+    category: pickCategory(data.options.categories, d.category ?? "other", d.income),
+  }
+}
+
+/** The preview card's two lines. */
+function describe(d: Detected, data: Data | null, today: string): [string, string] {
+  const line = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(" · ")
+  if (d.kind === "transaction") {
+    const type = d.income ? "Income" : "Expense"
+    if (!d.amount) return [type, line(d.rest, "No amount yet: opens the full form")]
+    const t = data && txTarget(d, data)
+    const category = t?.category?.name ?? (d.category && d.category[0].toUpperCase() + d.category.slice(1))
+    return [line(type, formatIDR(d.amount)), line(d.rest, category, t?.wallet?.name, "Today")]
+  }
+  if (d.kind === "event") return ["Event", line(d.title, d.date && d.time ? eventWhen(d.date, d.time) : "Pick a time in the form")]
+  if (d.kind === "note") return ["Note", line(d.rest.slice(0, 80), "Opens the editor")]
+  return ["Task", line(d.title, d.date && formatDue(d.date, d.time, today))]
+}
 
 /**
  * "Add" FAB: orange in the bottom nav (mobile), teal in the bottom-right corner (desktop).
@@ -63,8 +103,15 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
     opened.current = Date.now() // "Save & add another" starts the next one
   }
 
-  const detected = text.trim() ? detectKind(text, data?.today ?? localDate()) : null
-  const kind = picked ?? detected?.kind ?? "task"
+  // the clock is read only once there is text: reading it while rendering an empty sheet blocks prerendering
+  const today = text.trim() ? (data?.today ?? localDate()) : ""
+  const detected = text.trim() ? detectKind(text, today, picked ?? undefined) : null
+  const kind = detected?.kind ?? "task"
+
+  // the preview names the account and category, and a save needs them: load as the sheet opens
+  useEffect(() => {
+    if (open && !data) quickAddData().then(setData, () => {}) // offline: the preview stays generic, saving falls back to the forms
+  }, [open, data])
 
   const close = () => {
     setOpen(false)
@@ -121,22 +168,51 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
     return () => window.removeEventListener(ADD_EVENT, onAdd)
   })
 
+  /** CX-06: Enter saves the previewed item at once, with Undo; what still needs input opens its form. */
+  const save = (d: Detected) => {
+    if (d.kind === "note" || (d.kind === "transaction" && !d.amount) || (d.kind === "event" && !(d.date && d.time))) return openForm(d.kind, d)
+    start(async () => {
+      try {
+        const dd = data ?? (await quickAddData())
+        let done: { ok: boolean; error?: string; message: string; undo: () => Promise<unknown> }
+        if (d.kind === "task") {
+          const id = crypto.randomUUID()
+          const r = await quickAddTask(d.rest, null, "today", { id, at: Date.now() })
+          done = { ...r, message: `Task added for ${dayWord(d.date ?? dd.today, dd.today)}`, undo: () => setTaskDeleted(id, true) }
+        } else if (d.kind === "transaction") {
+          const { wallet, category } = txTarget(d, dd)
+          if (!wallet || !category) return openForm("transaction", d)
+          const id = crypto.randomUUID()
+          const type = d.income ? "income" : "expense"
+          const r = await createTransaction(
+            { type, amount: d.amount!, walletId: wallet.id, toWalletId: null, categoryId: category.id, occurredOn: dd.today, note: d.rest.slice(0, 500) },
+            id,
+          )
+          done = { ...r, message: `${d.income ? "Income" : "Expense"} logged · ${formatIDR(d.amount!)}`, undo: () => setTransactionDeleted(id, true) }
+        } else {
+          const last = lastUsed("calendar")
+          const calendarId = dd.calendars.find((c) => c.id === last)?.id ?? dd.event.calendarId
+          const r = await createEvent({ ...dd.event, calendarId, title: d.title.slice(0, 500), startDate: d.date!, startTime: d.time!, ...endOf(d.date!, d.time!) })
+          done = { ...r, message: `Event added · ${eventWhen(d.date!, d.time!)}`, undo: async () => r.id && deleteEvent(r.id, "all", null) }
+        }
+        if (!done.ok) return void toast.error(done.error ?? "Something went wrong")
+        toast.success(done.message, { duration: 5000, action: { label: "Undo", onClick: () => void done.undo() } })
+        saved(d.kind)
+        close()
+      } catch {
+        openForm(d.kind, d) // offline: the forms queue the item or open their cached pages
+      }
+    })
+  }
+
   const event = data && {
     ...data.event,
     ...(sheet === "event" && prefill?.kind === "event"
-      ? {
-          title: prefill.rest,
-          ...(prefill.date && prefill.time
-            ? {
-                startDate: prefill.date,
-                startTime: prefill.time,
-                endDate: prefill.time >= "23:00" ? addDays(prefill.date, 1) : prefill.date,
-                endTime: `${String((Number(prefill.time.slice(0, 2)) + 1) % 24).padStart(2, "0")}${prefill.time.slice(2)}`,
-              }
-            : {}),
-        }
+      ? { title: prefill.rest, ...(prefill.date && prefill.time ? { startDate: prefill.date, startTime: prefill.time, ...endOf(prefill.date, prefill.time) } : {}) }
       : {}),
   }
+  const [head, sub] = detected ? describe(detected, data, today) : ["", ""]
+  const Icon = ACTIONS.find((a) => a.id === kind)!.icon
 
   return (
     <>
@@ -176,14 +252,7 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
                 className="flex flex-col gap-2"
                 onSubmit={(e) => {
                   e.preventDefault()
-                  if (!text.trim()) return
-                  if (picked) return openForm(kind, detected && { ...detected, kind })
-                  // AI-08: with the Assistant on, Gemini reads the line; otherwise (or on any failure) the rules do
-                  start(async () => {
-                    const ai = await aiParse(text).catch(() => null)
-                    if (!ai) return openForm(kind, detected && { ...detected, kind })
-                    openForm(ai.kind, { kind: ai.kind, rest: ai.title || text, amount: ai.amount, date: ai.date, time: ai.time })
-                  })
+                  if (detected && !pending) save(detected)
                 }}
               >
                 <div className="flex gap-2">
@@ -198,11 +267,29 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
                       setPicked(null)
                     }}
                   />
-                  <Button type="submit" variant="primary" size="icon" aria-label="Continue" disabled={pending || !text.trim()}>
+                  <Button type="submit" variant="primary" size="icon" aria-label="Save" disabled={pending || !text.trim()}>
                     <ArrowRightIcon />
                   </Button>
                 </div>
-                {detected && <Segmented label="Add as" value={kind} onChange={setPicked} options={KINDS} full />}
+                {detected && (
+                  <>
+                    <div className="flex items-center gap-3 rounded-md bg-sunken p-3" aria-live="polite">
+                      <span
+                        className={cn(
+                          "grid size-[34px] flex-none place-items-center rounded-full",
+                          kind === "task" || kind === "event" ? "bg-brand-soft text-brand-ink" : "bg-peach-soft text-peach-ink",
+                        )}
+                      >
+                        <Icon className="size-[18px]" strokeWidth={1.75} aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold">{head}</p>
+                        <p className="truncate text-[13px] text-ink-muted">{sub}</p>
+                      </div>
+                    </div>
+                    <Segmented label="Add as" value={kind} onChange={setPicked} options={KINDS} full />
+                  </>
+                )}
               </form>
               <Button type="button" variant="soft" disabled={pending} onClick={() => setAsking(text)}>
                 <SparklesIcon /> Ask AI
@@ -247,7 +334,7 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
             options={data.options}
             today={data.today}
             onSaved={() => saved("transaction")}
-            prefill={prefill?.kind === "transaction" ? { amount: prefill.amount, note: prefill.rest } : undefined}
+            prefill={prefill?.kind === "transaction" ? { amount: prefill.amount, note: prefill.rest, type: prefill.income ? "income" : "expense" } : undefined}
           />
         </>
       )}

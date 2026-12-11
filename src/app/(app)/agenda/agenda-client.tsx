@@ -16,6 +16,8 @@ import { WeekdayPicker } from "@/components/weekday-picker"
 import { addDays, daysBetween } from "@/lib/dates"
 import { REMINDER_MINUTES, type Freq, type Weekday } from "@/lib/agenda"
 import { cn } from "@/lib/utils"
+import { DetailView } from "@/components/detail-view"
+import { LinkedItems } from "@/components/linked-items"
 import { createEventNote } from "../notes/actions"
 import { createEventTask } from "../todo/actions"
 import {
@@ -82,6 +84,7 @@ const FREQ_LABELS: [Freq, string][] = [
   ["monthly", "Every month"],
   ["yearly", "Every year"],
 ]
+const longDate = (d: string) => new Date(`${d}T00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })
 const reminderLabel = (m: number) => (m === 0 ? "At start" : m === 1440 ? "1 day" : m === 60 ? "1 hr" : `${m} min`)
 
 const floating = (d: string, t: string) => Date.parse(`${d}T${t}:00Z`)
@@ -172,6 +175,7 @@ export function EventSheet({
   const [asking, setAsking] = useState<"save" | "delete" | null>(null)
   const [overlaps, setOverlaps] = useState<string[]>([])
   const [pending, start] = useTransition()
+  const [mode, setMode] = useState<"view" | "edit">(event ? "view" : "edit") // CX-07
   const set = (patch: Partial<EventForm>) => (setF({ ...f, ...patch }), setError(undefined))
   const dirty = !event && JSON.stringify(f) !== JSON.stringify(fresh())
   // CX-04: a new event that was closed unsaved reopens with its draft (not when it came prefilled)
@@ -213,6 +217,7 @@ export function EventSheet({
       onSaved?.()
       // CX-03: same day and calendar for the next one
       if (another) setF({ ...initial, calendarId: f.calendarId, title: "", location: "", description: "" })
+      else if (event && done === "Event saved") setMode("view")
       else onOpenChange(false)
     })
 
@@ -230,8 +235,30 @@ export function EventSheet({
     >
       <SheetContent side="bottom" className={sheetBody}>
         {grabber}
-        <SheetTitle className="text-xl leading-7 font-bold text-ink">{event ? "Edit event" : "New event"}</SheetTitle>
+        <SheetTitle className="text-xl leading-7 font-bold text-ink">{event && mode === "view" ? event.title : event ? "Edit event" : "New event"}</SheetTitle>
         <SheetDescription className="sr-only">Title, time, repeat and reminders</SheetDescription>
+        {event && mode === "view" ? (
+          <DetailView
+            rows={[
+              ["When", event.time],
+              ["Date", event.form.startDate === event.form.endDate ? longDate(event.form.startDate) : `${longDate(event.form.startDate)} → ${longDate(event.form.endDate)}`],
+              ["Calendar", calendars.find((c) => c.id === event.form.calendarId)?.name],
+              ["Where", event.form.location],
+              ["Repeats", event.form.freq !== "none" && FREQ_LABELS.find(([v]) => v === event.form.freq)?.[1]],
+              ["Reminders", event.form.reminders.map((m) => (m === 0 ? "At start" : `${reminderLabel(m)} before`)).join(", ")],
+              ["Notes", event.form.description && <span className="font-medium whitespace-pre-wrap">{event.form.description}</span>],
+            ]}
+            secondary={
+              <Button type="button" variant="ghost" onClick={() => setAsking("delete")} disabled={pending}>
+                <Trash2Icon /> Delete
+              </Button>
+            }
+            onEdit={() => setMode("edit")}
+          >
+            <EventNotes event={event} />
+            <LinkedItems kind="event" id={event.eventId} />
+          </DetailView>
+        ) : (
         <form
           className="flex flex-col gap-4"
           onSubmit={(e) => {
@@ -357,14 +384,13 @@ export function EventSheet({
               className="w-full rounded-sm border border-line-strong bg-surface px-4 py-2.5 text-[15px] text-ink focus:border-ring focus:outline-2 focus:outline-offset-1 focus:outline-ring"
             />
           </label>
-          {event && <EventNotes event={event} />}
           <p role="alert" className="min-h-4 text-xs text-negative">
             {error}
           </p>
           <div className={formFooter}>
             {event ? (
-              <Button type="button" variant="ghost" onClick={() => setAsking("delete")} disabled={pending}>
-                <Trash2Icon /> Delete
+              <Button type="button" variant="ghost" onClick={() => (setF(fresh()), setError(undefined), setMode("view"))} disabled={pending}>
+                Cancel
               </Button>
             ) : (
               <Button type="button" variant="ghost" onClick={() => save("all", true)} disabled={pending || !f.title.trim()}>
@@ -376,6 +402,7 @@ export function EventSheet({
             </Button>
           </div>
         </form>
+        )}
         <ScopeDialog
           open={!!asking}
           onOpenChange={(o) => !o && setAsking(null)}

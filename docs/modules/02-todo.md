@@ -32,12 +32,15 @@ Todo holds all of the user's tasks: from ones due at a specific time to small id
 | TD-18 | Keep adding | `Enter` saves and keeps the form open and focused for the next task; `Esc` closes | P1 |
 | TD-19 | Context defaults | Opened from a list or view, the form starts with that list and day (Upcoming → tomorrow, a list → that list) | P1 |
 | TD-20 | Bulk actions | Select several tasks → move to a date, change list/priority/labels, mark done, delete (with Undo) | P2 |
+| TD-21 | Task detail | Tapping a task opens a read-only detail (CX-07): title, notes, deadline, priority, list, labels, subtasks, recurrence and linked items (CX-09), with Done, Edit and Delete | P0 |
+| TD-22 | Row actions | Done / Tomorrow / Delete on hover or focus (desktop) or by swiping left (phones), each with Undo (CX-08) | P1 |
 
 ## Main flows
 
 1. + button → Add task → type "Revise chapter 3 tomorrow 2pm #thesis" → "tomorrow 2pm" and "#thesis" become chips as you type → optionally set Priority/Reminder with a chip → `Enter`. The form stays open for the next task; the task shows on Today if it is due today.
 2. In a list, tap the check circle → the task is done, `completed_at` is set, weekly progress goes up.
-3. Tap a task → detail sheet: title, notes, deadline, priority, list, labels, subtasks, recurrence.
+3. Tap a task → read-only detail (CX-07): title, notes, deadline, priority, list, labels, subtasks, recurrence, linked items → Edit swaps the sheet into the form → Save returns to the detail with a toast.
+4. Swipe a task left (phone) or hover it (desktop) → Tomorrow → the deadline moves to tomorrow, toast with Undo.
 
 ## Business rules
 
@@ -53,6 +56,8 @@ Todo holds all of the user's tasks: from ones due at a specific time to small id
 - [ ] Every field of "Edit task" can be set while creating, without the text syntax.
 - [ ] Removing a chip puts nothing back into the title; the saved title never contains the recognized tokens.
 - [ ] Undo restores the task's status exactly as before.
+- [ ] Tapping a task never opens the form directly; Cancel in Edit returns to the unchanged detail.
+- [ ] Every row action (Done, Tomorrow, Delete) can be undone from its toast.
 - [ ] The Overdue view only contains open tasks whose deadline has passed.
 - [ ] Tasks created offline appear on other devices once online.
 

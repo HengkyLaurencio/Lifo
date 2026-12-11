@@ -1,41 +1,54 @@
 "use client"
 
-import { ChevronDownIcon } from "lucide-react"
+import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "lucide-react"
 import Link from "next/link"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { Segmented } from "@/components/segmented"
+import { ADD_EVENT } from "@/components/shell/quick-add"
+import { FINANCE_PLAN } from "@/components/shell/nav-items"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { addMonths, formatMonth } from "@/lib/finance"
 
-export const FINANCE_SECTIONS = [
-  ["/finance", "Overview"],
-  ["/finance/transactions", "Transactions"],
-  ["/finance/accounts", "Accounts"],
-  ["/finance/budgets", "Budgets"],
-  ["/finance/subscriptions", "Bills & Subscriptions"],
-  ["/finance/goals", "Goals"],
-  ["/finance/debts", "Debts"],
-  ["/finance/report", "Report"],
-  ["/finance/categories", "Categories"],
-] as const
-export type FinanceSection = (typeof FINANCE_SECTIONS)[number][0]
+const PLAN_TABS = FINANCE_PLAN.map((n) => [n.href, n.href === "/finance/subscriptions" ? "Bills" : n.label] as const)
 
-/** FN-13: the Finance section picker (links, so each section keeps its own URL). */
-export function FinanceNav({ current }: { current: FinanceSection }) {
-  const label = FINANCE_SECTIONS.find(([href]) => href === current)?.[1]
+/**
+ * The Finance header row: month switcher (pages that read `?month=` pass `month`), "New transaction"
+ * (QuickAdd's TransactionSheet), and Budgets / Bills / Goals tabs on the Plan pages.
+ */
+export function FinanceNav({ current, month }: { current: string; month?: string }) {
+  const router = useRouter()
+  const pathname = usePathname()
+  const params = useSearchParams()
+  const to = (m: string) => {
+    const next = new URLSearchParams(params)
+    next.set("month", m.slice(0, 7))
+    return `${pathname}?${next}`
+  }
+  const nav = buttonVariants({ variant: "ghost", size: "icon" })
+  const plan = PLAN_TABS.some(([href]) => href === current)
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={`Finance section: ${label}`}
-        className="inline-flex h-10 items-center gap-2 self-start rounded-full bg-sunken px-4 text-sm font-semibold text-ink transition-colors duration-150 hover:bg-line"
-      >
-        {label}
-        <ChevronDownIcon className="size-4 text-ink-muted" aria-hidden="true" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-56">
-        {FINANCE_SECTIONS.map(([href, name]) => (
-          <DropdownMenuItem key={href} render={<Link href={href} aria-current={href === current ? "page" : undefined} />} className="aria-[current=page]:font-semibold aria-[current=page]:text-brand-ink">
-            {name}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {month ? (
+          <div className="flex items-center gap-1">
+            <Link href={to(addMonths(month, -1))} className={nav} aria-label="Previous month">
+              <ChevronLeftIcon />
+            </Link>
+            <p className="min-w-24 text-center text-base leading-6 font-bold" aria-live="polite">
+              {formatMonth(month, "short")} {month.slice(0, 4)}
+            </p>
+            <Link href={to(addMonths(month, 1))} className={nav} aria-label="Next month">
+              <ChevronRightIcon />
+            </Link>
+          </div>
+        ) : (
+          <span />
+        )}
+        <Button variant="primary" onClick={() => window.dispatchEvent(new CustomEvent(ADD_EVENT, { detail: "transaction" }))}>
+          <PlusIcon /> New transaction
+        </Button>
+      </div>
+      {plan && <Segmented label="Plan" options={PLAN_TABS} value={current} onChange={(href) => router.push(href)} className="self-start" />}
+    </div>
   )
 }

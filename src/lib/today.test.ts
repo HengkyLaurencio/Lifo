@@ -22,6 +22,10 @@ describe("percentChange", () => {
   it("returns null without a previous value", () => {
     expect(percentChange(100, 0)).toBeNull()
   })
+  it("returns null when the change is too large to mean anything", () => {
+    expect(percentChange(9_989_100, 1_000)).toBeNull()
+    expect(percentChange(9_000, 1_000)).toBe(800)
+  })
 })
 
 describe("weekChange (TY-12)", () => {

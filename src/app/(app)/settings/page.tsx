@@ -34,11 +34,9 @@ export default async function SettingsPage() {
     .orderBy(desc(sessions.lastSeenAt))
 
   const ai = await aiStatus(userId, todayIn(settings.timezone))
-  const goalRows = await withUser(userId, (tx) =>
-    tx.select({ id: goals.id, name: goals.name }).from(goals).where(isNull(goals.archivedAt)).orderBy(asc(goals.createdAt)),
-  )
-  const labelRows = await withUser(userId, (tx) =>
-    tx
+  const [goalRows, labelRows] = await withUser(userId, async (tx) => [
+    await tx.select({ id: goals.id, name: goals.name }).from(goals).where(isNull(goals.archivedAt)).orderBy(asc(goals.createdAt)),
+    await tx
       .select({
         id: labels.id,
         name: labels.name,
@@ -46,7 +44,7 @@ export default async function SettingsPage() {
       })
       .from(labels)
       .orderBy(sql`lower(${labels.name})`),
-  )
+  ] as const)
 
   return (
     <>

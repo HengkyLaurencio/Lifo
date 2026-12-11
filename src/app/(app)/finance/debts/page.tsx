@@ -51,7 +51,7 @@ export default async function DebtsPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Finance">
+      <PageHeader eyebrow="Finance" back="/">
         <PageTitle>Debts</PageTitle>
       </PageHeader>
       <div className="flex flex-wrap items-center justify-between gap-3">

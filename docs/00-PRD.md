@@ -1,6 +1,6 @@
 # Lifo — PRD & ERD
 
-Dec 8, 2026 · @Hengky Laurencio
+Dec 8, 2026 · updated Dec 11, 2026 · @Hengky Laurencio
 
 ## Product summary
 
@@ -26,7 +26,7 @@ Today, daily needs are spread over 4–6 apps (to-do, calendar, a finance spread
 
 - Collaboration or sharing with others (teams, family).
 - Automatic sync with bank accounts or e-wallets.
-- Focus (Pomodoro), Habits (habit tracker) and Mood journal — removed on purpose to keep the product light.
+- Focus (Pomodoro), Habits (habit tracker) and Mood journal — out of scope to keep the product light (Habits may come back later: see "Roadmap ideas").
 - Investments, taxes and formal accounting reports.
 
 ## Users and daily scenarios
@@ -41,22 +41,22 @@ The main persona is one person managing their own life; there are no admin or te
 
 **A day with Lifo**
 
-1. **7:00 AM** — Open **Today**: greeting, 4 quick numbers (tasks, spending, events, upcoming bills), this week's goal, balance.
+1. **7:00 AM** — Open **Today**: greeting with a summary line (tasks left, events, bills due), what needs attention, the day's schedule, money, this week's goal.
 2. **7:05 AM** — Notification: "Spotify Premium IDR 54,990 is billed today" → confirm it as a transaction with one tap.
-3. **12:30 PM** — + button → "Log transaction" → lunch IDR 25,000, category Food.
+3. **12:30 PM** — + button → type "25k lunch" → the preview shows Food · IDR 25,000 → `Enter`.
 4. **1:00 PM** — Reminder for the event "Internship team meeting" 15 minutes before; write meeting notes from that event.
 5. **9:00 PM** — Check off finished tasks, move unfinished ones to tomorrow, look at the budget left this week.
 
 ## Module map
 
-Lifo has 6 feature modules and 1 base module (account, settings, notifications, search). The **Today** module stores no data of its own: it reads from the other modules. The **Assistant** stores no domain data either: it reads and writes through the other modules' actions. Full specs are in each module file; table design is in the ERD.
+Lifo has 6 feature modules and 1 base module (account, settings, notifications, search). The **Today** module stores no data of its own: it reads from the other modules. **Finance is its own space:** it has no entry in the main nav; it is entered from the Money card on Today or with `Ctrl/⌘+K`, and inside it a Finance menu replaces the main nav (with "← Back to Lifo"). The **Assistant** stores no domain data either: it reads and writes through the other modules' actions. Full specs are in each module file; table design is in the ERD.
 
 | Module | Purpose | Main data | Core features (P0) | Spec |
 | --- | --- | --- | --- | --- |
-| Today | Daily summary on one screen, the app's entry point | (reads other modules) | Greeting, 4 stat tiles, this week's goal, balance, agenda, due soon, + button | 1. Today |
+| Today | Daily summary on one screen, the app's entry point | (reads other modules) | Greeting + summary line, Needs attention, Schedule, Tasks, Money card, this week's goal, Coming up, + button | 1. Today |
 | Todo | Capture and finish tasks | Tasks, subtasks, projects/lists, labels | Quick add with chips, deadline + time, priority, check off, Today/Upcoming filters | 2. Todo |
 | Agenda | Class, meeting and event schedule | Events, calendars, recurrence | Week view + day timeline, recurring events, reminders | 3. Agenda |
-| Finance | Money in/out, budgets, recurring bills and income, goals, debts | Accounts/wallets, transactions, categories, budgets, recurring items, goals, debts | Log transaction, balance per account, monthly budget per category, Bills & Subscriptions with reminders, section dropdown | 4. Finance |
+| Finance | Money in/out, budgets, recurring bills and income, goals, debts | Accounts/wallets, transactions, categories, budgets, recurring items, goals, debts | Log transaction, balance per account, monthly budget per category, Bills & Subscriptions with reminders; its own space with a Finance menu (no main-nav entry) | 4. Finance |
 | Notes | Ideas, meeting notes, class notes | Notes, labels | Quick writing, pin, labels, search, link to event | 6. Notes |
 | Account & Settings | Identity, preferences, notifications, data | User, preferences, notifications, devices | Sign in with Google, app PIN + biometrics, light/dark theme, time zone & currency, notification center, data export | 7. Account & Settings |
 | Assistant | AI chat that reads and changes data in every module | AI action log, usage | Chat, create/edit/delete through confirmation cards, answers about the user's data | 8. Assistant |
@@ -70,15 +70,16 @@ The rules below apply to every module; module files only list their exceptions.
 | Area | Requirement |
 | --- | --- |
 | Platform | Responsive web (desktop ≥ 1024px with a sidebar, mobile < 768px with a bottom nav) and a PWA installable on phones. Stack: Next.js + Tailwind + shadcn/ui, PostgreSQL. |
+| Navigation | The main nav is Today, Todo, Agenda, Notes (sidebar on desktop). On phones the bottom nav is Today, Todo, +, Agenda, Notes. Finance is not in the main nav: it opens as its own space from Today's Money card or `Ctrl/⌘+K` (see 4. Finance → Navigation). |
 | Appearance | Follows the Lifo Design System: light, dark and "system" themes; English UI; `en-US` formatting (IDR 4,560,000, 6:00 PM, Dec 8, 2026). Currency is IDR. |
 | Quick add | The + button (FAB) is on every screen: Add task, Log transaction, Add event, Write note, Ask AI. Short form in a sheet, ≤ 3 required fields. |
 | Create forms | See "Create form standard" below. |
 | Notifications | One notification center; push (PWA) and in-app channels; configurable quiet hours; push notifications carry action buttons where an action exists (Done, Paid, Snooze). Details in Account & Settings. |
-| Global search | One search field in the header and in the command palette (`Ctrl/⌘+K`): tasks, events, transactions, recurring items, notes; results grouped by module, < 300 ms for 10,000 records. |
+| Global search | A header field "Search or jump… ⌘K" opens the command palette (`Ctrl/⌘+K`), with the groups Create / Search / Jump to. Search covers tasks, events, transactions, recurring items and notes; results grouped by module, < 300 ms for 10,000 records. |
 | Keyboard | Shortcuts on desktop: `N` new task, `T` log transaction, `E` new event, `W` write note, `/` search, `Ctrl/⌘+K` command palette, `?` shortcut list. Never active while typing in a field. |
 | Offline | Read the latest data without internet; added tasks/transactions/notes are stored locally and synced when online (conflicts: last write wins). The Assistant needs a connection. |
 | Security & privacy | All data belongs to one user (`user_id` on every table, row-level security). Sign-in with Google only. Every time the app opens: a 6-digit PIN (argon2id hash, locked for 5 minutes after 5 wrong attempts) or fingerprint/face via WebAuthn (passkey). HTTPS, 30-day sessions, deleting the account deletes all data within 30 days. Data leaves Lifo for an AI provider only when the user has turned the Assistant on (see 8. Assistant). |
-| Performance | The Today screen renders in < 1.5 seconds on 4G; add/check actions feel instant (optimistic updates). |
+| Performance | The Today screen renders in < 1.5 seconds on 4G; add/check actions feel instant (optimistic updates). Server response < 400 ms: the functions run in the same region as the database (Vercel `sin1` next to Neon `ap-southeast-1`), and a page's database reads are batched instead of run one by one. |
 | Accessibility | WCAG AA contrast in both themes, touch targets ≥ 40px, usable with a keyboard and a screen reader. |
 | Data | Soft delete (`deleted_at`) for tasks, transactions and notes with a 5-second "Undo" and a 30-day Trash (one combined Trash page). Bulk actions (select several → move, change, delete) in Todo and Transactions. CSV/JSON export at any time. |
 | Quality | End-to-end tests (Playwright) cover the create flows (task, transaction, event, note, recurring item) and unlock; server errors are reported to error monitoring without user content. |
@@ -95,7 +96,10 @@ Every create/edit form in every module follows the same pattern.
 | CX-03 | "Save & add another" keeps the form open with the same defaults (task, transaction, event) | P1 |
 | CX-04 | Closing a new form with unsaved input keeps it as a draft (toast "Draft kept" with a Discard action); reopening the form restores it | P1 |
 | CX-05 | Defaults follow context and history: the list/view/day/calendar the form was opened from, the last account and calendar used | P1 |
-| CX-06 | One universal input at the top of the + sheet ("Type anything…"): "25k lunch" → transaction, "meeting fri 2pm" → event, other text → task; the detected type is shown and can be switched before saving. Rule-based first, Assistant-backed when it is on | P1 |
+| CX-06 | Smart quick add: one universal input at the top of the + sheet ("Type anything…"): "25k lunch" → transaction, "meeting fri 2pm" → event, other text → task. A live preview card shows what will be saved while typing, and the type can be switched. A `+` prefix means income (`+5jt gaji`); the category is guessed from words (`25k kopi` → Food). `Enter` saves directly with an Undo toast; a transaction without an amount opens the full form instead. Rule-based first, Assistant-backed when it is on | P1 |
+| CX-07 | Detail first: tapping any task, transaction, event, bill, goal, debt, account or note opens a read-only detail with its primary action (e.g. Done, Paid, Add money), Edit and Delete. Edit swaps the same sheet into the form; Save returns to the detail with a toast, Cancel returns to it unchanged | P0 |
+| CX-08 | Inline row actions: shown on hover or focus on desktop and by swiping left on phones; each has an Undo toast. Task: Done / Tomorrow / Delete. Transaction: Duplicate / Delete. Bill: Paid / Skip | P1 |
+| CX-09 | Linked items: any record can be linked to any other (task, event, note, transaction, bill, goal, debt, account), both ways. Links show in the detail view (CX-07) and are added with a "Link item" search dialog | P1 |
 
 ## Success metrics
 
@@ -121,7 +125,10 @@ The MVP focuses on the core daily flow; convenience features follow once there i
 | MVP | All P0 features: Today, Todo, Agenda, Finance (1–3 accounts, budget per category, Bills & Subscriptions with reminders), text Notes, sign in with Google + PIN/biometrics, light/dark theme, PWA | 20 test users use it for ≥ 2 weeks with no critical bugs |
 | v1.1 | P1 features: subtasks, recurring tasks, transfers between accounts, monthly report, receipt photo attachments, month view in Agenda, checklists in Notes, full offline | Week-4 retention ≥ 35% |
 | v1.2 — Capture & Finance | Improvement round of Dec 9, 2026, in this order: (1) new Add task form, create form standard, E2E tests; (2) Finance merge + section dropdown, credit cards, goals, debts, payees, templates, calculator keypad, calendar view, statistics, net worth; (3) Assistant + command palette; (4) shortcuts, PWA shortcuts/share target, actionable push, combined Trash, Google Calendar sync, the rest | Capture speed ≤ 8 s; no regression in E2E create flows |
+| v1.3 — Organize & speed | Redesign of Dec 11, 2026 (prototype v2), in this order: (1) speed: same-region functions and batched reads; (2) Finance space and navigation: Finance menu, header palette field, new bottom nav; (3) detail first (CX-07) and row actions (CX-08); (4) Today redesign (summary line, Needs attention, Schedule, Money card, Coming up); (5) smart quick add (CX-06); (6) linked items (CX-09) | Server response < 400 ms; capture speed ≤ 8 s; no regression in E2E create flows |
 | v2 | P2 features: bank statement CSV import, home-screen widget, list sharing, split transactions, receipt scan | Decided from v1.2 user feedback |
+
+**Roadmap ideas (not committed).** Weekly review, Habits, and more Spaces like Finance (Health, Study, Home, People). They are ideas only, with no release or feature IDs yet.
 
 ## Assumptions and open questions
 
@@ -136,4 +143,5 @@ The MVP focuses on the core daily flow; convenience features follow once there i
 
 ## Change log
 
+- **Dec 11, 2026 — v1.3 "Organize & speed".** Finance becomes its own space (no main-nav entry; opened from Today's Money card or ⌘K; Finance menu with "← Back to Lifo"); main nav Today, Todo, Agenda, Notes; header field "Search or jump… ⌘K"; detail first (CX-07); inline row actions with Undo (CX-08); linked items between any two records (CX-09, planned `links` table); smart quick add with a live preview (CX-06); Today redesign (summary line, Needs attention, Schedule, Money card, Coming up); server response target < 400 ms. Weekly review and Habits stay roadmap ideas.
 - **Dec 9, 2026 — improvement round.** Subscriptions merged into Finance (section dropdown, recurring income/transfers, credit cards, goals, debts, payees, templates, calculator keypad, calendar view, statistics, net worth, split transactions); new Assistant module (Gemini API, the user's own key) with confirmation cards; redesigned Add task form; create form standard (CX); command palette and keyboard shortcuts; PWA app shortcuts and share target; actionable push notifications; bulk actions; combined Trash; Today focus mode and configurable weekly goal; onboarding sample data and checklist; Google Calendar sync moved to P1; first-party usage events; E2E tests.

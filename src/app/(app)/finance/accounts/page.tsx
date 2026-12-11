@@ -27,7 +27,7 @@ export default async function AccountsPage() {
   }))
   const header = (
     <>
-      <PageHeader eyebrow="Finance">
+      <PageHeader eyebrow="Finance" back="/">
         <PageTitle>Accounts</PageTitle>
       </PageHeader>
       <FinanceNav current="/finance/accounts" />

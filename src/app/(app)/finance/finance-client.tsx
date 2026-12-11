@@ -1,6 +1,6 @@
 "use client"
 
-import { CameraIcon, MoreHorizontalIcon, PlusIcon, SplitIcon, Trash2Icon, XIcon } from "lucide-react"
+import { CameraIcon, CopyIcon, MoreHorizontalIcon, PlusIcon, SplitIcon, Trash2Icon, XIcon } from "lucide-react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useState, useTransition } from "react"
 import { toast } from "sonner"
@@ -43,6 +43,9 @@ import {
   updateTransaction,
 } from "./actions"
 import { Amount } from "./parts"
+import { DetailAmount, DetailView } from "@/components/detail-view"
+import { LinkedItems } from "@/components/linked-items"
+import { RowAction, RowActions, useSwipe } from "@/components/row-actions"
 import { fieldError as fieldErrorText, fieldLabel, formFooter, grabber, select, sheetBody } from "@/components/form"
 import { lastUsed, rememberLast, useFormDraft } from "@/components/use-form-draft"
 
@@ -235,6 +238,7 @@ export function TransactionSheet({
   const [f, setF] = useState(blank)
   const [error, setError] = useState<{ message: string; field?: string }>()
   const [pending, start] = useTransition()
+  const [mode, setMode] = useState<"view" | "edit">(tx ? "view" : "edit") // CX-07: an existing one opens read-only
   const set = (patch: Partial<typeof f>) => (setF({ ...f, ...patch }), setError(undefined))
   const dirty = !tx && (f.amount !== null || f.note !== "" || f.categoryId !== null)
   // CX-04: an unsaved new transaction survives closing the sheet (photo excluded: too big for a draft)
@@ -311,6 +315,7 @@ export function TransactionSheet({
       onSaved?.()
       // CX-03: keep the type, account and date for the next one
       if (another) setF({ ...blank(), type: f.type, walletId: f.walletId, toWalletId: f.toWalletId, occurredOn: f.occurredOn, amount: null, note: "", payee: "", splits: [] })
+      else if (tx) setMode("view")
       else onOpenChange(false)
     })
 
@@ -333,8 +338,42 @@ export function TransactionSheet({
     >
       <SheetContent side="bottom" className={sheetBody}>
         {grabber}
-        <SheetTitle className="text-xl leading-7 font-bold text-ink">{tx ? "Edit transaction" : "Log transaction"}</SheetTitle>
+        <SheetTitle className="text-xl leading-7 font-bold text-ink">
+          {tx && mode === "view" ? txTitle(tx) : tx ? "Edit transaction" : "Log transaction"}
+        </SheetTitle>
         <SheetDescription className="sr-only">Amount, category, account and date</SheetDescription>
+        {tx && mode === "view" ? (
+          <DetailView
+            hero={
+              <DetailAmount tone={tx.type === "income" ? "positive" : undefined}>
+                {tx.type === "income" ? "+" : tx.type === "expense" ? "−" : ""}
+                {formatIDR(tx.amount)}
+              </DetailAmount>
+            }
+            rows={[
+              ["Type", tx.type[0].toUpperCase() + tx.type.slice(1)],
+              ["Category", tx.splits?.length ? tx.splits.map((p) => `${options.categories.find((c) => c.id === p.categoryId)?.name ?? "?"} ${formatIDR(p.amount)}`).join(" · ") : tx.categoryName],
+              [tx.type === "transfer" ? "From" : "Account", tx.walletName],
+              ["To", tx.toWalletName],
+              [tx.type === "income" ? "From (payer)" : "Paid to", tx.payee],
+              ["Date", formatDue(tx.occurredOn, null, today)],
+              ["Note", tx.note],
+              ["Receipt", tx.hasReceipt && (
+                <a href={`/api/receipts/${tx.id}`} target="_blank" rel="noreferrer" className="text-brand-ink underline">
+                  View photo
+                </a>
+              )],
+            ]}
+            secondary={
+              <Button type="button" variant="ghost" onClick={remove} disabled={pending}>
+                <Trash2Icon /> Delete
+              </Button>
+            }
+            onEdit={() => setMode("edit")}
+          >
+            <LinkedItems kind="transaction" id={tx.id} />
+          </DetailView>
+        ) : (
         <form
           className="flex flex-col gap-4"
           onSubmit={(e) => {
@@ -510,8 +549,8 @@ export function TransactionSheet({
           </p>
           <div className={formFooter}>
             {tx ? (
-              <Button type="button" variant="ghost" onClick={remove} disabled={pending}>
-                <Trash2Icon /> Delete
+              <Button type="button" variant="ghost" onClick={() => (setF(blank()), setError(undefined), setMode("view"))} disabled={pending}>
+                Cancel
               </Button>
             ) : (
               <Button type="button" variant="ghost" onClick={() => save(true)} disabled={pending || !f.amount}>
@@ -523,6 +562,7 @@ export function TransactionSheet({
             </Button>
           </div>
         </form>
+        )}
       </SheetContent>
     </Sheet>
   )
@@ -567,15 +607,41 @@ export function NewTransactionButton({
   )
 }
 
-/** One transaction; opens the edit sheet. */
+const txTitle = (tx: TxView) => tx.note || tx.payee || (tx.type === "transfer" ? "Transfer" : tx.categoryName) || "Transaction"
+
+/** One transaction; opens its detail (CX-07), with Duplicate and Delete on the row (CX-08). */
 export function TransactionRow({ tx, options, today }: { tx: TxView; options: Options; today: string }) {
   const [open, setOpen] = useState(false)
+  const [, run] = useAction()
+  const swipe = useSwipe()
   const transfer = tx.type === "transfer"
   const title = tx.note || (transfer ? "Transfer" : tx.categoryName)
   const meta = transfer ? `${tx.walletName} → ${tx.toWalletName}` : `${tx.categoryName} · ${tx.walletName}`
+  const duplicate = () =>
+    run(
+      () =>
+        createTransaction({
+          type: tx.type,
+          amount: tx.amount,
+          walletId: tx.walletId,
+          toWalletId: tx.toWalletId,
+          categoryId: tx.categoryId,
+          occurredOn: today,
+          note: tx.note ?? "",
+          payee: tx.payee ?? "",
+          splits: tx.splits ?? [],
+        }),
+      "Duplicated for today",
+    )
+  const remove = () =>
+    run(
+      () => setTransactionDeleted(tx.id, true),
+      undefined,
+      () => toast("Transaction deleted", { duration: 5000, action: { label: "Undo", onClick: () => void setTransactionDeleted(tx.id, false) } }),
+    )
   return (
-    <li className="border-line [&+&]:border-t">
-      <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center gap-3 py-3 text-left">
+    <li className="group flex items-center gap-2 border-line [&+&]:border-t" {...swipe.handlers}>
+      <button type="button" onClick={() => setOpen(true)} className="flex min-w-0 flex-1 items-center gap-3 py-3 text-left">
         <CategoryIcon icon={transfer ? null : tx.icon} tone={transfer ? null : tx.tone} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] leading-[22px] font-semibold">{title}</span>
@@ -585,6 +651,10 @@ export function TransactionRow({ tx, options, today }: { tx: TxView; options: Op
         </span>
         <Amount type={tx.type} amount={tx.amount} className="text-[15px]" />
       </button>
+      <RowActions open={swipe.open}>
+        <RowAction label={`Duplicate: ${title}`} icon={CopyIcon} onClick={duplicate} />
+        <RowAction label={`Delete: ${title}`} icon={Trash2Icon} onClick={remove} />
+      </RowActions>
       <TransactionSheet key={String(open)} open={open} onOpenChange={setOpen} options={options} today={today} tx={tx} />
     </li>
   )

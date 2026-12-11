@@ -45,6 +45,9 @@ export const auth = betterAuth({
     updateAge: 60 * 60 * 24, // extended while in use
     // Freshness for sensitive actions comes from the PIN/biometrics, not session age.
     freshAge: 0,
+    // skip the session lookup on most requests; revocation still applies because
+    // getAuthState() re-reads the session row for the lock state
+    cookieCache: { enabled: true, maxAge: 5 * 60 },
   },
   // AC-01: Google only. Passkey sign-in is disabled: passkeys only unlock.
   disabledPaths: [

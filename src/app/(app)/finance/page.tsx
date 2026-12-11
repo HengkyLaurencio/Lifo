@@ -31,7 +31,7 @@ export default async function FinancePage({ searchParams }: PageProps<"/finance"
     recent: await transactionRows(tx, undefined, 8),
   }))
   const header = (
-    <PageHeader eyebrow="Finance">
+    <PageHeader eyebrow="Finance" back="/">
       <PageTitle>Finance</PageTitle>
     </PageHeader>
   )
@@ -59,11 +59,13 @@ export default async function FinancePage({ searchParams }: PageProps<"/finance"
   return (
     <>
       {header}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <FinanceNav current="/finance" />
-        {/* the balance card is this screen's highlight, so the main button is soft */}
-        <NewTransactionButton key={String(sp.new === "1")} options={data.options} today={today} autoOpen={sp.new === "1"} variant="soft" />
-      </div>
+      <FinanceNav current="/finance" />
+      {/* /finance?new=1 (QuickAdd's offline fallback) opens the form from this cached page; the visible button is in FinanceNav */}
+      {sp.new === "1" && (
+        <span className="hidden">
+          <NewTransactionButton options={data.options} today={today} autoOpen />
+        </span>
+      )}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
         <div className="flex min-w-0 flex-col gap-4">
           <section aria-label="Total balance" className="rounded-lg bg-inverse p-5 text-on-inverse">

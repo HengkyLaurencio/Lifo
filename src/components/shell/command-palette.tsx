@@ -6,9 +6,8 @@ import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { moveToTomorrow } from "@/app/(app)/todo/actions"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
-import { FINANCE_SECTIONS } from "@/app/(app)/finance/finance-nav"
 import { cn } from "@/lib/utils"
-import { NAV } from "./nav-items"
+import { FINANCE_CATEGORIES, FINANCE_NAV, NAV } from "./nav-items"
 import { paletteSearch } from "./palette-actions"
 import { OPEN_ASSISTANT } from "./assistant-fab"
 import { ADD_EVENT } from "./quick-add"
@@ -24,6 +23,12 @@ const SHORTCUTS = [
   ["Ctrl/⌘ K", "Command palette"],
   ["?", "This list"],
 ] as const
+
+/** The header's "Search or jump…" pill opens the palette with this window event. */
+export const OPEN_PALETTE = "lifo:palette"
+export function PaletteButton(props: Omit<React.ComponentProps<"button">, "type" | "onClick">) {
+  return <button type="button" onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE))} {...props} />
+}
 
 /** Typing in a field (or with a modifier other than Ctrl/⌘+K) never triggers a shortcut. */
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
@@ -63,8 +68,13 @@ export function CommandPalette() {
         fn()
       }
     }
+    const onOpen = () => setOpen(true)
     window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
+    window.addEventListener(OPEN_PALETTE, onOpen)
+    return () => {
+      window.removeEventListener("keydown", onKey)
+      window.removeEventListener(OPEN_PALETTE, onOpen)
+    }
   })
 
   // AC-21: app-icon shortcuts open /?add=task|transaction|event; drop the param so a reload doesn't reopen it
@@ -92,13 +102,13 @@ export function CommandPalette() {
   const needle = q.trim().toLowerCase()
   const match = (s: string) => !needle || s.toLowerCase().includes(needle)
   const actions: Item[] = [
-    { key: "a:task", group: "Actions", title: "New task", meta: "N", run: () => add("task") },
-    { key: "a:tx", group: "Actions", title: "Log transaction", meta: "T", run: () => add("transaction") },
-    { key: "a:event", group: "Actions", title: "New event", meta: "E", run: () => add("event") },
-    { key: "a:note", group: "Actions", title: "Write note", meta: "W", run: () => add("note") },
+    { key: "a:task", group: "Create", title: "New task", meta: "N", run: () => add("task") },
+    { key: "a:tx", group: "Create", title: "Log transaction", meta: "T", run: () => add("transaction") },
+    { key: "a:event", group: "Create", title: "New event", meta: "E", run: () => add("event") },
+    { key: "a:note", group: "Create", title: "Write note", meta: "W", run: () => add("note") },
     {
       key: "a:tomorrow",
-      group: "Actions",
+      group: "Create",
       title: "Move today's tasks to tomorrow",
       run: async () => {
         const r = await moveToTomorrow()
@@ -111,14 +121,21 @@ export function CommandPalette() {
     },
   ].filter((a) => match(a.title))
   const pages: Item[] = [
-    ...NAV.map((n) => ({ key: `p:${n.href}`, group: "Go to", title: n.label, run: () => go(n.href) })),
-    ...FINANCE_SECTIONS.filter(([href]) => href !== "/finance").map(([href, label]) => ({ key: `p:${href}`, group: "Go to", title: label, meta: "Finance", run: () => go(href) })),
-    { key: "p:/settings", group: "Go to", title: "Settings", run: () => go("/settings") },
-    { key: "p:/notifications", group: "Go to", title: "Notifications", run: () => go("/notifications") },
-    { key: "p:/trash", group: "Go to", title: "Trash", run: () => go("/trash") },
+    ...NAV.map((n) => ({ key: `p:${n.href}`, group: "Jump to", title: n.label, run: () => go(n.href) })),
+    ...[...FINANCE_NAV.flatMap((g) => g.items), FINANCE_CATEGORIES].map(({ href, label }) => ({
+      key: `p:${href}`,
+      group: "Jump to",
+      title: href === "/finance" ? "Finance" : label,
+      meta: "Finance",
+      run: () => go(href),
+    })),
+    { key: "p:/settings", group: "Jump to", title: "Settings", run: () => go("/settings") },
+    { key: "p:/notifications", group: "Jump to", title: "Notifications", run: () => go("/notifications") },
+    { key: "p:/trash", group: "Jump to", title: "Trash", run: () => go("/trash") },
   ].filter((p) => match(p.title))
   const ask: Item[] = q.trim() ? [{ key: "ai", group: "Ask AI", title: `Ask AI: “${q.trim()}”`, run: () => void window.dispatchEvent(new Event(OPEN_ASSISTANT)) }] : []
-  const items = [...actions, ...pages, ...(needle.length >= 2 ? hits : []), ...ask]
+  const all: Item[] = needle.length >= 2 ? [{ key: "search", group: "Search", title: `All results for “${q.trim()}”`, run: () => go(`/search?q=${encodeURIComponent(q.trim())}`) }] : []
+  const items = [...actions, ...pages, ...(needle.length >= 2 ? hits : []), ...all, ...ask]
   const pick = (i: Item) => {
     setOpen(false)
     setQ("")

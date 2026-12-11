@@ -2,6 +2,7 @@
 
 import { ArrowLeftIcon, BoldIcon, CalendarDaysIcon, ImageIcon, ItalicIcon, LinkIcon, ListChecksIcon, ListIcon, ListOrderedIcon, PinIcon, Trash2Icon } from "lucide-react"
 import Link from "next/link"
+import { LinkedItems } from "@/components/linked-items"
 import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState, useTransition } from "react"
 import { toast } from "sonner"
@@ -75,7 +76,10 @@ export function NoteEditor({
   })
   const [status, setStatus] = useState<Status>("saved")
   const [error, setError] = useState<string>()
-  const [mode, setMode] = useState<"write" | "preview">(lastMode.id && lastMode.id === initialId ? lastMode.mode : "write")
+  // CX-07: a saved note opens to read; a new note (or one with an unsaved draft) opens to write
+  const [mode, setMode] = useState<"write" | "preview">(() =>
+    lastMode.id && lastMode.id === initialId ? lastMode.mode : initialId && body.trim() && f.body === body ? "preview" : "write",
+  )
   const [pinned, setPinned] = useState(initialPinned)
   const [labels, setLabels] = useState(initialLabels)
   const [tone, setTone] = useState<Tone>(initialTone)
@@ -212,6 +216,7 @@ export function NoteEditor({
           placeholder="Title"
           value={f.title}
           maxLength={500}
+          readOnly={mode === "preview"}
           onChange={(e) => change({ ...f, title: e.target.value })}
           className="bg-transparent font-display text-[24px] leading-8 font-bold tracking-[-0.02em] outline-none placeholder:text-ink-muted"
         />
@@ -281,8 +286,8 @@ export function NoteEditor({
               lastMode = { id: idRef.current, mode: m }
             }}
             options={[
-              ["write", "Write"],
-              ["preview", "Preview"],
+              ["preview", "Read"],
+              ["write", "Edit"],
             ]}
           />
         </div>
@@ -335,6 +340,11 @@ export function NoteEditor({
           </div>
         )}
       </section>
+      {initialId && mode === "preview" && (
+        <section aria-label="Linked items" className="rounded-lg bg-surface p-5 shadow-card">
+          <LinkedItems kind="note" id={initialId} />
+        </section>
+      )}
       {event && (
         <Link
           href={`/agenda?date=${event.date}`}

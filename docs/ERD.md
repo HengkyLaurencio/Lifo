@@ -28,6 +28,10 @@ Not yet in `src/db/schema/`; added when each feature is built. Details in "Plann
 - **New columns:** `wallets.statement_day`, `wallets.due_day` (credit cards); `transactions.payee_id`, `goal_id`, `debt_id`; `user_settings.ai_enabled`, `ai_consented_at`, `weekly_goal_kind`, `weekly_goal_ref_id`, `today_layout`, `usage_events_enabled`.
 - **`notifications.type`** adds `credit_card` and `debt`.
 
+## Planned changes (Dec 11, 2026 — v1.3 "Organize & speed")
+
+- **New table:** `links` (Shared) — linked items between any two records (CX-09). Details in "Planned tables and columns".
+
 ## Summary and conventions
 
 | Group | Tables | Count |
@@ -538,3 +542,20 @@ Purged after 13 months by the 3:00 AM job.
 | today\_layout | jsonb | null | Card order and hidden cards (TY-10) |
 | usage\_events\_enabled | boolean | default true | AC-24 |
 | sample\_data | jsonb | null | TY-15: ids of the sample rows per table, so "Remove sample data" deletes exactly them |
+
+**links** — linked items between any two records (CX-09, v1.3). Shared group; RLS like the other tables.
+
+| Column | Type | Constraint | Notes |
+| --- | --- | --- | --- |
+| id | uuid | PK, default uuidv7() |  |
+| user\_id | uuid | FK users, on delete cascade; RLS |  |
+| a\_kind | text | not null; check in (task, event, note, transaction, subscription, goal, debt, wallet) | Kind of the first record |
+| a\_id | uuid | not null | Id of the first record (no FK: it points to one of several tables) |
+| b\_kind | text | not null; same check as `a_kind` | Kind of the second record |
+| b\_id | uuid | not null |  |
+| created\_at | timestamptz | not null, default now() |  |
+
+- Unique per unordered pair: the app stores the pair in a fixed order (smaller `(kind, id)` as `a`), with UQ (`user_id`, `a_kind`, `a_id`, `b_kind`, `b_id`) and a check that a record is not linked to itself.
+- Read in both directions: the links of a record are the rows where it is `a` **or** `b` (indexes on (`user_id`, `a_kind`, `a_id`) and (`user_id`, `b_kind`, `b_id`)).
+- No foreign keys, so the app deletes a record's links when the record is permanently deleted; links of a soft-deleted record are hidden and come back on Restore.
+- The existing `tasks.event_id` and `notes.event_id` links stay; the detail view shows them together with `links` rows.

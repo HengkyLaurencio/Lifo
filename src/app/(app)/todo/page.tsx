@@ -34,12 +34,11 @@ export default async function TodoPage({ searchParams }: PageProps<"/todo">) {
   const sp = await searchParams
   const today = todayIn(tz)
   const now = timeIn(tz)
-  const allLists = await withUser(userId, (tx) =>
-    tx.select().from(taskLists).orderBy(desc(taskLists.isInbox), asc(taskLists.position)),
-  )
-  const allLabels = await withUser(userId, (tx) =>
-    tx.select({ id: labels.id, name: labels.name }).from(labels).orderBy(sql`lower(${labels.name})`),
-  )
+  // one transaction per request: each one costs extra database round trips
+  const [allLists, allLabels] = await withUser(userId, async (tx) => [
+    await tx.select().from(taskLists).orderBy(desc(taskLists.isInbox), asc(taskLists.position)),
+    await tx.select({ id: labels.id, name: labels.name }).from(labels).orderBy(sql`lower(${labels.name})`),
+  ] as const)
   const list = allLists.find((l) => l.id === sp.list)
   const label = list ? undefined : allLabels.find((l) => l.id === sp.label)
   const view: View = list || label ? "today" : ((Object.keys(VIEWS) as View[]).find((v) => v === sp.view) ?? "today")
@@ -74,8 +73,8 @@ export default async function TodoPage({ searchParams }: PageProps<"/todo">) {
       }[view]
   const where = and(top, filter)
 
-  const rows = await withUser(userId, (tx) =>
-    tx
+  const items: TaskView[] = await withUser(userId, async (tx) => {
+    const rows = await tx
       .select({
         id: tasks.id,
         title: tasks.title,
@@ -105,12 +104,12 @@ export default async function TodoPage({ searchParams }: PageProps<"/todo">) {
               asc(tasks.position),
             ]),
       )
-      .limit(view === "done" || view === "trash" ? 100 : 500),
-  )
+      .limit(view === "done" || view === "trash" ? 100 : 500)
+    return withTaskDetails(tx, rows)
+  })
 
   const meta = VIEWS[view]
   const lists = allLists.map((l) => ({ id: l.id, name: l.name, isInbox: l.isInbox, archived: !!l.archivedAt }))
-  const items: TaskView[] = await withUser(userId, (tx) => withTaskDetails(tx, rows))
   const labelNames = allLabels.map((l) => l.name)
   const dueToday = view === "today" && !list && !label && items.some((t) => t.status === "open" && t.dueDate === today)
 

@@ -2,7 +2,7 @@
 import { eq, inArray, sql } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { db, withUser } from "@/db"
-import { debts, goals, payees, taskLists, tasks, transactionSplits, transactionTemplates, users, aiActions, aiUsage, usageEvents, userAiKeys } from "@/db/schema"
+import { debts, goals, payees, taskLists, tasks, transactionSplits, transactionTemplates, users, aiActions, aiUsage, links, usageEvents, userAiKeys } from "@/db/schema"
 
 let a = ""
 let b = ""
@@ -71,6 +71,15 @@ describe("RLS", () => {
     await withUser(a, (tx) => tx.insert(usageEvents).values({ userId: a, name: "app_opened" }))
     for (const t of [userAiKeys, aiActions, aiUsage, usageEvents]) expect(await withUser(b, (tx) => tx.select().from(t))).toEqual([])
     await expect(withUser(b, (tx) => tx.insert(usageEvents).values({ userId: a, name: "app_opened" }))).rejects.toThrow()
+  })
+
+  it("links (CX-09) have row level security on and stay with their owner", async () => {
+    const r = await db.execute(sql`select relname from pg_class where relname = 'links' and relrowsecurity`)
+    expect((r as unknown as { rows: unknown[] }).rows).toHaveLength(1)
+    const pair = { aKind: "note" as const, aId: crypto.randomUUID(), bKind: "task" as const, bId: crypto.randomUUID() }
+    await withUser(a, (tx) => tx.insert(links).values({ userId: a, ...pair }))
+    expect(await withUser(b, (tx) => tx.select().from(links))).toEqual([])
+    await expect(withUser(b, (tx) => tx.insert(links).values({ userId: a, ...pair, bId: crypto.randomUUID() }))).rejects.toThrow()
   })
 
   it("lifo_app cannot disable RLS", async () => {

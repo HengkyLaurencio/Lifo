@@ -10,6 +10,8 @@ import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { formatIDR } from "@/lib/finance"
 import { AmountInput } from "../finance-client"
+import { DetailAmount, DetailView } from "@/components/detail-view"
+import { LinkedItems } from "@/components/linked-items"
 import { daysBetween, formatDue } from "@/lib/dates"
 import { CYCLE_UNITS, type CycleUnit, OVERDUE_AFTER_DAYS } from "@/lib/subscriptions"
 import { cn } from "@/lib/utils"
@@ -157,6 +159,8 @@ function SubscriptionSheet({
   const [deleting, setDeleting] = useState(false)
   const [endedOn, setEndedOn] = useState(today)
   const [pending, start] = useTransition()
+  const [mode, setMode] = useState<"view" | "edit">(sub ? "view" : "edit") // CX-07
+  const viewing = !!sub && mode === "view"
   const set = (patch: Partial<SubForm>) => setF({ ...f, ...patch })
   const transfer = f.kind === "transfer"
   const categories = choices.categories.filter((c) => c.kind === (f.kind === "income" ? "income" : "expense"))
@@ -171,13 +175,14 @@ function SubscriptionSheet({
   const wallets =
     f.walletId && !choices.wallets.some((w) => w.id === f.walletId) ? [...choices.wallets, { id: f.walletId, name: "Archived account" }] : choices.wallets
 
-  const run = (fn: () => Promise<{ ok: boolean; error?: string; field?: string }>, done: string) =>
+  const run = (fn: () => Promise<{ ok: boolean; error?: string; field?: string }>, done: string, stay = false) =>
     start(async () => {
       const r = await fn()
       if (!r.ok) return setError({ text: r.error, field: r.field })
       setCancelling(false)
       setDeleting(false)
-      onOpenChange(false)
+      if (stay) setMode("view")
+      else onOpenChange(false)
       toast.success(done)
     })
 
@@ -185,8 +190,25 @@ function SubscriptionSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="bottom" className="mx-auto max-h-[90dvh] max-w-lg gap-4 overflow-y-auto px-5 pt-3">
         {grabber}
-        <SheetTitle className="text-xl leading-7 font-bold text-ink">{sub ? "Edit recurring" : "Add recurring"}</SheetTitle>
+        <SheetTitle className="text-xl leading-7 font-bold text-ink">{viewing ? sub.name : sub ? "Edit recurring" : "Add recurring"}</SheetTitle>
         <SheetDescription className="sr-only">A bill, a regular income or a regular transfer: name, amount, cycle and next date</SheetDescription>
+        {viewing ? (
+          <DetailView
+            hero={<DetailAmount tone={sub.form.kind === "income" ? "positive" : undefined}>{formatIDR(sub.amount)}</DetailAmount>}
+            rows={[
+              ["Repeats", sub.meta],
+              ["Status", sub.status[0].toUpperCase() + sub.status.slice(1)],
+              [transfer ? "From" : "Account", choices.wallets.find((w) => w.id === sub.form.walletId)?.name ?? "Archived account"],
+              ["To", transfer && choices.wallets.find((w) => w.id === sub.form.toWalletId)?.name],
+              ["Category", choices.categories.find((c) => c.id === sub.form.categoryId)?.name],
+              ["Reminder", REMIND.find(([d]) => d === sub.form.reminderDaysBefore)?.[1]],
+              ["Trial ends", sub.form.trialEndsOn && formatDue(sub.form.trialEndsOn, null, today)],
+            ]}
+            onEdit={() => setMode("edit")}
+          >
+            <LinkedItems kind="subscription" id={sub.id} />
+          </DetailView>
+        ) : (
         <form
           className="flex flex-col gap-4"
           onSubmit={(e) => {
@@ -200,6 +222,7 @@ function SubscriptionSheet({
                   categoryId: transfer ? null : f.categoryId || null,
                 }),
               sub ? "Saved" : "Added",
+              !!sub,
             )
           }}
         >
@@ -310,11 +333,19 @@ function SubscriptionSheet({
           <p role="alert" className="min-h-4 text-xs text-negative">
             {error.field ? null : error.text}
           </p>
-          <Button type="submit" variant="primary" disabled={pending || !f.name.trim() || !f.amount}>
-            Save
-          </Button>
+          <div className="flex gap-2">
+            {sub && (
+              <Button type="button" variant="ghost" disabled={pending} onClick={() => (setF(sub.form), setError({}), setMode("view"))}>
+                Cancel
+              </Button>
+            )}
+            <Button type="submit" variant="primary" className="flex-1" disabled={pending || !f.name.trim() || !f.amount}>
+              Save
+            </Button>
+          </div>
         </form>
-        {sub && (
+        )}
+        {viewing && (
           <div className="flex flex-wrap gap-2 border-t border-line pt-4">
             {sub.status === "active" && (
               <Button variant="default" disabled={pending} onClick={() => run(() => setSubscriptionStatus(sub.id, "paused"), "Subscription paused")}>
@@ -336,7 +367,7 @@ function SubscriptionSheet({
             </Button>
           </div>
         )}
-        {sub && sub.history.length > 0 && (
+        {viewing && sub.history.length > 0 && (
           <section aria-labelledby="history-title" className="flex flex-col gap-1 border-t border-line pt-4">
             <h3 id="history-title" className={fieldLabel}>
               Billing history

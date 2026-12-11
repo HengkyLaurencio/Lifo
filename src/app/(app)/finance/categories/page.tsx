@@ -32,7 +32,7 @@ export default async function CategoriesPage() {
   )
   return (
     <>
-      <PageHeader eyebrow="Finance">
+      <PageHeader eyebrow="Finance" back="/">
         <PageTitle>Categories</PageTitle>
       </PageHeader>
       <FinanceNav current="/finance/categories" />

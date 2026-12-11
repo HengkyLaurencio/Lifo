@@ -3,6 +3,8 @@
 Finance logs money in and out of several accounts (cash, bank, e-wallet, credit card) and keeps a monthly budget per category. It also holds every recurring bill and income (formerly the separate Subscriptions module), savings goals and debts, so it works like a complete money-management app. Logging is manual; it is not connected to any bank.
 
 > **Dec 9, 2026:** the Subscriptions module is merged into Finance as the **Bills & Subscriptions** section. Its feature IDs (SB-xx) are kept so existing code comments stay valid.
+>
+> **Dec 11, 2026 (v1.3):** Finance becomes its own space. It has no entry in the main nav; the section dropdown (FN-13) is replaced by a Finance menu.
 
 ## Purpose
 
@@ -13,19 +15,24 @@ Finance logs money in and out of several accounts (cash, bank, e-wallet, credit 
 
 ## Navigation
 
-Finance has one entry in the sidebar and the bottom nav. Inside it, the section is picked from a **dropdown in the Finance page header** (it replaces the horizontally scrolling tab row). Each section keeps its own URL.
+Finance is its **own space**. It has no entry in the main nav (Today, Todo, Agenda, Notes); it is entered from the Money card on Today ("Open Finance") or with `Ctrl/⌘+K`. Each section keeps its own URL.
 
-| Section | Route | Contents |
-| --- | --- | --- |
-| Overview | `/finance` | Total balance, net worth, this month in/out, budget summary, bills due soon, goals summary |
-| Transactions | `/finance/transactions` | History (list or calendar view), filters, search, bulk actions |
-| Accounts | `/finance/accounts` | Accounts/wallets, balances, credit card statement and due dates |
-| Budgets | `/finance/budgets` | Monthly budget per category |
-| Bills & Subscriptions | `/finance/subscriptions` | Recurring bills, recurring income and recurring transfers |
-| Goals | `/finance/goals` | Savings goals |
-| Debts | `/finance/debts` | Money owed by and to the user |
-| Report | `/finance/report` | Statistics per period, CSV export |
-| Categories | `/finance/categories` | Default + custom categories |
+- **Finance menu (desktop):** replaces the main sidebar while inside Finance. "← Back to Lifo" at the top, then Overview, Transactions; **Plan** (Budgets, Bills & Subscriptions, Goals); **Accounts** (Accounts, Debts); **Reports** (Report); Categories at the bottom.
+- **Header:** a month switcher (sets the month for Overview, Transactions, Budgets and Report) and a primary "New transaction" button.
+- **Plan tabs:** Budgets, Bills & Subscriptions and Goals share a tab row (Budgets / Bills / Goals).
+- **Phones:** the bottom nav becomes Finance tabs: Overview, Transactions, + (new transaction), Plan, More. More opens Accounts, Debts, Report, Categories and "Back to Lifo". The header has a back arrow to Lifo.
+
+| Section | Route | Menu group | Contents |
+| --- | --- | --- | --- |
+| Overview | `/finance` | — | Total balance, net worth, this month in/out, budget summary, bills due soon, goals summary |
+| Transactions | `/finance/transactions` | — | History (list or calendar view), filters, search, bulk actions |
+| Accounts | `/finance/accounts` | Accounts | Accounts/wallets, balances, credit card statement and due dates |
+| Budgets | `/finance/budgets` | Plan | Monthly budget per category |
+| Bills & Subscriptions | `/finance/subscriptions` | Plan | Recurring bills, recurring income and recurring transfers |
+| Goals | `/finance/goals` | Plan | Savings goals |
+| Debts | `/finance/debts` | Accounts | Money owed by and to the user |
+| Report | `/finance/report` | Reports | Statistics per period, CSV export |
+| Categories | `/finance/categories` | (bottom) | Default + custom categories |
 
 The old `/subscriptions` route redirects to `/finance/subscriptions`.
 
@@ -47,7 +54,7 @@ The old `/subscriptions` route redirects to `/finance/subscriptions`.
 | FN-10 | Monthly report | Summary of income, spending, difference, biggest categories; CSV export | P1 |
 | FN-11 | Budget alerts | Notification when a category reaches 80% and 100% | P1 |
 | FN-12 | Statement import | Import a bank statement CSV with column mapping | P2 |
-| FN-13 | Section dropdown | Section picker in the Finance header (see Navigation); Subscriptions removed from the sidebar | P0 |
+| FN-13 | Finance menu | Finance as its own space: Finance menu with "← Back to Lifo", month switcher + "New transaction" in the header, Plan tabs, phone Finance tabs (see Navigation). Replaces the section dropdown (v1.2) | P0 |
 | FN-14 | Calculator keypad | The amount field accepts `25000+12000`, `25k`, `1.5m`, `1.5jt`; the result is shown before saving | P1 |
 | FN-15 | Templates | Save a transaction as a template ("Lunch · 25,000 · Food · Cash"); one tap logs it with today's date | P1 |
 | FN-16 | Smart defaults | The form remembers the last account; the 5 most-used categories are on top | P1 |
@@ -81,12 +88,13 @@ Every recurring money movement: bills (Spotify, Netflix, rent, internet), recurr
 
 ## Main flows
 
-1. + button → Log transaction → type the amount (or pick a template) → pick a category (most used on top) → Save. Balance, budget and Today update immediately.
-2. Start of the month: banner "Set December budget" → copy from November → adjust as needed.
-3. A bill is confirmed (in the app or from the notification) → a transaction in its category is created in the chosen account.
-4. Salary arrives → "Received" on the recurring income → an income transaction; the next date moves one month.
-5. Goals → "Add money" → a transfer from an account to the goal's account, progress goes up.
-6. Debts → "Record payment" → a transaction linked to the debt; the remaining amount goes down, and at 0 the debt is marked settled.
+1. + button (or "New transaction" in the Finance header) → Log transaction → type the amount (or pick a template) → pick a category (most used on top) → Save. Balance, budget and Today update immediately. Or type "25k kopi" in the universal input → preview Food · IDR 25,000 → `Enter` (CX-06).
+2. Tap a transaction, bill, goal, debt or account → read-only detail (CX-07) with its primary action (bill: Paid / Skip; goal: Add money; debt: Record payment), Edit and Delete. Row actions (CX-08): transaction Duplicate / Delete, bill Paid / Skip.
+3. Start of the month: banner "Set December budget" → copy from November → adjust as needed.
+4. A bill is confirmed (in the app or from the notification) → a transaction in its category is created in the chosen account.
+5. Salary arrives → "Received" on the recurring income → an income transaction; the next date moves one month.
+6. Goals → "Add money" → a transfer from an account to the goal's account, progress goes up.
+7. Debts → "Record payment" → a transaction linked to the debt; the remaining amount goes down, and at 0 the debt is marked settled.
 
 ## Business rules
 
@@ -107,7 +115,8 @@ Every recurring money movement: bills (Spotify, Netflix, rent, internet), recurr
 - [ ] A transfer of IDR 100,000 reduces the source account and increases the destination; the total balance stays the same.
 - [ ] Budget progress changes after a transaction is saved, without reloading.
 - [ ] The 6-month chart shows the same numbers as the report.
-- [ ] Every Finance section is reachable from the header dropdown on mobile and desktop; `/subscriptions` redirects.
+- [ ] Every Finance section is reachable from the Finance menu on desktop and from the Finance tabs (incl. More) on phones; "Back to Lifo" returns to the main app; `/subscriptions` redirects.
+- [ ] Finance has no entry in the main nav; it opens from the Money card on Today and from `Ctrl/⌘+K`.
 - [ ] The monthly total is correct for a mix of weekly, monthly and yearly cycles.
 - [ ] Confirming creates exactly one transaction and moves the date forward exactly one cycle.
 - [ ] Reminders 1 day before and on the day are sent for every active recurring item.

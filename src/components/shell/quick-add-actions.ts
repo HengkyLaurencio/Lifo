@@ -1,8 +1,8 @@
 "use server"
 
-import { asc, desc, sql } from "drizzle-orm"
+import { asc, desc, isNull, sql } from "drizzle-orm"
 import { withUser } from "@/db"
-import { calendars, labels, taskLists } from "@/db/schema"
+import { calendars, labels, taskLists, wallets } from "@/db/schema"
 import { newEventForm } from "@/lib/agenda"
 import { todayIn } from "@/lib/dates"
 import { formOptions } from "@/lib/finance-db"
@@ -22,6 +22,10 @@ export async function quickAddData() {
     return {
       today,
       options: await formOptions(tx),
+      // CX-06: the + sheet picks cash for expenses, a bank account for income
+      walletTypes: Object.fromEntries(
+        (await tx.select({ id: wallets.id, type: wallets.type }).from(wallets).where(isNull(wallets.archivedAt))).map((w) => [w.id, w.type]),
+      ),
       calendars: cals.map((c) => ({ id: c.id, name: c.name, tone: c.tone, isDefault: c.isDefault, isVisible: c.isVisible })),
       event: newEventForm(cals[0]?.id ?? "", today, today, now, tz),
       task: {
