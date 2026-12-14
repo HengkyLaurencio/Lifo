@@ -108,7 +108,11 @@ export async function runSend(now = new Date(), only?: string[]) {
         : []
       return { claimed: fresh, devices, eventNotes }
     })
-    if (!batch?.claimed.length || !batch.devices.length || !vapid.privateKey) continue
+    if (!batch?.claimed.length) continue
+    if (!batch.devices.length || !vapid.privateKey) {
+      console.error("push skipped", { user: u.id, devices: batch.devices.length, vapid: !!vapid.privateKey })
+      continue
+    }
 
     const gone = new Set<string>()
     for (const n of batch.claimed)
@@ -130,6 +134,7 @@ export async function runSend(now = new Date(), only?: string[]) {
         } catch (e) {
           const code = (e as WebPushError).statusCode
           if (code === 404 || code === 410) gone.add(d.id) // the browser dropped the subscription
+          else console.error("push failed", { device: d.id, code, error: (e as Error).message })
         }
       }
     if (gone.size) await withUser(u.id, (tx) => tx.delete(pushDevices).where(inArray(pushDevices.id, [...gone])))
