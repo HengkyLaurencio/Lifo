@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils"
 import { resolveCharge, undoCharge } from "./finance/subscriptions/actions"
 import { loadSampleData, removeSampleData } from "./today-actions"
 import { bulkUpdateTasks, quickAddTask, setTaskDone } from "./todo/actions"
+import { Pop } from "@/components/pop"
 
 export type MoneySummary = {
   total: number
@@ -53,12 +54,12 @@ export function MoneyCard({ m, masked }: { m: MoneySummary; masked: boolean }) {
             onClick={() => setHidden(!hidden)}
             aria-pressed={hidden}
             aria-label={hidden ? "Show balance" : "Hide balance"}
-            className="relative grid size-6 place-items-center rounded-full after:absolute after:-inset-2.5 hover:text-on-inverse"
+            className="press relative grid size-6 place-items-center rounded-full after:absolute after:-inset-2.5 hover:text-on-inverse"
           >
             {hidden ? <EyeOffIcon className="size-4" strokeWidth={1.75} /> : <EyeIcon className="size-4" strokeWidth={1.75} />}
           </button>
         </p>
-        <p className="my-2 font-display text-[32px] leading-10 font-bold tracking-[-0.03em] tabular-nums">{hidden ? "IDR ••••••" : formatIDR(m.total)}</p>
+        <p className="my-2 font-display text-[32px] leading-10 font-bold tracking-[-0.03em] tabular-nums"><Pop value={hidden ? "IDR ••••••" : formatIDR(m.total)} /></p>
         {m.delta != null && !hidden && (
           <span className="inline-flex items-center gap-1 rounded-full bg-orange px-2.5 py-[3px] text-[13px] leading-[18px] font-semibold text-on-orange">
             <Delta className="size-3.5" strokeWidth={2.25} aria-hidden="true" />
@@ -70,7 +71,7 @@ export function MoneyCard({ m, masked }: { m: MoneySummary; masked: boolean }) {
       <div className="flex flex-col gap-2 border-t border-on-inverse/15 pt-4">
         <p className="flex items-baseline justify-between gap-2 text-sm">
           <span className="text-on-inverse-muted">Spent this month</span>
-          <b className="tabular-nums">{hidden ? "••••" : formatIDR(m.spent)}</b>
+          <b className="tabular-nums"><Pop value={hidden ? "••••" : formatIDR(m.spent)} /></b>
         </p>
         {m.budget && (
           <div
@@ -81,7 +82,7 @@ export function MoneyCard({ m, masked }: { m: MoneySummary; masked: boolean }) {
             aria-valuemax={100}
             className="h-2 overflow-hidden rounded-full bg-on-inverse/15"
           >
-            <span className={cn("block h-full rounded-full", m.budget.over ? "bg-negative" : "bg-orange")} style={{ width: `${Math.min(m.budget.pct, 100)}%` }} />
+            <span className={cn("block h-full rounded-full transition-[width] duration-500 ease-out", m.budget.over ? "bg-negative" : "bg-orange")} style={{ width: `${Math.min(m.budget.pct, 100)}%` }} />
           </div>
         )}
         {m.top.length > 0 && !hidden && (
@@ -193,8 +194,8 @@ export function NeedsAttention({ items, today }: { items: AttentionItem[]; today
         </p>
       ) : (
         <ul className="flex flex-col">
-          {shown.map((i) => (
-            <li key={i.key} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 [&+&]:border-t [&+&]:border-line">
+          {shown.map((i, n) => (
+            <li key={i.key} className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 [&+&]:border-t [&+&]:border-line", n >= 3 && "item-new")}>
               <span className="min-w-0 flex-[1_1_180px]">
                 <span className="block truncate text-[15px] leading-[22px] font-semibold">{i.title}</span>
                 <span className={cn("block truncate text-[13px] leading-[18px] font-medium", i.kind === "budget" || i.kind === "task" ? "text-negative" : "text-ink-muted")}>
@@ -311,7 +312,7 @@ export function GettingStarted({ steps, sample }: { steps: { id: string; label: 
     })
   return (
     <section aria-labelledby="start-title" className="rounded-lg bg-surface p-5 shadow-card">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 pr-10">
         <h2 id="start-title" className="flex items-center gap-1.5 text-base leading-6 font-bold">
           <RocketIcon className="size-5 text-brand-ink" strokeWidth={1.75} aria-hidden="true" />
           Getting started
@@ -332,7 +333,7 @@ export function GettingStarted({ steps, sample }: { steps: { id: string; label: 
         <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2">
           {steps.map((s) => (
             <li key={s.id}>
-              <Link href={s.href} className="flex min-h-10 items-center gap-2 rounded-sm text-sm font-semibold">
+              <Link href={s.href} className="press flex min-h-10 items-center gap-2 rounded-sm text-sm font-semibold">
                 {s.done ? (
                   <CheckCircle2Icon className="size-5 text-positive" aria-label="Done" />
                 ) : (

@@ -46,6 +46,7 @@ import { Amount } from "./parts"
 import { DetailAmount, DetailView } from "@/components/detail-view"
 import { LinkedItems } from "@/components/linked-items"
 import { RowAction, RowActions, useSwipe } from "@/components/row-actions"
+import { useJustAdded } from "@/components/use-just-added"
 import { fieldError as fieldErrorText, fieldLabel, formFooter, grabber, select, sheetBody } from "@/components/form"
 import { lastUsed, rememberLast, useFormDraft } from "@/components/use-form-draft"
 
@@ -614,6 +615,7 @@ export function TransactionRow({ tx, options, today }: { tx: TxView; options: Op
   const [open, setOpen] = useState(false)
   const [, run] = useAction()
   const swipe = useSwipe()
+  const fresh = useJustAdded(tx.id)
   const transfer = tx.type === "transfer"
   const title = tx.note || (transfer ? "Transfer" : tx.categoryName)
   const meta = transfer ? `${tx.walletName} → ${tx.toWalletName}` : `${tx.categoryName} · ${tx.walletName}`
@@ -640,7 +642,7 @@ export function TransactionRow({ tx, options, today }: { tx: TxView; options: Op
       () => toast("Transaction deleted", { duration: 5000, action: { label: "Undo", onClick: () => void setTransactionDeleted(tx.id, false) } }),
     )
   return (
-    <li className="group flex items-center gap-2 border-line [&+&]:border-t" {...swipe.handlers}>
+    <li className={cn("group flex items-center gap-2 border-line [&+&]:border-t", fresh && "item-new")} {...swipe.handlers}>
       <button type="button" onClick={() => setOpen(true)} className="flex min-w-0 flex-1 items-center gap-3 py-3 text-left">
         <CategoryIcon icon={transfer ? null : tx.icon} tone={transfer ? null : tx.tone} />
         <span className="min-w-0 flex-1">
@@ -883,7 +885,7 @@ export function BudgetRow({
             aria-valuemax={100}
             className="h-2 flex-1 overflow-hidden rounded-full bg-sunken"
           >
-            <span className={cn("block h-full rounded-full", p.over ? "bg-negative" : "bg-action")} style={{ width: `${Math.min(p.pct, 100)}%` }} />
+            <span className={cn("block h-full rounded-full transition-[width] duration-500 ease-out", p.over ? "bg-negative" : "bg-action")} style={{ width: `${Math.min(p.pct, 100)}%` }} />
           </div>
           <span className={cn("w-12 text-right text-[13px] font-bold tabular-nums", p.over && "text-negative")}>{p.pct}%</span>
         </div>

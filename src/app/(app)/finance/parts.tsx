@@ -1,5 +1,6 @@
 import { donutSegments, formatIDR, formatIDRCompact, formatMonth } from "@/lib/finance"
 import { cn } from "@/lib/utils"
+import { Pop } from "@/components/pop"
 
 export { FinanceNav } from "./finance-nav"
 
@@ -49,7 +50,7 @@ export function Donut({ rows, label }: { rows: { name: string; amount: number }[
           })}
         </svg>
         <div className="absolute inset-0 grid place-content-center text-center">
-          <b className="font-display text-lg leading-[22px] font-bold tabular-nums">{formatIDRCompact(total)}</b>
+          <b className="font-display text-lg leading-[22px] font-bold tabular-nums"><Pop value={formatIDRCompact(total)} /></b>
           <small className="text-xs leading-4 font-medium text-ink-muted">spent</small>
         </div>
       </div>

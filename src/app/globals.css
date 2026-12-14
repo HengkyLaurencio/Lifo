@@ -148,6 +148,50 @@
   }
 }
 
+/* Motion only answers an action: a press, a changed value, a new item. Nothing moves on a plain page load. */
+@utility press {
+  transition-property: color, background-color, border-color, scale;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+  &:active:not(:disabled) {
+    scale: 0.96;
+  }
+}
+
+/* key={value} on the element: replays only when the value changes */
+@utility value-pop {
+  animation: value-pop 220ms ease-out;
+}
+@keyframes value-pop {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+/* items the user just added (tracked in state, never the list on load) */
+@utility item-new {
+  animation: item-new 240ms ease-out;
+}
+@keyframes item-new {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+}
+
+@utility shake {
+  animation: shake 320ms ease-in-out;
+}
+@keyframes shake {
+  20%, 60% {
+    translate: -6px 0;
+  }
+  40%, 80% {
+    translate: 6px 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

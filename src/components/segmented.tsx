@@ -27,7 +27,7 @@ export function Segmented<T extends string | number>({
           aria-pressed={v === value}
           onClick={() => onChange(v)}
           className={cn(
-            "h-9 rounded-full px-4 text-sm font-semibold whitespace-nowrap text-ink-muted transition-colors duration-150 aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-card",
+            "h-9 rounded-full px-4 text-sm font-semibold whitespace-nowrap text-ink-muted press duration-200 aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-card",
             full && "flex-1 px-2",
           )}
         >

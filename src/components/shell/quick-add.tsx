@@ -220,7 +220,7 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
         <SheetTrigger
           aria-label="Add"
           className={cn(
-            "grid place-items-center rounded-full transition-colors duration-150",
+            "grid place-items-center rounded-full press",
             variant === "nav"
               ? "size-[52px] bg-orange text-on-orange"
               : "fixed right-6 bottom-6 z-40 hidden size-14 bg-action text-on-action shadow-fab hover:bg-action-hover md:grid",
@@ -302,7 +302,7 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
                     disabled={pending}
                     onClick={() => openForm(id, null)}
                     className={cn(
-                      "flex h-[52px] items-center gap-2 rounded-md px-2 text-sm font-semibold disabled:opacity-45",
+                      "press flex h-[52px] items-center gap-2 rounded-md px-2 text-sm font-semibold disabled:opacity-45",
                       tone === "brand" ? "bg-brand-soft text-brand-ink" : "bg-peach-soft text-peach-ink",
                     )}
                   >

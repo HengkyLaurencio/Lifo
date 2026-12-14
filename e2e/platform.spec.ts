@@ -75,3 +75,17 @@ test("calendar import accepts only Google's secret iCal address", async ({ page 
   await page.getByRole("button", { name: "Import", exact: true }).click()
   await expect(page.getByText("Paste the secret address in iCal format")).toBeVisible()
 })
+
+test("Today: the X hides Getting started and Undo brings it back", async ({ page }, info) => {
+  await page.goto("/")
+  const start = page.getByRole("heading", { name: "Getting started" })
+  await expect(start).toBeVisible()
+  await page.screenshot({ path: info.outputPath("today-header.png") })
+  await page.getByRole("button", { name: "Hide Getting started" }).click()
+  await expect(start).toBeHidden()
+  await page.getByRole("button", { name: "Undo" }).click()
+  await expect(start).toBeVisible()
+  await page.waitForLoadState("networkidle") // the layout save is fire-and-forget
+  await page.reload()
+  await expect(start).toBeVisible()
+})

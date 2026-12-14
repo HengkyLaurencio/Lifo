@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronDownIcon, ChevronUpIcon, LayoutGridIcon } from "lucide-react"
+import { ChevronDownIcon, ChevronUpIcon, LayoutGridIcon, XIcon } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -11,7 +11,8 @@ import { cn } from "@/lib/utils"
 import { saveTodayLayout } from "./today-actions"
 
 /** `order`: the card's place on phones, where both columns become one list (TY-10: fixed order there). */
-export type TodayCard = { id: string; label: string; node: ReactNode; wide?: boolean; order?: number }
+/** `dismissible`: an X on the card hides it (same as switching it off in Arrange cards). */
+export type TodayCard = { id: string; label: string; node: ReactNode; wide?: boolean; order?: number; dismissible?: boolean }
 type Layout = { main: string[]; side: string[]; hidden: string[] }
 
 
@@ -35,6 +36,21 @@ export function TodayCards({ main, side, saved: initial }: { main: TodayCard[]; 
   }
   const byId = new Map([...main, ...side].map((c) => [c.id, c]))
   const shown = (ids: string[]) => ids.filter((id) => !layout.hidden.includes(id)).map((id) => byId.get(id)!)
+  const hide = (c: TodayCard) => {
+    save({ ...layout, hidden: [...layout.hidden, c.id] })
+    toast(`${c.label} hidden`, { duration: 5000, action: { label: "Undo", onClick: () => save({ ...layout }) } })
+  }
+  const card = (c: TodayCard) =>
+    c.dismissible ? (
+      <div className="relative">
+        {c.node}
+        <Button variant="ghost" size="icon" aria-label={`Hide ${c.label}`} className="absolute top-3 right-3" onClick={() => hide(c)}>
+          <XIcon />
+        </Button>
+      </div>
+    ) : (
+      c.node
+    )
 
   return (
     <>
@@ -42,14 +58,14 @@ export function TodayCards({ main, side, saved: initial }: { main: TodayCard[]; 
         <div className="contents lg:grid lg:min-w-0 lg:grid-cols-1 lg:gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] xl:items-start">
           {shown(layout.main).map((c) => (
             <div key={c.id} style={{ "--o": c.order ?? 9 } as React.CSSProperties} className={cn("min-w-0 max-lg:order-(--o)", c.wide && "xl:col-span-2")}>
-              {c.node}
+              {card(c)}
             </div>
           ))}
         </div>
         <aside aria-label="Money, goal and coming up" className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-6">
           {shown(layout.side).map((c) => (
             <div key={c.id} style={{ "--o": c.order ?? 9 } as React.CSSProperties} className="min-w-0 max-lg:order-(--o)">
-              {c.node}
+              {card(c)}
             </div>
           ))}
         </aside>

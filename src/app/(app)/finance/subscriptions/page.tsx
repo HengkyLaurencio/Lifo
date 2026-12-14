@@ -14,6 +14,7 @@ import { getSettings } from "@/lib/settings"
 import { canConfirm, cycleLabel, dueChip, monthlyCost, dueOf, suggestSubscriptions } from "@/lib/subscriptions"
 import { FinanceNav } from "../parts"
 import { NewSubscriptionButton, SubscriptionRow, type SubForm, type SubView } from "./subscriptions-client"
+import { Pop } from "@/components/pop"
 
 // Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
 export const instant = false
@@ -160,7 +161,7 @@ export default async function SubscriptionsPage() {
               <RepeatIcon className="size-4" strokeWidth={1.75} aria-hidden="true" />
               Subscriptions per month
             </p>
-            <p className="my-2 font-display text-[36px] leading-10 font-bold tracking-[-0.03em] tabular-nums">{formatIDR(perMonth)}</p>
+            <p className="my-2 font-display text-[36px] leading-10 font-bold tracking-[-0.03em] tabular-nums"><Pop value={formatIDR(perMonth)} /></p>
             <span className="inline-flex items-center rounded-full bg-on-peach/12 px-2.5 py-[3px] text-[13px] leading-[18px] font-semibold">
               {active.length} active · ≈ {formatIDRCompact(perMonth * 12)} per year
             </span>

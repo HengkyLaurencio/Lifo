@@ -42,7 +42,7 @@ export function RowAction({ label, icon: Icon, onClick }: { label: string; icon:
       aria-label={label}
       title={label.split(":")[0]}
       onClick={onClick}
-      className="grid size-9 place-items-center rounded-full bg-sunken text-ink-muted transition-colors hover:bg-brand-soft hover:text-brand-ink focus-visible:bg-brand-soft focus-visible:text-brand-ink"
+      className="grid size-9 place-items-center rounded-full bg-sunken text-ink-muted press hover:bg-brand-soft hover:text-brand-ink focus-visible:bg-brand-soft focus-visible:text-brand-ink"
     >
       <Icon className="size-4" />
     </button>

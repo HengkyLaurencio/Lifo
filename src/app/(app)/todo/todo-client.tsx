@@ -16,6 +16,7 @@ import { WeekdayPicker } from "@/components/weekday-picker"
 import { DetailView } from "@/components/detail-view"
 import { LinkedItems } from "@/components/linked-items"
 import { RowAction, RowActions, useSwipe } from "@/components/row-actions"
+import { useJustAdded } from "@/components/use-just-added"
 import { addDays, formatDue, isOverdue } from "@/lib/dates"
 import { buildTaskRule, moveItem, parseTaskRule, type Repeat, repeatLabel } from "@/lib/todo"
 import { cn } from "@/lib/utils"
@@ -98,6 +99,7 @@ export function TaskRow({
   const [done, setDone] = useOptimistic(task.status === "done")
   const [, start] = useTransition()
   const [open, setOpen] = useState(false)
+  const fresh = useJustAdded(task.id)
   const swipe = useSwipe()
   const late = !done && isOverdue(task.dueDate, task.dueTime, today, now)
   const meta = [
@@ -147,7 +149,7 @@ export function TaskRow({
     <li
       data-sort-id={handle ? task.id : undefined}
       {...swipe.handlers}
-      className={cn("group flex items-center gap-3 rounded-md bg-surface px-4 py-3 shadow-card", dragging && "relative z-10 shadow-fab")}
+      className={cn("group flex items-center gap-3 rounded-md bg-surface px-4 py-3 shadow-card", fresh && "item-new", dragging && "relative z-10 shadow-fab")}
     >
       {handle}
       <button
@@ -156,12 +158,12 @@ export function TaskRow({
         aria-checked={done}
         aria-label={`Done: ${task.title}`}
         onClick={toggle}
-        className="relative grid size-6 flex-none place-items-center rounded-full border-2 border-line-strong text-transparent transition-colors duration-150 after:absolute after:-inset-2 aria-checked:border-action aria-checked:bg-action aria-checked:text-on-action"
+        className="relative grid size-6 flex-none place-items-center rounded-full border-2 border-line-strong text-transparent press [&>svg]:scale-50 [&>svg]:transition-[scale] [&>svg]:duration-200 aria-checked:[&>svg]:scale-100 after:absolute after:-inset-2 aria-checked:border-action aria-checked:bg-action aria-checked:text-on-action"
       >
         <CheckIcon className="size-3.5" strokeWidth={2.5} />
       </button>
       <button type="button" onClick={() => setOpen(true)} className="min-w-0 flex-1 text-left">
-        <span className={cn("block truncate text-[15px] leading-[22px] font-semibold", done && "text-ink-muted line-through")}>
+        <span className={cn("block truncate text-[15px] leading-[22px] font-semibold transition-colors duration-200", done && "text-ink-muted line-through")}>
           {task.title}
         </span>
         {meta && (
@@ -687,7 +689,7 @@ function Subtasks({ task }: { task: TaskView }) {
                 aria-label={`Done: ${t.title}`}
                 disabled={pending}
                 onClick={() => run(() => setTaskDone(t.id, !t.done))}
-                className="grid size-5 flex-none place-items-center rounded-full border-2 border-line-strong text-transparent aria-checked:border-action aria-checked:bg-action aria-checked:text-on-action"
+                className="grid size-5 flex-none place-items-center rounded-full border-2 border-line-strong text-transparent press [&>svg]:scale-50 [&>svg]:transition-[scale] [&>svg]:duration-200 aria-checked:[&>svg]:scale-100 aria-checked:border-action aria-checked:bg-action aria-checked:text-on-action"
               >
                 <CheckIcon className="size-3" strokeWidth={2.5} />
               </button>

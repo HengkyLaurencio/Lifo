@@ -37,7 +37,7 @@ export function PinInput({
         aria-invalid={!!error}
         aria-describedby={error ? "pin-error" : undefined}
       >
-        <InputOTPGroup>
+        <InputOTPGroup key={error} className={error ? "shake" : undefined}>
           {Array.from({ length: 6 }, (_, i) => (
             <InputOTPSlot key={i} index={i} masked aria-invalid={!!error} />
           ))}

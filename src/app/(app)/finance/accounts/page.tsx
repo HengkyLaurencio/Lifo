@@ -10,6 +10,7 @@ import { getSettings } from "@/lib/settings"
 import { cn } from "@/lib/utils"
 import { FirstWallet, WalletList } from "../finance-client"
 import { Bars, FinanceNav } from "../parts"
+import { Pop } from "@/components/pop"
 
 // Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
 export const instant = false
@@ -66,7 +67,7 @@ export default async function AccountsPage() {
               <LandmarkIcon className="size-4" strokeWidth={1.75} aria-hidden="true" />
               Net worth
             </p>
-            <p className="font-display text-[36px] leading-10 font-bold tracking-[-0.03em] tabular-nums">{formatIDR(assets - owed)}</p>
+            <p className="font-display text-[36px] leading-10 font-bold tracking-[-0.03em] tabular-nums"><Pop value={formatIDR(assets - owed)} /></p>
             <div className="grid grid-cols-2 gap-3">
               <div className={stat}>
                 <span className={cn(label, "text-on-inverse-muted")}>You have</span>

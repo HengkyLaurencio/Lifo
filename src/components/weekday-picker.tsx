@@ -15,7 +15,7 @@ export function WeekdayPicker({ value, onChange }: { value: Weekday[]; onChange:
           type="button"
           aria-label={NAMES[d]}
           aria-pressed={value.includes(d)}
-          className="h-9 flex-1 rounded-full px-2 text-sm font-semibold whitespace-nowrap text-ink-muted transition-colors duration-150 aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-card"
+          className="h-9 flex-1 rounded-full px-2 text-sm font-semibold whitespace-nowrap text-ink-muted press duration-200 aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-card"
           onClick={() => onChange(value.includes(d) ? value.filter((x) => x !== d) : [...value, d])}
         >
           {SHORT[d]}

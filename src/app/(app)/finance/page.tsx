@@ -11,6 +11,7 @@ import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { FirstWallet, NewTransactionButton, TransactionRow, WalletList } from "./finance-client"
 import { Bars, Donut, FinanceNav } from "./parts"
+import { Pop } from "@/components/pop"
 
 // Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
 export const instant = false
@@ -74,7 +75,7 @@ export default async function FinancePage({ searchParams }: PageProps<"/finance"
               Total balance
             </p>
             <p className="my-2 font-display text-[36px] leading-10 font-bold tracking-[-0.03em] tabular-nums">
-              {formatIDR(total)}
+              <Pop value={formatIDR(total)} />
             </p>
             <p className="text-[13px] leading-[18px] text-on-inverse-muted">
               Across {active} {active === 1 ? "account" : "accounts"}

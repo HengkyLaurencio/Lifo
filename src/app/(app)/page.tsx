@@ -370,7 +370,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
                 aria-valuemax={100}
                 className="h-2 flex-1 overflow-hidden rounded-full bg-sunken"
               >
-                <span className="block h-full rounded-full bg-action" style={{ width: `${(cardDone / d.cardTasks.length) * 100}%` }} />
+                <span className="block h-full rounded-full transition-[width] duration-500 ease-out bg-action" style={{ width: `${(cardDone / d.cardTasks.length) * 100}%` }} />
               </div>
               {cardDone} of {d.cardTasks.length} done
             </div>
@@ -432,7 +432,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
               aria-label={goalLink.bar}
               className="h-2 flex-1 overflow-hidden rounded-full bg-on-brand/16"
             >
-              <span className="block h-full rounded-full bg-on-brand" style={{ width: `${Math.min(goal.pct, 100)}%` }} />
+              <span className="block h-full rounded-full transition-[width] duration-500 ease-out bg-on-brand" style={{ width: `${Math.min(goal.pct, 100)}%` }} />
             </div>
             {goal.pct}%
           </div>
@@ -479,7 +479,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
   }
   const extra: TodayCard[] = [
     ...(d.setup.done < d.setup.steps.length || sampleData
-      ? [{ id: "start", label: "Getting started", wide: true, order: 0, node: <GettingStarted steps={d.setup.steps} sample={!!sampleData} /> }]
+      ? [{ id: "start", label: "Getting started", wide: true, dismissible: true, order: 0, node: <GettingStarted steps={d.setup.steps} sample={!!sampleData} /> }]
       : []),
     ...(d.lastWeek ? [{ id: "weekly", label: "Last week", wide: true, order: 7, node: <WeeklySummary {...d.lastWeek} /> }] : []),
   ]
@@ -487,11 +487,11 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
   return (
     <>
       <PageHeader eyebrow={formatLongDate(now, tz)}>
-        <h1 className="mt-1 font-display text-[28px] leading-8 font-bold tracking-[-0.03em] md:text-[40px] md:leading-[44px]">
+        <h1 className="mt-0.5 font-display text-[24px] leading-[30px] font-bold tracking-[-0.03em] md:text-[40px] md:leading-[44px]">
           {greeting(hourIn(now, tz))},{" "}
           <span className="rounded-full bg-peach px-[.2em] text-on-peach [box-decoration-break:clone]">{name}</span>
         </h1>
-        <p className="mt-2 text-sm leading-5 font-medium text-ink-muted">
+        <p className="mt-1 text-[13px] leading-5 font-medium text-ink-muted md:mt-2 md:text-sm">
           {summary.map((p, i) => (
             <span key={p.href}>
               {i > 0 && " · "}

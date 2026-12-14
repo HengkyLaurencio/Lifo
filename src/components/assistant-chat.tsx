@@ -117,7 +117,7 @@ export function AssistantChat({ initial = "", compact = false }: { initial?: str
             <p className="max-w-xs text-sm leading-5 text-ink-muted">Ask about your tasks, calendar and money, or tell me what to add. Nothing changes until you tap Confirm.</p>
             <div className="flex flex-wrap justify-center gap-2">
               {SUGGESTIONS.map((s) => (
-                <button key={s} type="button" onClick={() => send(s)} className="rounded-full bg-sunken px-3.5 py-2 text-sm font-semibold text-ink">
+                <button key={s} type="button" onClick={() => send(s)} className="press rounded-full bg-sunken px-3.5 py-2 text-sm font-semibold text-ink">
                   {s}
                 </button>
               ))}
@@ -126,12 +126,12 @@ export function AssistantChat({ initial = "", compact = false }: { initial?: str
         )}
         {msgs.map((m, i) =>
           m.role === "user" ? (
-            <p key={i} className="max-w-[85%] self-end rounded-lg rounded-br-sm bg-action px-3.5 py-2 text-[15px] leading-[22px] whitespace-pre-wrap text-on-action">
+            <p key={i} className="item-new max-w-[85%] self-end rounded-lg rounded-br-sm bg-action px-3.5 py-2 text-[15px] leading-[22px] whitespace-pre-wrap text-on-action">
               {m.photo && <CameraIcon className="mr-1.5 inline size-4" aria-label="With a photo" />}
               {m.text}
             </p>
           ) : (
-            <div key={i} className="flex max-w-[92%] flex-col gap-2 self-start">
+            <div key={i} className="item-new flex max-w-[92%] flex-col gap-2 self-start">
               {m.error ? (
                 <p role="alert" className="rounded-lg rounded-bl-sm bg-sunken px-3.5 py-2 text-[15px] leading-[22px] text-negative">
                   {m.error}{" "}

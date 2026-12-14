@@ -21,9 +21,9 @@ function ActiveBottomNav() {
   return <BottomNavBar pathname={usePathname()} />
 }
 
-const tab = "group flex min-w-14 flex-col items-center gap-1 text-[11px] font-semibold text-on-inverse-muted aria-[current=page]:text-on-inverse"
+const tab = "group press flex min-w-14 flex-col items-center gap-1 text-[11px] font-semibold text-on-inverse-muted duration-200 aria-[current=page]:text-on-inverse"
 const icon =
-  "box-content size-5 rounded-full group-aria-[current=page]:-m-[5px] group-aria-[current=page]:bg-on-inverse group-aria-[current=page]:p-[5px] group-aria-[current=page]:text-inverse"
+  "box-content size-5 rounded-full transition-colors duration-200 group-aria-[current=page]:-m-[5px] group-aria-[current=page]:bg-on-inverse group-aria-[current=page]:p-[5px] group-aria-[current=page]:text-inverse"
 const [overview, transactions] = FINANCE_NAV[0].items
 const MORE = [...FINANCE_NAV[2].items, ...FINANCE_NAV[3].items, FINANCE_CATEGORIES]
 
@@ -34,7 +34,7 @@ function BottomNavBar({ pathname }: { pathname: string }) {
   return (
     <nav
       aria-label="Main navigation"
-      className="fixed inset-x-4 bottom-[calc(var(--space-4)+env(safe-area-inset-bottom))] z-40 flex h-[72px] items-center justify-around rounded-lg bg-inverse px-2 shadow-pop md:hidden"
+      className="fixed inset-x-4 bottom-[calc(var(--space-4)+env(safe-area-inset-bottom))] z-40 flex h-16 items-center justify-around rounded-lg bg-inverse px-2 shadow-pop md:hidden"
     >
       {left.map((n) => (
         <Tab key={n.href} item={n} active={isActive(pathname, n.href)} />
@@ -49,7 +49,7 @@ function BottomNavBar({ pathname }: { pathname: string }) {
             type="button"
             aria-label="New transaction"
             onClick={() => window.dispatchEvent(new CustomEvent(ADD_EVENT, { detail: "transaction" }))}
-            className="grid size-[52px] place-items-center rounded-full bg-orange text-on-orange"
+            className="press grid size-[52px] place-items-center rounded-full bg-orange text-on-orange"
           >
             <PlusIcon className="size-6" strokeWidth={2} />
           </button>

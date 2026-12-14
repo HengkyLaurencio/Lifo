@@ -10,6 +10,7 @@ import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { BudgetRow, CopyBudgetsButton } from "../finance-client"
 import { FinanceNav } from "../parts"
+import { Pop } from "@/components/pop"
 
 // Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
 export const instant = false
@@ -63,7 +64,7 @@ export default async function BudgetsPage({ searchParams }: PageProps<"/finance/
           <h2 className="text-base leading-6 font-bold">{formatMonth(month)}</h2>
           {totalLimit > 0 && (
             <span className={`text-[13px] font-bold tabular-nums ${total.over ? "text-negative" : "text-ink-muted"}`}>
-              {formatIDR(totalSpent)} / {formatIDR(totalLimit)}
+              <Pop value={`${formatIDR(totalSpent)} / ${formatIDR(totalLimit)}`} />
             </span>
           )}
         </div>

@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils"
 import { AmountInput } from "../finance-client"
 import { MoneyDialog } from "../money-dialog"
 import { moveGoalMoney, saveGoal, setGoalArchived } from "./actions"
+import { Pop } from "@/components/pop"
 
 type Tone = "brand" | "peach"
 type Wallet = { id: string; name: string }
@@ -62,7 +63,7 @@ export function GoalRow({ goal, wallets, today }: { goal: GoalView; wallets: Wal
           </span>
         </span>
         <span className="text-right">
-          <span className="block text-[15px] font-bold tabular-nums">{formatIDR(goal.saved)}</span>
+          <span className="block text-[15px] font-bold tabular-nums"><Pop value={formatIDR(goal.saved)} /></span>
           <span className="block text-xs text-ink-muted tabular-nums">of {formatIDR(goal.targetAmount)}</span>
         </span>
         <DropdownMenu>
@@ -93,7 +94,7 @@ export function GoalRow({ goal, wallets, today }: { goal: GoalView; wallets: Wal
         aria-valuemax={100}
         className="h-2 rounded-full bg-sunken"
       >
-        <div className={cn("h-2 rounded-full", goal.tone === "peach" ? "bg-peach" : "bg-action")} style={{ width: `${pct}%` }} />
+        <div className={cn("h-2 rounded-full transition-[width] duration-500 ease-out", goal.tone === "peach" ? "bg-peach" : "bg-action")} style={{ width: `${pct}%` }} />
       </div>
       <div className="flex items-center justify-between gap-3">
         <span className="text-[13px] text-ink-muted tabular-nums">
