@@ -212,15 +212,38 @@
 ::view-transition-new(.vt-fade) {
   animation: 220ms ease-out both vt-fade-in;
 }
-/* the header holds still while the page under it changes */
-::view-transition-group(page-header) {
+/* Header, bottom nav, sidebar and tab groups (.live, set by SlidingPill) are shown live during a transition:
+   no frozen copy fading out next to the real thing, so their own pill slide stays clean. */
+::view-transition-group(page-header),
+::view-transition-group(bottom-nav),
+::view-transition-group(sidebar),
+::view-transition-group(.live) {
   z-index: 10;
 }
-::view-transition-old(page-header) {
+::view-transition-old(page-header),
+::view-transition-old(bottom-nav),
+::view-transition-old(sidebar),
+::view-transition-old(.live) {
   display: none;
 }
-::view-transition-new(page-header) {
+::view-transition-new(page-header),
+::view-transition-new(bottom-nav),
+::view-transition-new(sidebar),
+::view-transition-new(.live) {
   animation: none;
+}
+/* a tab group that only exists on one side (going to another page) fades with the page */
+::view-transition-old(.live):only-child {
+  display: block;
+  animation: 120ms ease-in both vt-fade-out;
+}
+::view-transition-new(.live):only-child {
+  animation: 220ms cubic-bezier(0.2, 0, 0, 1) 60ms both vt-rise;
+}
+
+/* loading skeleton: hidden for quick loads, fades in only when the wait is real */
+@utility skeleton-in {
+  animation: vt-fade-in 300ms ease-out 250ms both;
 }
 @keyframes vt-fade-out {
   to {

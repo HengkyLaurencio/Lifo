@@ -34,6 +34,7 @@ import {
   updateTask,
 } from "./actions"
 import { fieldLabel, grabber, hint, select } from "@/components/form"
+import { SlidingPill } from "@/components/sliding-pill"
 
 export type TaskView = {
   id: string
@@ -470,9 +471,9 @@ export function ViewNav({
   const active = lists.filter((l) => !l.archived)
   const archived = lists.filter((l) => l.archived)
   const link =
-    "flex h-10 items-center rounded-md px-3 text-sm font-semibold text-ink-muted transition-colors duration-150 hover:bg-sunken hover:text-ink aria-[current=page]:bg-brand-soft aria-[current=page]:text-brand-ink aria-[current=page]:[view-transition-name:todo-tab]"
+    "flex h-10 items-center rounded-md px-3 text-sm font-semibold text-ink-muted transition-colors duration-150 hover:bg-sunken hover:text-ink aria-[current=page]:text-brand-ink aria-[current=page]:hover:bg-transparent"
   const item = (href: string, label: string) => (
-    <Link key={href} href={`/todo?${href}`} aria-current={href === value ? "page" : undefined} className={link}>
+    <Link key={href} href={`/todo?${href}`} data-tab aria-current={href === value ? "page" : undefined} className={link}>
       <span className="truncate">{label}</span>
     </Link>
   )
@@ -520,7 +521,8 @@ export function ViewNav({
         </select>
         <NewListButton iconOnly />
       </div>
-      <nav aria-label="Todo views and lists" className="hidden flex-col gap-1 rounded-lg bg-surface p-3 shadow-card lg:flex">
+      <nav aria-label="Todo views and lists" className="relative isolate hidden flex-col gap-1 rounded-lg bg-surface p-3 shadow-card lg:flex">
+        <SlidingPill className="rounded-md bg-brand-soft" />
         {views.map(([v, label]) => item(`view=${v}`, label))}
         <div className="mt-3 flex items-center justify-between px-3">
           <span className="text-xs font-semibold tracking-[.04em] text-ink-muted uppercase">Lists</span>

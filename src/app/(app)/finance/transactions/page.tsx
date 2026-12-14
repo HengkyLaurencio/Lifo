@@ -17,6 +17,7 @@ import type { TxView } from "../finance-client"
 import { TransactionList } from "./transaction-list"
 import { ImportStatementButton } from "../import-statement"
 import { FinanceNav } from "../parts"
+import { SlidingPill } from "@/components/sliding-pill"
 
 // Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
 export const instant = false
@@ -79,7 +80,8 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
       </PageHeader>
       <FinanceNav current="/finance/transactions" month={calendar ? month : undefined} />
       <div className="flex flex-wrap items-center justify-between gap-3">
-      <nav aria-label="View" className="inline-flex gap-1 rounded-full bg-sunken p-1">
+      <nav aria-label="View" className="relative isolate inline-flex gap-1 rounded-full bg-sunken p-1">
+        <SlidingPill className="rounded-full bg-surface shadow-card" />
         {(
           [
             ["/finance/transactions", "List", !calendar],
@@ -89,8 +91,9 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
           <Link
             key={href}
             href={href}
+            data-tab
             aria-current={on ? "page" : undefined}
-            className="flex h-9 items-center rounded-full px-4 text-sm font-semibold text-ink-muted aria-[current=page]:bg-surface aria-[current=page]:text-ink aria-[current=page]:shadow-card aria-[current=page]:[view-transition-name:tx-tab]"
+            className="flex h-9 items-center rounded-full px-4 text-sm font-semibold text-ink-muted transition-colors duration-300 aria-[current=page]:text-ink"
           >
             {text}
           </Link>

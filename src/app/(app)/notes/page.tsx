@@ -13,6 +13,7 @@ import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { cn } from "@/lib/utils"
 import { RestoreNoteButton } from "./notes-client"
+import { SlidingPill } from "@/components/sliding-pill"
 
 // Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
 export const instant = false
@@ -157,13 +158,15 @@ export default async function NotesPage({ searchParams }: PageProps<"/notes">) {
       </div>
       {trash && <p className="text-sm text-ink-muted">Deleted notes stay here for 30 days.</p>}
       {!trash && allLabels.length > 0 && (
-        <nav aria-label="Filter by label" className="flex flex-wrap gap-1.5">
+        <nav aria-label="Filter by label" className="relative isolate flex flex-wrap gap-1.5">
+          <SlidingPill className="rounded-full bg-brand-soft" />
           {[{ id: "", name: "All" }, ...allLabels].map((l) => (
             <Link
               key={l.id}
               href={l.id ? `/notes?label=${l.id}` : "/notes"}
+              data-tab
               aria-current={(label?.id ?? "") === l.id ? "page" : undefined}
-              className="inline-flex h-10 items-center rounded-full bg-surface px-4 text-sm font-semibold text-ink-muted shadow-card aria-[current=page]:bg-brand-soft aria-[current=page]:text-brand-ink aria-[current=page]:[view-transition-name:note-tab]"
+              className="inline-flex h-10 items-center rounded-full bg-surface px-4 text-sm font-semibold text-ink-muted shadow-card transition-[color,background-color] duration-300 aria-[current=page]:bg-transparent aria-[current=page]:text-brand-ink"
             >
               {l.id ? `#${l.name}` : l.name}
             </Link>

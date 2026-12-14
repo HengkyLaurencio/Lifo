@@ -7,9 +7,10 @@ import { Suspense } from "react"
 import { Logo, LogoMark } from "@/components/logo"
 import { cn } from "@/lib/utils"
 import { FINANCE_CATEGORIES, FINANCE_NAV, inFinance, isActive, NAV, type NavItem } from "./nav-items"
+import { SlidingPill } from "@/components/sliding-pill"
 
 const item =
-  "flex h-11 items-center gap-3 rounded-md px-3 text-sm font-semibold text-on-inverse-muted press duration-200 hover:text-on-inverse aria-[current=page]:bg-on-inverse aria-[current=page]:text-inverse aria-[current=page]:[view-transition-name:side-pill] max-lg:justify-center max-lg:px-0"
+  "flex h-11 items-center gap-3 rounded-md px-3 text-sm font-semibold text-on-inverse-muted press duration-300 hover:text-on-inverse aria-[current=page]:text-inverse max-lg:justify-center max-lg:px-0"
 
 /**
  * Slate sidebar: 220px on desktop (≥1024), 72px icons only on tablet (768–1023).
@@ -32,8 +33,10 @@ function SidebarNav({ profile, pathname }: { profile: React.ReactNode; pathname:
   return (
     <nav
       aria-label="Main navigation"
-      className="sticky top-6 hidden h-[calc(100dvh-3rem)] w-[72px] flex-none flex-col gap-1 overflow-y-auto rounded-lg bg-inverse p-4 text-on-inverse md:flex lg:w-[220px]"
+      style={{ viewTransitionName: "sidebar" }}
+      className="sticky top-6 isolate hidden h-[calc(100dvh-3rem)] w-[72px] flex-none flex-col gap-1 overflow-y-auto rounded-lg bg-inverse p-4 text-on-inverse md:flex lg:w-[220px]"
     >
+      <SlidingPill className="rounded-md bg-on-inverse" />
       <Link href="/" className="px-2 pb-6 max-lg:px-0 max-lg:self-center" aria-label="Lifo, Today">
         <Logo className="text-on-inverse max-lg:hidden" />
         <LogoMark className="lg:hidden" />
@@ -67,7 +70,7 @@ function SidebarNav({ profile, pathname }: { profile: React.ReactNode; pathname:
 
 function Item({ n: { href, label, icon: Icon }, pathname }: { n: NavItem; pathname: string }) {
   return (
-    <Link href={href} aria-label={label} aria-current={isActive(pathname, href) ? "page" : undefined} className={item}>
+    <Link href={href} data-tab aria-label={label} aria-current={isActive(pathname, href) ? "page" : undefined} className={item}>
       <Icon className="size-5 flex-none" strokeWidth={1.75} aria-hidden="true" />
       <span className="truncate max-lg:sr-only">{label}</span>
     </Link>

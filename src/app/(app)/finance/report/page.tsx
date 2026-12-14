@@ -11,6 +11,7 @@ import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { cn } from "@/lib/utils"
 import { FinanceNav } from "../parts"
+import { SlidingPill } from "@/components/sliding-pill"
 
 // Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
 export const instant = false
@@ -85,13 +86,15 @@ export default async function ReportPage({ searchParams }: PageProps<"/finance/r
         <PageTitle>Report</PageTitle>
       </PageHeader>
       <FinanceNav current="/finance/report" />
-      <nav aria-label="Period" className="inline-flex max-w-full gap-1 self-start rounded-full bg-sunken p-1">
+      <nav aria-label="Period" className="relative isolate inline-flex max-w-full gap-1 self-start rounded-full bg-sunken p-1">
+        <SlidingPill className="rounded-full bg-surface shadow-card" />
         {PERIODS.map(([p, text]) => (
           <Link
             key={p}
             href={`/finance/report?period=${p}`}
+            data-tab
             aria-current={p === period ? "page" : undefined}
-            className="flex h-9 items-center rounded-full px-3 text-sm font-semibold text-ink-muted sm:px-4 aria-[current=page]:bg-surface aria-[current=page]:text-ink aria-[current=page]:shadow-card aria-[current=page]:[view-transition-name:period-tab]"
+            className="flex h-9 items-center rounded-full px-3 text-sm font-semibold text-ink-muted sm:px-4 transition-colors duration-300 aria-[current=page]:text-ink"
           >
             {text}
           </Link>

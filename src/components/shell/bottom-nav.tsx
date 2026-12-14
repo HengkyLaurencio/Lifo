@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation"
 import { Suspense } from "react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { FINANCE_CATEGORIES, FINANCE_NAV, FINANCE_PLAN, inFinance, isActive, MOBILE_NAV, type NavItem } from "./nav-items"
+import { SlidingPill } from "@/components/sliding-pill"
 import { ADD_EVENT, QuickAdd } from "./quick-add"
 
 /** Floating slate BottomNav (<768px): Today, Todo, FAB, Agenda, Notes; in Finance its own tabs. Suspense: see Sidebar. */
@@ -21,9 +22,9 @@ function ActiveBottomNav() {
   return <BottomNavBar pathname={usePathname()} />
 }
 
-const tab = "group press flex min-w-14 flex-col items-center gap-1 text-[11px] font-semibold text-on-inverse-muted duration-200 aria-[current=page]:text-on-inverse"
+const tab = "group press flex min-w-14 flex-col items-center gap-1 text-[11px] font-semibold text-on-inverse-muted duration-300 aria-[current=page]:text-on-inverse"
 const icon =
-  "box-content size-5 rounded-full transition-colors duration-200 group-aria-[current=page]:-m-[5px] group-aria-[current=page]:bg-on-inverse group-aria-[current=page]:[view-transition-name:bnav-pill] group-aria-[current=page]:p-[5px] group-aria-[current=page]:text-inverse"
+  "size-5 transition-colors duration-300 group-aria-[current=page]:text-inverse"
 const [overview, transactions] = FINANCE_NAV[0].items
 const MORE = [...FINANCE_NAV[2].items, ...FINANCE_NAV[3].items, FINANCE_CATEGORIES]
 
@@ -34,8 +35,11 @@ function BottomNavBar({ pathname }: { pathname: string }) {
   return (
     <nav
       aria-label="Main navigation"
-      className="fixed inset-x-4 bottom-[calc(var(--space-4)+env(safe-area-inset-bottom))] z-40 flex h-16 items-center justify-around rounded-lg bg-inverse px-2 shadow-pop md:hidden"
+      style={{ viewTransitionName: "bottom-nav" }}
+      className="isolate fixed inset-x-4 bottom-[calc(var(--space-4)+env(safe-area-inset-bottom))] z-40 flex h-16 items-center justify-around rounded-lg bg-inverse px-2 shadow-pop md:hidden"
     >
+      {/* the icon circle: 20px icon + 5px around */}
+      <SlidingPill target="svg" pad={5} className="rounded-full bg-on-inverse" />
       {left.map((n) => (
         <Tab key={n.href} item={n} active={isActive(pathname, n.href)} />
       ))}
@@ -90,7 +94,7 @@ function BottomNavBar({ pathname }: { pathname: string }) {
 
 function Tab({ item: { href, label, icon: Icon }, active }: { item: NavItem; active: boolean }) {
   return (
-    <Link href={href} aria-current={active ? "page" : undefined} className={tab}>
+    <Link href={href} data-tab aria-current={active ? "page" : undefined} className={tab}>
       <Icon className={icon} strokeWidth={1.75} aria-hidden="true" />
       {label}
     </Link>

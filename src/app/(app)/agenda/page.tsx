@@ -16,6 +16,7 @@ import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { cn } from "@/lib/utils"
 import { CalendarList, EventRow, NewEventButton, type EventForm, type EventView } from "./agenda-client"
+import { SlidingPill } from "@/components/sliding-pill"
 
 // Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
 export const instant = false
@@ -144,7 +145,8 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
       <PageHeader eyebrow="Agenda">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <PageTitle>{fmt(date, { month: "long", year: "numeric" })}</PageTitle>
-          <nav aria-label="Calendar view" className="inline-flex gap-1 rounded-full bg-sunken p-1">
+          <nav aria-label="Calendar view" className="relative isolate inline-flex gap-1 rounded-full bg-sunken p-1">
+            <SlidingPill className="rounded-full bg-surface shadow-card" />
             {(
               [
                 ["week", "Week", `/agenda?date=${date}`],
@@ -154,8 +156,9 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
               <Link
                 key={v}
                 href={href}
+                data-tab
                 aria-current={(v === "month") === month ? "page" : undefined}
-                className="flex h-9 items-center rounded-full px-4 text-sm font-semibold text-ink-muted transition-colors duration-150 aria-[current=page]:bg-surface aria-[current=page]:text-ink aria-[current=page]:shadow-card aria-[current=page]:[view-transition-name:agenda-tab]"
+                className="flex h-9 items-center rounded-full px-4 text-sm font-semibold text-ink-muted transition-colors duration-300 aria-[current=page]:text-ink"
               >
                 {label}
               </Link>
