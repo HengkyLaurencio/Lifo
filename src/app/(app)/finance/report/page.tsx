@@ -91,7 +91,7 @@ export default async function ReportPage({ searchParams }: PageProps<"/finance/r
             key={p}
             href={`/finance/report?period=${p}`}
             aria-current={p === period ? "page" : undefined}
-            className="flex h-9 items-center rounded-full px-3 text-sm font-semibold text-ink-muted sm:px-4 aria-[current=page]:bg-surface aria-[current=page]:text-ink aria-[current=page]:shadow-card"
+            className="flex h-9 items-center rounded-full px-3 text-sm font-semibold text-ink-muted sm:px-4 aria-[current=page]:bg-surface aria-[current=page]:text-ink aria-[current=page]:shadow-card aria-[current=page]:[view-transition-name:period-tab]"
           >
             {text}
           </Link>

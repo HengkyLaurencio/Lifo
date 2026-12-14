@@ -1,4 +1,13 @@
-/** Remounts on every navigation: a short fade so the new page doesn't snap in. Fade only, so the sticky header isn't affected. */
+import { ViewTransition } from "react"
+
+/**
+ * Remounts on every navigation. The old page fades out, the new one fades up; the loading skeleton
+ * handing over to the page (and server-action refreshes) crossfade and morph height instead of jumping.
+ */
 export default function Template({ children }: { children: React.ReactNode }) {
-  return <div className="flex flex-1 animate-in flex-col gap-4 duration-150 fade-in md:gap-6">{children}</div>
+  return (
+    <ViewTransition enter="vt-page-in" exit="vt-page-out" update="vt-fade" default="none">
+      <div className="flex flex-1 flex-col gap-4 md:gap-6">{children}</div>
+    </ViewTransition>
+  )
 }

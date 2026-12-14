@@ -163,7 +163,7 @@ export default async function NotesPage({ searchParams }: PageProps<"/notes">) {
               key={l.id}
               href={l.id ? `/notes?label=${l.id}` : "/notes"}
               aria-current={(label?.id ?? "") === l.id ? "page" : undefined}
-              className="inline-flex h-10 items-center rounded-full bg-surface px-4 text-sm font-semibold text-ink-muted shadow-card aria-[current=page]:bg-brand-soft aria-[current=page]:text-brand-ink"
+              className="inline-flex h-10 items-center rounded-full bg-surface px-4 text-sm font-semibold text-ink-muted shadow-card aria-[current=page]:bg-brand-soft aria-[current=page]:text-brand-ink aria-[current=page]:[view-transition-name:note-tab]"
             >
               {l.id ? `#${l.name}` : l.name}
             </Link>

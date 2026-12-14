@@ -23,7 +23,7 @@ function ActiveBottomNav() {
 
 const tab = "group press flex min-w-14 flex-col items-center gap-1 text-[11px] font-semibold text-on-inverse-muted duration-200 aria-[current=page]:text-on-inverse"
 const icon =
-  "box-content size-5 rounded-full transition-colors duration-200 group-aria-[current=page]:-m-[5px] group-aria-[current=page]:bg-on-inverse group-aria-[current=page]:p-[5px] group-aria-[current=page]:text-inverse"
+  "box-content size-5 rounded-full transition-colors duration-200 group-aria-[current=page]:-m-[5px] group-aria-[current=page]:bg-on-inverse group-aria-[current=page]:[view-transition-name:bnav-pill] group-aria-[current=page]:p-[5px] group-aria-[current=page]:text-inverse"
 const [overview, transactions] = FINANCE_NAV[0].items
 const MORE = [...FINANCE_NAV[2].items, ...FINANCE_NAV[3].items, FINANCE_CATEGORIES]
 

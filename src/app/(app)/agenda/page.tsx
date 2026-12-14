@@ -155,7 +155,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
                 key={v}
                 href={href}
                 aria-current={(v === "month") === month ? "page" : undefined}
-                className="flex h-9 items-center rounded-full px-4 text-sm font-semibold text-ink-muted transition-colors duration-150 aria-[current=page]:bg-surface aria-[current=page]:text-ink aria-[current=page]:shadow-card"
+                className="flex h-9 items-center rounded-full px-4 text-sm font-semibold text-ink-muted transition-colors duration-150 aria-[current=page]:bg-surface aria-[current=page]:text-ink aria-[current=page]:shadow-card aria-[current=page]:[view-transition-name:agenda-tab]"
               >
                 {label}
               </Link>

@@ -470,7 +470,7 @@ export function ViewNav({
   const active = lists.filter((l) => !l.archived)
   const archived = lists.filter((l) => l.archived)
   const link =
-    "flex h-10 items-center rounded-md px-3 text-sm font-semibold text-ink-muted transition-colors duration-150 hover:bg-sunken hover:text-ink aria-[current=page]:bg-brand-soft aria-[current=page]:text-brand-ink"
+    "flex h-10 items-center rounded-md px-3 text-sm font-semibold text-ink-muted transition-colors duration-150 hover:bg-sunken hover:text-ink aria-[current=page]:bg-brand-soft aria-[current=page]:text-brand-ink aria-[current=page]:[view-transition-name:todo-tab]"
   const item = (href: string, label: string) => (
     <Link key={href} href={`/todo?${href}`} aria-current={href === value ? "page" : undefined} className={link}>
       <span className="truncate">{label}</span>

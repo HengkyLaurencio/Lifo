@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 import { FINANCE_CATEGORIES, FINANCE_NAV, inFinance, isActive, NAV, type NavItem } from "./nav-items"
 
 const item =
-  "flex h-11 items-center gap-3 rounded-md px-3 text-sm font-semibold text-on-inverse-muted press duration-200 hover:text-on-inverse aria-[current=page]:bg-on-inverse aria-[current=page]:text-inverse max-lg:justify-center max-lg:px-0"
+  "flex h-11 items-center gap-3 rounded-md px-3 text-sm font-semibold text-on-inverse-muted press duration-200 hover:text-on-inverse aria-[current=page]:bg-on-inverse aria-[current=page]:text-inverse aria-[current=page]:[view-transition-name:side-pill] max-lg:justify-center max-lg:px-0"
 
 /**
  * Slate sidebar: 220px on desktop (≥1024), 72px icons only on tablet (768–1023).

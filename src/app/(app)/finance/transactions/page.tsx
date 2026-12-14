@@ -90,7 +90,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
             key={href}
             href={href}
             aria-current={on ? "page" : undefined}
-            className="flex h-9 items-center rounded-full px-4 text-sm font-semibold text-ink-muted aria-[current=page]:bg-surface aria-[current=page]:text-ink aria-[current=page]:shadow-card"
+            className="flex h-9 items-center rounded-full px-4 text-sm font-semibold text-ink-muted aria-[current=page]:bg-surface aria-[current=page]:text-ink aria-[current=page]:shadow-card aria-[current=page]:[view-transition-name:tx-tab]"
           >
             {text}
           </Link>
