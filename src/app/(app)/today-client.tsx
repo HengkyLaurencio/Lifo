@@ -292,7 +292,7 @@ export function TodayTaskAdd() {
         })
       }}
     >
-      <Input aria-label="Add a task for today" placeholder="Add a task for today" value={text} maxLength={500} onChange={(e) => setText(e.target.value)} />
+      <Input aria-label="Add a task for today" enterKeyHint="done" placeholder="Add a task for today" value={text} maxLength={500} onChange={(e) => setText(e.target.value)} />
       <Button type="submit" variant="soft" size="icon" aria-label="Add task" disabled={pending || !text.trim()}>
         <PlusIcon />
       </Button>

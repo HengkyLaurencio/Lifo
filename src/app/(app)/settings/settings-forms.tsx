@@ -294,6 +294,7 @@ export function TodayForm({ prefs, goals }: { prefs: TodayPrefs; goals: { id: st
           <label className="flex items-center gap-2">
             <Input
               type="number"
+              inputMode="numeric"
               min={10}
               max={100}
               step={5}

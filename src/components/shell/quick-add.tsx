@@ -223,7 +223,7 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
             "grid place-items-center rounded-full press",
             variant === "nav"
               ? "size-[52px] bg-orange text-on-orange"
-              : "fixed right-6 bottom-6 z-40 hidden size-14 bg-action text-on-action shadow-fab hover:bg-action-hover md:grid",
+              : "vt-float fixed right-6 bottom-6 z-40 hidden size-14 bg-action text-on-action shadow-fab hover:bg-action-hover md:grid",
           )}
         >
           <PlusIcon className="size-6" strokeWidth={2} />
@@ -258,6 +258,7 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
                 <div className="flex gap-2">
                   <Input
                     aria-label="Type anything"
+                    enterKeyHint="done"
                     placeholder="Type anything… e.g. 25k lunch, meeting friday 2pm"
                     value={text}
                     maxLength={600}

@@ -35,7 +35,7 @@ export function AssistantFab({ enabled }: { enabled: boolean }) {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Open Assistant"
-        className="fixed right-4 bottom-[calc(var(--space-4)+env(safe-area-inset-bottom)+84px)] z-40 grid size-12 place-items-center rounded-full bg-peach text-on-peach shadow-fab press hover:scale-105 active:scale-95 md:right-[28px] md:bottom-24"
+        className="vt-float hide-when-typing fixed right-4 bottom-[calc(var(--space-4)+env(safe-area-inset-bottom)+84px)] z-40 grid size-12 place-items-center rounded-full bg-peach text-on-peach shadow-fab press hover:scale-105 active:scale-95 md:right-[28px] md:bottom-24"
       >
         <SparklesIcon className="size-5" aria-hidden="true" />
       </button>

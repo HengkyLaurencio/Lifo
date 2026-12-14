@@ -223,6 +223,7 @@ export function AssistantChat({ initial = "", compact = false }: { initial?: str
         )}
         <textarea
           aria-label="Message the Assistant"
+          enterKeyHint="send"
           rows={1}
           value={text}
           maxLength={4000}

@@ -185,6 +185,7 @@ export function TaskComposer({
           <Input
             ref={input}
             aria-label="New task"
+            enterKeyHint="done"
             placeholder="Add a task, e.g. Revise chapter 3 tomorrow 2pm"
             value={text}
             maxLength={600}

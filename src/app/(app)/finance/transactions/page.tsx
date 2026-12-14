@@ -112,7 +112,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
       >
         <label className="col-span-2 md:col-span-3 xl:col-span-1">
           <span className="sr-only">Search notes and categories</span>
-          <input type="search" name="q" defaultValue={f.q} placeholder="Search notes, payees and categories" className={field} />
+          <input type="search" enterKeyHint="search" name="q" defaultValue={f.q} placeholder="Search notes, payees and categories" className={field} />
         </label>
         <label>
           <span className="sr-only">Account</span>

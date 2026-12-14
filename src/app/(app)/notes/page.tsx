@@ -133,6 +133,7 @@ export default async function NotesPage({ searchParams }: PageProps<"/notes">) {
             <SearchIcon className="pointer-events-none absolute top-3 left-3.5 size-5 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
             <input
               type="search"
+              enterKeyHint="search"
               name="q"
               defaultValue={q}
               aria-label="Search notes"

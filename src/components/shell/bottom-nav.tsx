@@ -36,7 +36,7 @@ function BottomNavBar({ pathname }: { pathname: string }) {
     <nav
       aria-label="Main navigation"
       style={{ viewTransitionName: "bottom-nav" }}
-      className="isolate fixed inset-x-4 bottom-[calc(var(--space-4)+env(safe-area-inset-bottom))] z-40 flex h-16 items-center justify-around rounded-lg bg-inverse px-2 shadow-pop md:hidden"
+      className="hide-when-typing isolate fixed inset-x-4 bottom-[calc(var(--space-4)+env(safe-area-inset-bottom))] z-40 flex h-16 items-center justify-around rounded-lg bg-inverse px-2 shadow-pop md:hidden"
     >
       {/* the icon circle: 20px icon + 5px around */}
       <SlidingPill target="svg" pad={5} className="rounded-full bg-on-inverse" />

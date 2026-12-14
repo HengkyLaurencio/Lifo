@@ -397,7 +397,7 @@ function TaskSheet({
             {f.dueDate && f.repeat === "days" && (
               <label className="flex flex-col gap-1.5">
                 <span className={fieldLabel}>Every (days)</span>
-                <Input type="number" min={2} max={365} value={f.interval} onChange={(e) => set({ interval: Number(e.target.value) })} />
+                <Input type="number" inputMode="numeric" min={2} max={365} value={f.interval} onChange={(e) => set({ interval: Number(e.target.value) })} />
               </label>
             )}
           </div>

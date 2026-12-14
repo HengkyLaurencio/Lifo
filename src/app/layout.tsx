@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Plus_Jakarta_Sans } from "next/font/google";
 import { ThemeProvider } from "next-themes";
+import { KeyboardViewport } from "@/components/keyboard-viewport";
 import { ServiceWorkerRegister } from "@/components/sw-register";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
@@ -31,6 +32,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
+  // Android: the keyboard shrinks the layout, so bottom bars and sheets sit above it (iOS: KeyboardViewport)
+  interactiveWidget: "resizes-content",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#eef2f4" },
     { media: "(prefers-color-scheme: dark)", color: "#0f171b" },
@@ -45,6 +48,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           {children}
           <Toaster />
           <ServiceWorkerRegister />
+          <KeyboardViewport />
         </ThemeProvider>
       </body>
     </html>

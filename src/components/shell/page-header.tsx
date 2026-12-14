@@ -14,7 +14,7 @@ export async function PageHeader({ eyebrow, back, children }: { eyebrow: string;
   const unread = await unreadCount(userId)
   return (
     // sticky: search, notifications and the avatar stay in reach while the page scrolls
-    <header style={{ viewTransitionName: "page-header" }} className="sticky top-0 z-30 -mx-4 -mt-4 flex items-center gap-2 bg-canvas px-4 pt-3 pb-2 md:-mx-6 md:gap-3 md:-mt-6 md:px-6 md:pt-6">
+    <header style={{ viewTransitionName: "page-header" }} className="sticky top-(--vv-top) z-30 -mx-4 -mt-4 flex items-center gap-2 bg-canvas px-4 pt-3 pb-2 md:-mx-6 md:gap-3 md:-mt-6 md:px-6 md:pt-6">
       {back && (
         <Link href={back} aria-label="Back to Lifo" className="press grid size-9 flex-none place-items-center rounded-full md:hidden">
           <ArrowLeftIcon className="size-[18px]" strokeWidth={1.75} />

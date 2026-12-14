@@ -153,6 +153,7 @@ export function CommandPalette() {
             <SearchIcon className="size-5 text-ink-muted" aria-hidden="true" />
             <input
               autoFocus
+              enterKeyHint="go"
               role="combobox"
               aria-expanded
               aria-controls="palette-list"
