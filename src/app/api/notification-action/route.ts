@@ -1,5 +1,4 @@
 import { and, eq, isNotNull } from "drizzle-orm"
-import { after } from "next/server"
 import { withUser } from "@/db"
 import { notifications, subscriptions, userSettings } from "@/db/schema"
 import { readActionRef } from "@/lib/notify-action"
@@ -43,6 +42,6 @@ export async function POST(req: Request) {
     if (done.ok) await tx.update(notifications).set({ readAt: new Date() }).where(eq(notifications.id, n.id))
     return { ok: done.ok, status: done.ok ? 200 : 409 }
   })
-  if (r.ok) after(markActive) // a snooze queues a new reminder
+  if (r.ok) await markActive() // committed above; a snooze queues a new reminder
   return Response.json({ ok: r.ok }, { status: r.status })
 }
