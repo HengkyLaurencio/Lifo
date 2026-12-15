@@ -103,6 +103,8 @@ export const notifications = pgTable(
     scheduledFor: timestamp({ withTimezone: true }).notNull(),
     sentAt: timestamp({ withTimezone: true }),
     readAt: timestamp({ withTimezone: true }),
+    // pushes retried after a temporary failure on every device (429, 5xx, network)
+    attempts: smallint().notNull().default(0),
     ...timestamps,
   },
   (t) => [

@@ -1,0 +1,1 @@
+ALTER TABLE "notifications" ADD COLUMN "attempts" smallint DEFAULT 0 NOT NULL;

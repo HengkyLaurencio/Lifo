@@ -71,6 +71,13 @@
       "when": 1796977195414,
       "tag": "0009_tan_guardian",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797348223308,
+      "tag": "0010_new_sway",
+      "breakpoints": true
     }
   ]
 }

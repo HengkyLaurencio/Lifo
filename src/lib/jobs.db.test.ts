@@ -1,10 +1,13 @@
 // Jobs on a throwaway user: types turned off are never sent, quiet hours hold pushes, bills create
 // pending charges, and purge removes a deleted account with all its data. `pnpm test:db`.
 import { eq } from "drizzle-orm"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+import { sendNotification } from "web-push"
 import { db, withUser } from "@/db"
-import { categories, notifications, subscriptionCharges, subscriptions, transactions, users, userSettings, wallets } from "@/db/schema"
+import { categories, notifications, pushDevices, subscriptionCharges, subscriptions, transactions, users, userSettings, wallets } from "@/db/schema"
 import { purgeUser, runBills, runPurge, runSend } from "./jobs"
+
+vi.mock("web-push", () => ({ sendNotification: vi.fn() }))
 
 let u = ""
 const noon = new Date("2026-12-08T05:00:00Z") // 12:00 in Asia/Jakarta
@@ -57,6 +60,53 @@ describe("send job", () => {
     await runSend(new Date(night.getTime() + 8 * 3_600_000), [u]) // 07:00 next day
     r = await rows()
     expect(r[0].sentAt).not.toBeNull()
+  })
+})
+
+describe("send job: next due time and retries", () => {
+  const send = vi.mocked(sendNotification)
+  const clear = () => withUser(u, (tx) => tx.delete(notifications))
+  const task = async (at: Date) =>
+    (await withUser(u, (tx) => tx.insert(notifications).values({ userId: u, type: "task", title: "Pay rent", body: "Today", scheduledFor: at }).returning()))[0]
+  const failWith = (statusCode: number) => send.mockRejectedValue(Object.assign(new Error(`push ${statusCode}`), { statusCode }))
+
+  beforeAll(async () => {
+    Object.assign(process.env, { VAPID_SUBJECT: "mailto:test@test.invalid", NEXT_PUBLIC_VAPID_PUBLIC_KEY: "test", VAPID_PRIVATE_KEY: "test" })
+    await withUser(u, (tx) => tx.insert(pushDevices).values({ userId: u, endpoint: `https://push.test.invalid/${u}`, p256dh: "k", authKey: "a" }))
+  })
+
+  it("is the earliest future notification, else the next daily summary", async () => {
+    await clear()
+    expect((await runSend(noon, [u])).nextDue).toBe(Date.parse("2026-12-08T14:00:00Z")) // 21:00 WIB summary
+    const t = await task(new Date(noon.getTime() + 2 * 3_600_000))
+    expect((await runSend(noon, [u])).nextDue).toBe(t.scheduledFor.getTime())
+  })
+
+  it("is the end of quiet hours while a push is held", async () => {
+    await clear()
+    await task(new Date(night.getTime() - 60_000))
+    expect((await runSend(night, [u])).nextDue).toBe(Date.parse("2026-12-08T23:00:00Z")) // 06:00 WIB
+  })
+
+  it("retries a push that failed on every device for a temporary reason", async () => {
+    await clear()
+    failWith(503)
+    await task(new Date(noon.getTime() - 60_000))
+    expect((await runSend(noon, [u])).nextDue).toBe(noon.getTime())
+    const [n] = await rows()
+    expect(n.sentAt).toBeNull()
+    expect(n.attempts).toBe(1)
+  })
+
+  it("drops a device the browser unsubscribed, without retrying", async () => {
+    await clear()
+    failWith(410)
+    await task(new Date(noon.getTime() - 60_000))
+    await runSend(noon, [u])
+    const [n] = await rows()
+    expect(n.sentAt).not.toBeNull()
+    expect(n.attempts).toBe(0)
+    expect(await withUser(u, (tx) => tx.select().from(pushDevices))).toEqual([])
   })
 })
 

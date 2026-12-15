@@ -54,33 +54,52 @@ async function settingsOf(tx: Parameters<Parameters<typeof withUser>[1]>[0], use
   return s
 }
 
-/** Every minute: push due notifications (AC-10 types + quiet hours, AC-11). */
+/** Pushed with high urgency so phones in battery saver still deliver them on time. */
+const URGENT = new Set(["event", "task"])
+/** A push that failed on every device for a temporary reason (429, 5xx, network) is tried again, up to this many times. */
+const MAX_ATTEMPTS = 3
+const transient = (code: number | undefined) => code === undefined || code === 429 || code >= 500
+
+/** The next daily summary time, so the send gate wakes up for it (queueSummary runs inside this job). */
+function nextSummaryAt(s: typeof userSettings.$inferSelect, now: Date) {
+  if (s.notifyPrefs.summary === false) return Infinity
+  const time = s.dailySummaryTime.slice(0, 5)
+  const today = todayIn(s.timezone, now)
+  const at = zonedToUtc(today, time, s.timezone)
+  return (now < at ? at : zonedToUtc(addDays(today, 1), time, s.timezone)).getTime()
+}
+
+/**
+ * Every minute: push due notifications (AC-10 types + quiet hours, AC-11). `nextDue` (ms) is when
+ * something is due next, for the send gate; undefined = nothing scheduled.
+ */
 export async function runSend(now = new Date(), only?: string[]) {
   const vapid = {
-    subject: process.env.VAPID_SUBJECT ?? "mailto:lifo@example.com",
+    subject: process.env.VAPID_SUBJECT ?? "",
     publicKey: process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "",
     privateKey: process.env.VAPID_PRIVATE_KEY ?? "",
   }
   let pushed = 0
+  let nextDue = Infinity
   for (const u of await activeUsers(only)) {
     const batch = await withUser(u.id, async (tx) => {
       const s = await settingsOf(tx, u.id)
       if (!s) return null
       await queueSummary(tx, u.id, s, now)
+      const quiet = inQuietHours(timeIn(s.timezone, now), s.quietStart, s.quietEnd)
       const due = await tx
         .select()
         .from(notifications)
         .where(and(isNull(notifications.sentAt), lte(notifications.scheduledFor, now)))
         .orderBy(asc(notifications.scheduledFor))
         .limit(50)
-      if (!due.length) return null
 
       // types turned off are never sent (and never shown)
       const off = due.filter((n) => s.notifyPrefs[n.type] === false).map((n) => n.id)
       if (off.length) await tx.delete(notifications).where(inArray(notifications.id, off))
       let ready = due.filter((n) => s.notifyPrefs[n.type] !== false)
 
-      if (inQuietHours(timeIn(s.timezone, now), s.quietStart, s.quietEnd)) {
+      if (quiet && ready.length) {
         // wait for the end of quiet hours, except reminders for events that start before then
         const end = quietEndsAt(now, s.timezone, s.quietStart, s.quietEnd).getTime()
         const ids = ready.filter((n) => n.type === "event" && n.sourceId).map((n) => n.sourceId!)
@@ -91,30 +110,41 @@ export async function runSend(now = new Date(), only?: string[]) {
           (n) => n.type === "event" && mins.some((r) => r.eventId === n.sourceId && n.scheduledFor.getTime() + r.m * 60_000 < end),
         )
       }
-      if (!ready.length) return null
 
       // claim before pushing so overlapping runs never send twice
-      const claimed = await tx
-        .update(notifications)
-        .set({ sentAt: now })
-        .where(and(inArray(notifications.id, ready.map((n) => n.id)), isNull(notifications.sentAt)))
-        .returning()
-      const devices = await tx.select().from(pushDevices)
+      const claimed = ready.length
+        ? await tx
+            .update(notifications)
+            .set({ sentAt: now })
+            .where(and(inArray(notifications.id, ready.map((n) => n.id)), isNull(notifications.sentAt)))
+            .returning()
+        : []
       const fresh = claimed.filter((n) => now.getTime() - n.scheduledFor.getTime() < STALE_MS)
+      const devices = fresh.length ? await tx.select().from(pushDevices) : []
       // AC-22: "Open notes" on an event reminder goes to the event's first note
       const eventIds = fresh.filter((n) => n.sourceType === "events" && n.sourceId).map((n) => n.sourceId!)
       const eventNotes = eventIds.length
         ? await tx.select({ id: notes.id, eventId: notes.eventId }).from(notes).where(and(inArray(notes.eventId, eventIds), isNull(notes.deletedAt)))
         : []
-      return { claimed: fresh, devices, eventNotes }
+
+      // what is left: held by quiet hours (or past the batch limit) → their end (or now); else the earliest future one
+      const [left] = await tx
+        .select({ at: sql`min(${notifications.scheduledFor})`.mapWith(notifications.scheduledFor) })
+        .from(notifications)
+        .where(isNull(notifications.sentAt))
+      const leftAt = !left?.at ? Infinity : left.at > now ? left.at.getTime() : quiet ? quietEndsAt(now, s.timezone, s.quietStart, s.quietEnd).getTime() : now.getTime()
+      return { claimed: fresh, devices, eventNotes, next: Math.min(leftAt, nextSummaryAt(s, now)) }
     })
-    if (!batch?.claimed.length) continue
-    if (!batch.devices.length || !vapid.privateKey) {
-      console.error("push skipped", { user: u.id, devices: batch.devices.length, vapid: !!vapid.privateKey })
+    if (!batch) continue
+    nextDue = Math.min(nextDue, batch.next)
+    if (!batch.claimed.length) continue
+    if (!batch.devices.length || !vapid.privateKey || !vapid.subject) {
+      console.error("push skipped", { user: u.id, devices: batch.devices.length, vapid: !!vapid.privateKey, subject: !!vapid.subject })
       continue
     }
 
     const gone = new Set<string>()
+    const retry: string[] = []
     for (const n of batch.claimed) {
       const note = batch.eventNotes.find((x) => x.eventId === n.sourceId)
       const ref = actionRef(u.id, n.id)
@@ -126,25 +156,49 @@ export async function runSend(now = new Date(), only?: string[]) {
         ...(ref ? { ref, actions: pushActions(n.sourceType, !!note) } : {}),
         ...(note ? { notesUrl: `/notes/${note.id}` } : {}),
       })
+      const options = {
+        vapidDetails: vapid,
+        TTL: 3600,
+        urgency: URGENT.has(n.type) ? ("high" as const) : ("normal" as const),
+        // a newer summary replaces one the push service still holds
+        ...(n.type === "summary" ? { topic: "summary" } : {}),
+      }
+      let delivered = false
+      let temporary = false
       // all devices at once; notifications stay in order so a dropped device is skipped for the next one
       await Promise.all(
         batch.devices
           .filter((d) => !gone.has(d.id))
           .map(async (d) => {
             try {
-              await sendNotification({ endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.authKey } }, payload, { vapidDetails: vapid, TTL: 3600 })
+              await sendNotification({ endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.authKey } }, payload, options)
               pushed++
+              delivered = true
             } catch (e) {
               const code = (e as WebPushError).statusCode
               if (code === 404 || code === 410) gone.add(d.id) // the browser dropped the subscription
-              else console.error("push failed", { device: d.id, code, error: (e as Error).message })
+              else {
+                temporary ||= transient(code)
+                console.error("push failed", { device: d.id, code, error: (e as Error).message })
+              }
             }
           }),
       )
+      // retry only when no device got it, so nobody sees it twice
+      if (!delivered && temporary && n.attempts + 1 < MAX_ATTEMPTS) retry.push(n.id)
     }
-    if (gone.size) await withUser(u.id, (tx) => tx.delete(pushDevices).where(inArray(pushDevices.id, [...gone])))
+    if (gone.size || retry.length)
+      await withUser(u.id, async (tx) => {
+        if (gone.size) await tx.delete(pushDevices).where(inArray(pushDevices.id, [...gone]))
+        if (retry.length)
+          await tx
+            .update(notifications)
+            .set({ sentAt: null, attempts: sql`${notifications.attempts} + 1` })
+            .where(inArray(notifications.id, retry))
+      })
+    if (retry.length) nextDue = now.getTime()
   }
-  return { pushed }
+  return { pushed, nextDue: nextDue === Infinity ? undefined : nextDue }
 }
 
 /**

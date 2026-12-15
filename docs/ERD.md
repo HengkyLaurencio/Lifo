@@ -156,6 +156,7 @@ Revoked from Settings or on Forgot PIN = row deleted.
 | scheduled\_for | timestamptz | not null | When to send |
 | sent\_at | timestamptz | null |  |
 | read\_at | timestamptz | null |  |
+| attempts | smallint | not null default 0 | Retries after a push failed on every device for a temporary reason (429, 5xx, network); at most 3 sends |
 
 **allowed\_emails** — whitelist: only these Google emails can sign in (checked when a user or session is created). Not user-owned, no RLS. Managed by hand: `INSERT INTO allowed_emails (email) VALUES ('you@gmail.com');` in the Neon SQL console or `pnpm db:studio`. Removing an email blocks new sign-ins; to end open sessions too, `DELETE FROM sessions WHERE user_id = …`.
 
@@ -396,7 +397,7 @@ The balance is not stored; it is computed = `opening_balance` + Σ income − Σ
 
 **Scheduled jobs**
 
-1. **Every minute:** send `notifications` whose `scheduled_for` ≤ now and not yet sent, respecting quiet hours.
+1. **Every minute:** send `notifications` whose `scheduled_for` ≤ now and not yet sent, respecting quiet hours. A gate in Upstash Redis (`src/lib/send-gate.ts`) skips the database while nothing is due and nobody used the app since the last check, so Neon can scale to zero; without Redis the job always runs.
 2. **Every day at 12:05 AM per time zone:** create `subscription_charges` for bills entering the reminder window, schedule their notifications; mark overdue charges.
 3. **Every day at 3:00 AM:** permanently delete data in Trash > 30 days and accounts whose deletion was requested > 30 days ago.
 

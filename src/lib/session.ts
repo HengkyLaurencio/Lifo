@@ -2,11 +2,13 @@ import "server-only"
 import { eq } from "drizzle-orm"
 import { headers } from "next/headers"
 import { redirect } from "next/navigation"
+import { after } from "next/server"
 import { cache } from "react"
 import { db } from "@/db"
 import { passkeys, sessions, users } from "@/db/schema"
 import { lockState, PIN_REQUIRED_EVERY_MS } from "@/lib/pin"
 import { auth } from "@/lib/auth"
+import { markActive } from "@/lib/send-gate"
 import { recordUsageFor } from "@/lib/usage"
 
 /** Better Auth session + Lifo lock state. null = signed out. Cached per request. */
@@ -48,6 +50,9 @@ export async function markLocked(sessionId: string) {
   await db.update(sessions).set({ unlockedAt: null }).where(eq(sessions.id, sessionId))
 }
 
+/** Any page or action may create or move a notification: the send job looks again after the response. Once per request. */
+const noteActivity = cache(() => after(markActive))
+
 /**
  * Required in every layout/page/action that reads or writes user data.
  * Signed out → /sign-in, deleted account → /restore, no PIN yet → /create-pin, locked → /unlock.
@@ -59,6 +64,7 @@ export async function requireUnlocked() {
   if (a.state === "no-pin") redirect("/create-pin")
   if (a.state === "locked") redirect("/unlock")
   await touch(a)
+  noteActivity()
   return { userId: a.user.id, sessionId: a.session.id, user: a.user }
 }
 
