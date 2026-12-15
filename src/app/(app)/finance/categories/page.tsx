@@ -4,7 +4,7 @@ import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { withUser } from "@/db"
 import { categories } from "@/db/schema"
 import { requireUnlocked } from "@/lib/session"
-import { CategoryManager } from "../finance-client"
+import { CategoryManager } from "../categories"
 import { FinanceNav } from "../parts"
 
 // Every page reads the signed-in user's data on each request, so navigations wait on the server by design.

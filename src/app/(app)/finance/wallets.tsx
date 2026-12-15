@@ -1,0 +1,182 @@
+"use client"
+
+import { MoreHorizontalIcon, PlusIcon } from "lucide-react"
+import { useState, useTransition } from "react"
+import { toast } from "sonner"
+import { fieldLabel, select } from "@/components/form"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { Input } from "@/components/ui/input"
+import { formatIDR, groupDigits, parseAmount, WALLET_LABELS, WALLET_TYPES, type WalletType } from "@/lib/finance"
+import { cn } from "@/lib/utils"
+import { saveWallet, setWalletArchived } from "./actions"
+import { useAction } from "./finance-client"
+
+export type WalletView = {
+  id: string
+  name: string
+  type: WalletType
+  openingBalance: number
+  balance: number
+  archived: boolean
+  statementDay?: number | null
+  dueDay?: number | null
+}
+const ordinal = (n: number) => `${n}${[, "st", "nd", "rd"][(n % 100 >> 3) ^ 1 && n % 10] || "th"}`
+const dayOptions = Array.from({ length: 31 }, (_, i) => i + 1)
+
+function WalletForm({ wallet, onDone, submit }: { wallet?: WalletView; onDone?: () => void; submit: string }) {
+  const [name, setName] = useState(wallet?.name ?? "")
+  const [type, setType] = useState<WalletType>(wallet?.type ?? "bank")
+  const [opening, setOpening] = useState(wallet ? (wallet.openingBalance < 0 ? "-" : "") + groupDigits(Math.abs(wallet.openingBalance)) : "")
+  const [statementDay, setStatementDay] = useState(wallet?.statementDay ?? null)
+  const [dueDay, setDueDay] = useState(wallet?.dueDay ?? null)
+  const [error, setError] = useState<string>()
+  const [pending, start] = useTransition()
+  const value = (/^\s*[-−]/.test(opening) ? -1 : 1) * (parseAmount(opening) ?? 0)
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        start(async () => {
+          const r = await saveWallet(wallet?.id ?? null, { name, type, openingBalance: value, statementDay, dueDay })
+          if (!r.ok) return setError(r.error)
+          onDone?.()
+          toast.success(wallet ? "Account saved" : "Account added")
+        })
+      }}
+    >
+      <label className="flex flex-col gap-1.5">
+        <span className={fieldLabel}>Name</span>
+        <Input value={name} maxLength={50} placeholder="e.g. BCA, GoPay, Cash" onChange={(e) => setName(e.target.value)} />
+      </label>
+      <label className="flex flex-col gap-1.5">
+        <span className={fieldLabel}>Type</span>
+        <select className={select} value={type} onChange={(e) => setType(e.target.value as WalletType)}>
+          {WALLET_TYPES.map((t) => (
+            <option key={t} value={t}>
+              {WALLET_LABELS[t]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex flex-col gap-1.5">
+        <span className={fieldLabel}>{wallet ? "Opening balance" : "Current balance"}</span>
+        <Input
+          inputMode="numeric"
+          value={opening}
+          placeholder="0"
+          onChange={(e) => {
+            const neg = /^\s*[-−]/.test(e.target.value)
+            const n = parseAmount(e.target.value)
+            setOpening((neg ? "-" : "") + groupDigits(n))
+          }}
+        />
+        <span className="text-xs leading-4 text-ink-muted">In rupiah. Start with − for a credit card you owe.</span>
+      </label>
+      {type === "credit" && (
+        <div className="grid grid-cols-2 gap-3">
+          {(
+            [
+              ["Statement day", statementDay, setStatementDay],
+              ["Payment due day", dueDay, setDueDay],
+            ] as const
+          ).map(([text, v, setV]) => (
+            <label key={text} className="flex flex-col gap-1.5">
+              <span className={fieldLabel}>{text}</span>
+              <select className={select} value={v ?? ""} onChange={(e) => setV(e.target.value ? Number(e.target.value) : null)}>
+                <option value="">Not set</option>
+                {dayOptions.map((d) => (
+                  <option key={d} value={d}>
+                    {ordinal(d)} of the month
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </div>
+      )}
+      <p role="alert" className="min-h-4 text-xs text-negative">
+        {error}
+      </p>
+      <Button type="submit" variant="primary" className="self-end" disabled={pending || !name.trim()}>
+        {submit}
+      </Button>
+    </form>
+  )
+}
+
+/** AC-05 onboarding step: shown on Finance until the first account exists. */
+export function FirstWallet() {
+  return (
+    <section aria-labelledby="first-wallet" className="mx-auto flex w-full max-w-md flex-col gap-3 rounded-lg bg-surface p-5 shadow-card">
+      <h2 id="first-wallet" className="text-base leading-6 font-bold">
+        Add your first account
+      </h2>
+      <p className="text-sm leading-5 text-ink-muted">Where is your money now? Add a bank, e-wallet or cash with its balance today.</p>
+      <WalletForm submit="Add account" />
+    </section>
+  )
+}
+
+/** FN-01/04: accounts with their balance; negative balances in red. */
+export function WalletList({ wallets }: { wallets: WalletView[] }) {
+  const [editing, setEditing] = useState<WalletView | "new" | null>(null)
+  const [pending, run] = useAction()
+  const row = (w: WalletView) => (
+    <li key={w.id} className={cn("flex h-14 items-center gap-3", w.archived && "opacity-60")}>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[15px] leading-[22px] font-semibold">{w.name}</span>
+        <span className="block text-[13px] leading-[18px] text-ink-muted">
+          {WALLET_LABELS[w.type]}
+          {w.type === "credit" && w.dueDay ? ` · due the ${ordinal(w.dueDay)}` : ""}
+        </span>
+      </span>
+      <span className={cn("text-[15px] font-bold tabular-nums", w.balance < 0 && "text-negative")}>{formatIDR(w.balance)}</span>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`${w.name} options`} disabled={pending} />}>
+          <MoreHorizontalIcon />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className="w-44">
+          <DropdownMenuItem onClick={() => setEditing(w)}>Edit</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => run(() => setWalletArchived(w.id, !w.archived), w.archived ? "Account unarchived" : "Account archived")}>
+            {w.archived ? "Unarchive" : "Archive"}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </li>
+  )
+  const archived = wallets.filter((w) => w.archived)
+  return (
+    <section aria-labelledby="wallets-title" className="flex flex-col gap-1 rounded-lg bg-surface p-5 shadow-card">
+      <div className="flex items-center justify-between">
+        <h2 id="wallets-title" className="text-base leading-6 font-bold">
+          Accounts
+        </h2>
+        <Button variant="ghost" size="icon" aria-label="New account" onClick={() => setEditing("new")}>
+          <PlusIcon />
+        </Button>
+      </div>
+      <ul className="flex flex-col">{wallets.filter((w) => !w.archived).map(row)}</ul>
+      {archived.length > 0 && (
+        <>
+          <span className="mt-2 text-xs font-semibold tracking-[.04em] text-ink-muted uppercase">Archived</span>
+          <ul className="flex flex-col">{archived.map(row)}</ul>
+        </>
+      )}
+      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
+        <DialogContent>
+          <DialogTitle className="text-xl leading-7 font-bold">{editing === "new" ? "New account" : "Edit account"}</DialogTitle>
+          <WalletForm
+            key={editing === "new" ? "new" : editing?.id}
+            wallet={editing && editing !== "new" ? editing : undefined}
+            submit={editing === "new" ? "Add account" : "Save"}
+            onDone={() => setEditing(null)}
+          />
+        </DialogContent>
+      </Dialog>
+    </section>
+  )
+}

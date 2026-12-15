@@ -8,7 +8,7 @@ import { netWorthTrend, walletsWithBalance } from "@/lib/finance-db"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { cn } from "@/lib/utils"
-import { FirstWallet, WalletList } from "../finance-client"
+import { FirstWallet, WalletList } from "../wallets"
 import { Bars, FinanceNav } from "../parts"
 import { Pop } from "@/components/pop"
 

@@ -9,7 +9,7 @@ import { todayIn } from "@/lib/dates"
 import { goalSaved } from "@/lib/finance-db"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
-import { FirstWallet } from "../finance-client"
+import { FirstWallet } from "../wallets"
 import { FinanceNav } from "../parts"
 import { GoalRow, NewGoalButton } from "./goals-client"
 

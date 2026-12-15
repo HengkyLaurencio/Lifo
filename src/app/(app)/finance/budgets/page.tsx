@@ -8,7 +8,7 @@ import { addMonths, budgetProgress, formatIDR, formatMonth, monthOf } from "@/li
 import { spendingByCategory } from "@/lib/finance-db"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
-import { BudgetRow, CopyBudgetsButton } from "../finance-client"
+import { BudgetRow, CopyBudgetsButton } from "../budgets"
 import { FinanceNav } from "../parts"
 import { Pop } from "@/components/pop"
 
