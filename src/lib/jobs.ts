@@ -115,28 +115,33 @@ export async function runSend(now = new Date(), only?: string[]) {
     }
 
     const gone = new Set<string>()
-    for (const n of batch.claimed)
-      for (const d of batch.devices) {
-        if (gone.has(d.id)) continue
-        const note = batch.eventNotes.find((x) => x.eventId === n.sourceId)
-        const ref = actionRef(u.id, n.id)
-        const payload = JSON.stringify({
-          title: n.title,
-          body: stripMoney(n.body),
-          url: notificationHref(n.sourceType),
-          tag: n.id,
-          ...(ref ? { ref, actions: pushActions(n.sourceType, !!note) } : {}),
-          ...(note ? { notesUrl: `/notes/${note.id}` } : {}),
-        })
-        try {
-          await sendNotification({ endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.authKey } }, payload, { vapidDetails: vapid, TTL: 3600 })
-          pushed++
-        } catch (e) {
-          const code = (e as WebPushError).statusCode
-          if (code === 404 || code === 410) gone.add(d.id) // the browser dropped the subscription
-          else console.error("push failed", { device: d.id, code, error: (e as Error).message })
-        }
-      }
+    for (const n of batch.claimed) {
+      const note = batch.eventNotes.find((x) => x.eventId === n.sourceId)
+      const ref = actionRef(u.id, n.id)
+      const payload = JSON.stringify({
+        title: n.title,
+        body: stripMoney(n.body),
+        url: notificationHref(n.sourceType),
+        tag: n.id,
+        ...(ref ? { ref, actions: pushActions(n.sourceType, !!note) } : {}),
+        ...(note ? { notesUrl: `/notes/${note.id}` } : {}),
+      })
+      // all devices at once; notifications stay in order so a dropped device is skipped for the next one
+      await Promise.all(
+        batch.devices
+          .filter((d) => !gone.has(d.id))
+          .map(async (d) => {
+            try {
+              await sendNotification({ endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.authKey } }, payload, { vapidDetails: vapid, TTL: 3600 })
+              pushed++
+            } catch (e) {
+              const code = (e as WebPushError).statusCode
+              if (code === 404 || code === 410) gone.add(d.id) // the browser dropped the subscription
+              else console.error("push failed", { device: d.id, code, error: (e as Error).message })
+            }
+          }),
+      )
+    }
     if (gone.size) await withUser(u.id, (tx) => tx.delete(pushDevices).where(inArray(pushDevices.id, [...gone])))
   }
   return { pushed }
