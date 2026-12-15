@@ -1,8 +1,8 @@
 import { and, asc, desc, eq, getTableColumns, gte, isNull, lte, sql, type SQL } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 import type { Tx } from "@/db"
-import { categories, payees, transactionTemplates, transactions, wallets } from "@/db/schema"
-import { addMonths, monthEnd } from "./finance"
+import { budgets, categories, notifications, payees, transactionTemplates, transactions, wallets } from "@/db/schema"
+import { addMonths, crossedThreshold, formatMonth, monthEnd, monthOf } from "./finance"
 
 // "wallets"."id" is written out: drizzle renders ${wallets.id} unqualified, which the subquery would bind to t.id
 /** FN-04: opening balance + income − expenses − transfers out + transfers in (deleted transactions excluded). */
@@ -227,3 +227,32 @@ export const goalSaved = sql<number>`coalesce((
   select sum(case when t.to_wallet_id = "goals"."wallet_id" then t.amount when t.wallet_id = "goals"."wallet_id" then -t.amount else 0 end)
   from transactions t where t.goal_id = "goals"."id" and t.deleted_at is null
 ), 0)`.mapWith(Number)
+
+/** FN-11: run `write`; if it pushed an expense category past 80 % or 100 % of its budget, notify once. */
+export async function withBudgetAlert<T>(tx: Tx, userId: string, v: { type: string; categoryId: string | null; occurredOn: string }, write: () => Promise<T>) {
+  if (v.type !== "expense" || !v.categoryId) return write()
+  const month = monthOf(v.occurredOn)
+  const [b] = await tx
+    .select({ id: budgets.id, amount: budgets.amount, name: categories.name })
+    .from(budgets)
+    .innerJoin(categories, eq(categories.id, budgets.categoryId))
+    .where(and(eq(budgets.categoryId, v.categoryId), eq(budgets.month, month)))
+  if (!b) return write()
+  const before = await spentInCategory(tx, v.categoryId, month)
+  const result = await write()
+  const t = crossedThreshold(before, await spentInCategory(tx, v.categoryId, month), b.amount)
+  if (t)
+    await tx
+      .insert(notifications)
+      .values({
+        userId,
+        type: "budget",
+        sourceType: "budgets",
+        sourceId: b.id,
+        title: `${b.name} budget`,
+        body: t === 100 ? `${b.name} has used all of its ${formatMonth(month)} budget` : `${b.name} has used 80% of its ${formatMonth(month)} budget`,
+        scheduledFor: new Date(),
+      })
+      .onConflictDoNothing()
+  return result
+}

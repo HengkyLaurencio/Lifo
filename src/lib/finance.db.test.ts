@@ -1,9 +1,9 @@
 // FN-04 acceptance: balances = opening balance + transactions, after edits, deletes and transfers. `pnpm test:db`.
-import { eq } from "drizzle-orm"
+import { and, eq } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { db, withUser } from "@/db"
-import { categories, subscriptions, transactionSplits, transactions, users, wallets } from "@/db/schema"
-import { netWorthTrend, spendingByCategory, spendingByMonth, spentInCategory, walletsWithBalance } from "./finance-db"
+import { budgets, categories, notifications, subscriptions, transactionSplits, transactions, users, wallets } from "@/db/schema"
+import { netWorthTrend, spendingByCategory, spendingByMonth, spentInCategory, walletsWithBalance, withBudgetAlert } from "./finance-db"
 
 let u = ""
 const ids = { cash: "", bank: "", food: "", salary: "" }
@@ -99,6 +99,39 @@ describe("FN-24 splits", () => {
     expect(Object.fromEntries(byCat.map((c) => [c.name, c.amount]))).toEqual({ Food: 80_000, Transport: 20_000 })
     expect(food).toBe(80_000)
     expect(total).toBe(100_000)
+  })
+})
+
+describe("FN-11 budget alert with splits", () => {
+  // the same order as createTransaction: the split parts are saved inside `write`, before the "after" total
+  const splitExpense = (amount: number, parts: { categoryId: string; amount: number }[]) =>
+    withUser(u, (tx) => {
+      const row = { userId: u, walletId: ids.cash, type: "expense" as const, amount, categoryId: parts[0].categoryId, occurredOn: "2027-01-15" }
+      return withBudgetAlert(tx, u, row, async () => {
+        const [t] = await tx.insert(transactions).values(row).returning({ id: transactions.id })
+        await tx.insert(transactionSplits).values(parts.map((p) => ({ userId: u, transactionId: t.id, ...p })))
+      })
+    })
+  const alerts = (budgetId: string) =>
+    withUser(u, (tx) => tx.select({ body: notifications.body }).from(notifications).where(and(eq(notifications.type, "budget"), eq(notifications.sourceId, budgetId))))
+
+  it("counts only the first category's part, not the whole amount", async () => {
+    const [transport] = await withUser(u, (tx) => tx.insert(categories).values({ userId: u, name: "Taxi", kind: "expense" }).returning())
+    const [b] = await withUser(u, (tx) => tx.insert(budgets).values({ userId: u, categoryId: ids.food, month: "2027-01-01", amount: 50_000 }).returning())
+    // Food 10,000 of a 100,000 expense: 20 % of the Food budget, so no alert
+    await splitExpense(100_000, [
+      { categoryId: ids.food, amount: 10_000 },
+      { categoryId: transport.id, amount: 90_000 },
+    ])
+    expect(await alerts(b.id)).toEqual([])
+    // Food 35,000 more: 45,000 of 50,000 = 90 %, one 80 % alert
+    await splitExpense(40_000, [
+      { categoryId: ids.food, amount: 35_000 },
+      { categoryId: transport.id, amount: 5_000 },
+    ])
+    const sent = await alerts(b.id)
+    expect(sent).toHaveLength(1)
+    expect(sent[0].body).toMatch(/80%/)
   })
 })
 

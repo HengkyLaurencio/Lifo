@@ -8,7 +8,7 @@ import { budgets, categories, notifications, payees, transactionSplits, transact
 import { addMonths, CATEGORY_ICONS, crossedThreshold, formatMonth, monthOf, WALLET_TYPES } from "@/lib/finance"
 import { requireUnlocked } from "@/lib/session"
 import { firstIssue } from "@/lib/result"
-import { ownCategory, ownWallet, spentInCategory, upsertPayee } from "@/lib/finance-db"
+import { ownCategory, ownWallet, upsertPayee, withBudgetAlert } from "@/lib/finance-db"
 
 type Result = { ok: true } | { ok: false; error: string; field?: string }
 
@@ -108,35 +108,6 @@ async function saveExtras(tx: Tx, userId: string, id: string, v: z.output<typeof
   if (v.splits.length) await tx.insert(transactionSplits).values(v.splits.map((p) => ({ userId, transactionId: id, ...p })))
 }
 
-/** FN-11: run `write`; if it pushed an expense category past 80 % or 100 % of its budget, notify once. */
-async function withBudgetAlert<T>(tx: Tx, userId: string, v: { type: string; categoryId: string | null; occurredOn: string }, write: () => Promise<T>) {
-  if (v.type !== "expense" || !v.categoryId) return write()
-  const month = monthOf(v.occurredOn)
-  const [b] = await tx
-    .select({ id: budgets.id, amount: budgets.amount, name: categories.name })
-    .from(budgets)
-    .innerJoin(categories, eq(categories.id, budgets.categoryId))
-    .where(and(eq(budgets.categoryId, v.categoryId), eq(budgets.month, month)))
-  if (!b) return write()
-  const before = await spentInCategory(tx, v.categoryId, month)
-  const result = await write()
-  const t = crossedThreshold(before, await spentInCategory(tx, v.categoryId, month), b.amount)
-  if (t)
-    await tx
-      .insert(notifications)
-      .values({
-        userId,
-        type: "budget",
-        sourceType: "budgets",
-        sourceId: b.id,
-        title: `${b.name} budget`,
-        body: t === 100 ? `${b.name} has used all of its ${formatMonth(month)} budget` : `${b.name} has used 80% of its ${formatMonth(month)} budget`,
-        scheduledFor: new Date(),
-      })
-      .onConflictDoNothing()
-  return result
-}
-
 /** FN-02/08. `clientId` makes an offline replay idempotent. */
 export async function createTransaction(input: TransactionInput, clientId?: string): Promise<Result> {
   const { userId } = await requireUnlocked()
@@ -147,15 +118,16 @@ export async function createTransaction(input: TransactionInput, clientId?: stri
     const bad = await checkRefs(tx, v.data)
     if (bad) return { ok: false, error: bad }
     // shortcut: the budget alert looks at the first split part only; check every part if splits get common
-    const [t] = await withBudgetAlert(tx, userId, v.data.row, () =>
-      tx
+    // split parts are saved inside `write`, so the alert measures the spending after them
+    await withBudgetAlert(tx, userId, v.data.row, async () => {
+      const [t] = await tx
         .insert(transactions)
         .values({ id, userId, ...v.data.row })
         .onConflictDoNothing()
-        .returning({ id: transactions.id }),
-    )
-    // a replay of an already saved offline transaction inserts nothing
-    if (t) await saveExtras(tx, userId, t.id, v.data)
+        .returning({ id: transactions.id })
+      // a replay of an already saved offline transaction inserts nothing
+      if (t) await saveExtras(tx, userId, t.id, v.data)
+    })
     refresh()
     return { ok: true }
   })
@@ -168,15 +140,16 @@ export async function updateTransaction(id: string, input: TransactionInput): Pr
   return withUser(userId, async (tx) => {
     const bad = await checkRefs(tx, v.data)
     if (bad) return { ok: false, error: bad }
-    const [t] = await withBudgetAlert(tx, userId, v.data.row, () =>
-      tx
+    const t = await withBudgetAlert(tx, userId, v.data.row, async () => {
+      const [r] = await tx
         .update(transactions)
         .set(v.data.row)
         .where(and(eq(transactions.id, id), isNull(transactions.deletedAt)))
-        .returning({ id: transactions.id }),
-    )
+        .returning({ id: transactions.id })
+      if (r) await saveExtras(tx, userId, r.id, v.data)
+      return r
+    })
     if (!t) return { ok: false, error: "Transaction not found" }
-    await saveExtras(tx, userId, t.id, v.data)
     refresh()
     return { ok: true }
   })
