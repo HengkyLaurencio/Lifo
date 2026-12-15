@@ -6,13 +6,16 @@ import { expect, test } from "./fixtures"
 async function accounts(page: Page, second: string) {
   await page.goto("/finance/accounts")
   const first = page.getByPlaceholder("e.g. BCA, GoPay, Cash")
-  if (await first.isVisible().catch(() => false)) {
+  const list = page.getByRole("button", { name: "New account" })
+  // isVisible() does not wait: on a cold dev server it can check before the page is there
+  await expect(first.or(list).first()).toBeVisible()
+  if (await first.isVisible()) {
     await first.fill("Cash")
     await page.getByRole("button", { name: "Add account" }).click()
     await expect(first).toBeHidden()
   }
   if (!(await page.getByText(second, { exact: true }).first().isVisible().catch(() => false))) {
-    await page.getByRole("button", { name: "New account" }).click()
+    await list.click()
     await page.getByPlaceholder("e.g. BCA, GoPay, Cash").fill(second)
     await page.getByRole("button", { name: "Add account" }).click()
     await expect(page.getByText(second, { exact: true }).first()).toBeVisible()
@@ -21,7 +24,8 @@ async function accounts(page: Page, second: string) {
 
 test("the Finance menu reaches every section; the old Subscriptions URL redirects", async ({ page }, info) => {
   await page.goto("/subscriptions")
-  await expect(page).toHaveURL(/\/finance\/subscriptions$/)
+  // the redirect runs after the layout streams, so a cold dev server compiles the target first
+  await expect(page).toHaveURL(/\/finance\/subscriptions$/, { timeout: 30_000 })
   const nav = page.getByRole("navigation", { name: "Main navigation" }).filter({ visible: true })
   if (info.project.name === "mobile") {
     // phones: bottom tabs, Plan tabs, and the rest under More
