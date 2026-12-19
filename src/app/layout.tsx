@@ -1,22 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Bricolage_Grotesque, Plus_Jakarta_Sans } from "next/font/google";
+import { Figtree } from "next/font/google";
 import { ThemeProvider } from "next-themes";
 import { KeyboardViewport } from "@/components/keyboard-viewport";
 import { ServiceWorkerRegister } from "@/components/sw-register";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
-const jakarta = Plus_Jakarta_Sans({
-  variable: "--font-jakarta",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-});
-
-const bricolage = Bricolage_Grotesque({
-  variable: "--font-bricolage",
-  subsets: ["latin"],
-  weight: ["600", "700", "800"],
-});
+// variable font: one file for every weight from 300 to 600
+const figtree = Figtree({ variable: "--font-figtree", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "Lifo",
@@ -35,14 +26,14 @@ export const viewport: Viewport = {
   // Android: the keyboard shrinks the layout, so bottom bars and sheets sit above it (iOS: KeyboardViewport)
   interactiveWidget: "resizes-content",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#eef2f4" },
-    { media: "(prefers-color-scheme: dark)", color: "#0f171b" },
+    { media: "(prefers-color-scheme: light)", color: "#eef3f2" },
+    { media: "(prefers-color-scheme: dark)", color: "#0d1520" },
   ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" suppressHydrationWarning className={`${jakarta.variable} ${bricolage.variable} h-full`}>
+    <html lang="en" suppressHydrationWarning className={`${figtree.variable} h-full`}>
       <body className="min-h-full">
         <ThemeProvider attribute="data-theme" defaultTheme="system" enableSystem disableTransitionOnChange>
           {children}

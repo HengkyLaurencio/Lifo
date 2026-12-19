@@ -5,14 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Offline · Lifo</title>
     <style>
-      :root { color-scheme: light dark; --canvas: #eef2f4; --surface: #fff; --ink: #14202a; --muted: #5d6b75; --brand: #2f6f86; }
-      @media (prefers-color-scheme: dark) { :root { --canvas: #0f171b; --surface: #18232a; --ink: #eef3f6; --muted: #9aa8b1; --brand: #3a7d95; } }
+      :root { color-scheme: light dark; --canvas: #eef3f2; --surface: #fff; --ink: #10292a; --muted: #536769; --brand: #10292a; --on-brand: #fff; }
+      @media (prefers-color-scheme: dark) { :root { --canvas: #0d1520; --surface: #151f2c; --ink: #f3f5f8; --muted: #a9b4c3; --brand: #f3f5f8; --on-brand: #10182a; } }
       body { margin: 0; min-height: 100dvh; display: grid; place-items: center; background: var(--canvas); color: var(--ink); font: 15px/22px system-ui, sans-serif; }
-      main { background: var(--surface); border-radius: 20px; padding: 32px 24px; max-width: 320px; text-align: center; }
+      main { background: var(--surface); border-radius: 24px; padding: 32px 24px; max-width: 320px; text-align: center; }
       img { width: 56px; height: 56px; }
       h1 { font-size: 20px; line-height: 26px; margin: 16px 0 4px; }
       p { color: var(--muted); margin: 0 0 20px; }
-      button { border: 0; border-radius: 999px; background: var(--brand); color: #fff; font: 600 15px/22px system-ui, sans-serif; padding: 10px 20px; cursor: pointer; }
+      button { border: 0; border-radius: 999px; background: var(--brand); color: var(--on-brand); font: 600 15px/22px system-ui, sans-serif; min-height: 44px; padding: 10px 20px; cursor: pointer; }
     </style>
   </head>
   <body>

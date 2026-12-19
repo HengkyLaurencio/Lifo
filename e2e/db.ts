@@ -4,8 +4,10 @@ import { db } from "@/db"
 import { sessions, users } from "@/db/schema"
 import { seedUser } from "@/lib/seed"
 
-export const STATE = "e2e/.auth.json"
-export const USER_FILE = "e2e/.user.json"
+// E2E_RUN=a lets two runs share one dev server: each gets its own user and files
+const run = process.env.E2E_RUN ? `-${process.env.E2E_RUN}` : ""
+export const STATE = `e2e/.auth${run}.json`
+export const USER_FILE = `e2e/.user${run}.json`
 
 /** A test user with a PIN and an unlocked session; returns the signed Better Auth cookie value. */
 export async function createTestUser() {
@@ -15,7 +17,7 @@ export async function createTestUser() {
   const now = new Date()
   const [u] = await db
     .insert(users)
-    .values({ name: "E2E Tester", email: `e2e-${Date.now()}@test.invalid`, pinHash: "e2e-no-pin", pinSetAt: now, pinVerifiedAt: now, onboardedAt: now })
+    .values({ name: "E2E Tester", email: `e2e-${Date.now()}${run}@test.invalid`, pinHash: "e2e-no-pin", pinSetAt: now, pinVerifiedAt: now, onboardedAt: now })
     .returning({ id: users.id })
   await seedUser(u.id)
   const token = randomBytes(24).toString("base64url")

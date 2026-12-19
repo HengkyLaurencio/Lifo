@@ -6,10 +6,10 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* Fonts from next/font (layout.tsx) replace the family names in tokens.css */
+/* The font from next/font (layout.tsx) replaces the family name in tokens.css */
 :root {
-  --font-sans: var(--font-jakarta), system-ui, sans-serif;
-  --font-display: var(--font-bricolage), var(--font-jakarta), system-ui, sans-serif;
+  --font-sans: var(--font-figtree), system-ui, sans-serif;
+  --font-display: var(--font-figtree), system-ui, sans-serif;
 
   /* shadcn/ui → Lifo tokens; themes follow [data-theme] because everything is a var() */
   --background: var(--canvas);
@@ -30,25 +30,15 @@
   --border: var(--line);
   --input: var(--line-strong);
   --ring: var(--focus);
-  --chart-1: var(--brand-ink);
-  --chart-2: var(--brand);
-  --chart-3: var(--peach-ink);
-  --chart-4: var(--line-strong);
-  --chart-5: var(--line);
-  --sidebar: var(--inverse);
-  --sidebar-foreground: var(--on-inverse-muted);
-  --sidebar-primary: var(--on-inverse);
-  --sidebar-primary-foreground: var(--inverse);
-  --sidebar-accent: var(--on-inverse);
-  --sidebar-accent-foreground: var(--inverse);
-  --sidebar-border: transparent;
-  --sidebar-ring: var(--focus);
 }
 
 @theme inline {
-  --font-sans: var(--font-jakarta), system-ui, sans-serif;
-  --font-display: var(--font-bricolage), var(--font-jakarta), system-ui, sans-serif;
+  --font-sans: var(--font-figtree), system-ui, sans-serif;
+  --font-display: var(--font-figtree), system-ui, sans-serif;
   --font-heading: var(--font-display);
+  /* Horizon is light on weight: headings and buttons stop at 600, item titles at 500; big titles and amounts use font-light */
+  --font-weight-semibold: 500;
+  --font-weight-bold: 600;
 
   /* Lifo tokens as utilities: bg-canvas, text-ink, bg-brand-soft, text-peach-ink, … */
   --color-canvas: var(--canvas);
@@ -58,6 +48,7 @@
   --color-ink-muted: var(--ink-muted);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
+  --color-edge: var(--edge);
   --color-action: var(--action);
   --color-action-hover: var(--action-hover);
   --color-on-action: var(--on-action);
@@ -74,6 +65,15 @@
   --color-inverse: var(--inverse);
   --color-on-inverse: var(--on-inverse);
   --color-on-inverse-muted: var(--on-inverse-muted);
+  --color-inverse-line: var(--inverse-line);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-raised: var(--raised);
+  --color-raised-line: var(--raised-line);
+  --color-sky-ink: var(--sky-ink);
+  --color-sky-ink-muted: var(--sky-ink-muted);
   --color-positive: var(--positive);
   --color-negative: var(--negative);
   --color-on-negative: var(--on-negative);
@@ -97,21 +97,8 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
 
-  /* Radius tokens: sm 12 (input), md 18 (list row), lg 28 (card/sheet); xl+ = card */
+  /* Radius tokens: sm 12 (input), md 16 (inner block), lg 24 (card/sheet); xl+ = card */
   --radius-sm: var(--radius-sm);
   --radius-md: var(--radius-md);
   --radius-lg: var(--radius-lg);
@@ -187,6 +174,15 @@ html[data-typing] .hide-when-typing {
   }
 }
 
+/* grows the hit area of a small control to 44px without changing how it looks; the element needs a position (relative) */
+@utility tap {
+  &::after {
+    content: "";
+    position: absolute;
+    inset: min(0px, (100% - 44px) / 2);
+  }
+}
+
 /* key={value} on the element: replays only when the value changes */
 @utility value-pop {
   animation: value-pop 220ms ease-out;
@@ -241,23 +237,23 @@ html[data-typing] .hide-when-typing {
 ::view-transition-new(.vt-fade) {
   animation: 220ms ease-out both vt-fade-in;
 }
-/* Header, bottom nav, sidebar and tab groups (.live, set by SlidingPill) are shown live during a transition:
+/* Header, top and bottom nav and tab groups (.live, set by SlidingPill) are shown live during a transition:
    no frozen copy fading out next to the real thing, so their own pill slide stays clean. */
 ::view-transition-group(page-header),
 ::view-transition-group(bottom-nav),
-::view-transition-group(sidebar),
+::view-transition-group(top-nav),
 ::view-transition-group(.live) {
   z-index: 10;
 }
 ::view-transition-old(page-header),
 ::view-transition-old(bottom-nav),
-::view-transition-old(sidebar),
+::view-transition-old(top-nav),
 ::view-transition-old(.live) {
   display: none;
 }
 ::view-transition-new(page-header),
 ::view-transition-new(bottom-nav),
-::view-transition-new(sidebar),
+::view-transition-new(top-nav),
 ::view-transition-new(.live) {
   animation: none;
 }
