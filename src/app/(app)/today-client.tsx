@@ -59,7 +59,7 @@ export function MoneyCard({ m, masked }: { m: MoneySummary; masked: boolean }) {
             {hidden ? <EyeOffIcon className="size-4" strokeWidth={1.75} /> : <EyeIcon className="size-4" strokeWidth={1.75} />}
           </button>
         </p>
-        <p className="my-2 font-display text-[32px] leading-10 font-bold tracking-[-0.03em] tabular-nums"><Pop value={hidden ? "IDR ••••••" : formatIDR(m.total)} /></p>
+        <p className="my-2 font-display text-[32px] leading-10 font-light tracking-[-0.04em] tabular-nums"><Pop value={hidden ? "IDR ••••••" : formatIDR(m.total)} /></p>
         {m.delta != null && !hidden && (
           <span className="inline-flex items-center gap-1 rounded-full bg-orange px-2.5 py-[3px] text-[13px] leading-[18px] font-semibold text-on-orange">
             <Delta className="size-3.5" strokeWidth={2.25} aria-hidden="true" />
@@ -333,7 +333,7 @@ export function GettingStarted({ steps, sample }: { steps: { id: string; label: 
         <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2">
           {steps.map((s) => (
             <li key={s.id}>
-              <Link href={s.href} className="press flex min-h-10 items-center gap-2 rounded-sm text-sm font-semibold">
+              <Link href={s.href} className="press flex min-h-11 items-center gap-2 rounded-sm text-sm font-semibold">
                 {s.done ? (
                   <CheckCircle2Icon className="size-5 text-positive" aria-label="Done" />
                 ) : (

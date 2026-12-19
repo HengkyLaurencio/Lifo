@@ -145,7 +145,7 @@ export function ChangePin() {
     <Dialog open={open} onOpenChange={(o) => (setOpen(o), o || reset())}>
       <DialogTrigger render={<Button className="self-start" />}>Change PIN</DialogTrigger>
       <DialogContent className="flex flex-col items-center gap-5 text-center">
-        <DialogTitle className="font-display text-2xl font-bold tracking-[-0.02em]">{title}</DialogTitle>
+        <DialogTitle className="font-display text-2xl font-light tracking-[-0.02em]">{title}</DialogTitle>
         <DialogDescription className="text-sm text-ink-muted">The PIN must be typed; biometrics are not accepted here.</DialogDescription>
         <PinInput key={step} label={title} value={value} onChange={setValue} onComplete={submit} error={error} disabled={pending} />
       </DialogContent>

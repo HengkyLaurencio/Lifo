@@ -421,7 +421,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
             <TargetIcon className="size-4" strokeWidth={1.75} aria-hidden="true" />
             This week&apos;s goal
           </p>
-          <h2 className="mt-2 mb-1 pr-12 font-display text-xl leading-7 font-bold tracking-[-0.02em]">{goal.title}</h2>
+          <h2 className="mt-2 mb-1 pr-12 font-display text-xl leading-7 font-light tracking-[-0.02em]">{goal.title}</h2>
           <p className="text-sm leading-5">{goal.sub}</p>
           <div className="mt-4 flex items-center gap-3 text-[13px] font-bold tabular-nums">
             <div
@@ -487,7 +487,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
   return (
     <>
       <PageHeader eyebrow={formatLongDate(now, tz)}>
-        <h1 className="mt-0.5 font-display text-[24px] leading-[30px] font-bold tracking-[-0.03em] md:text-[40px] md:leading-[44px]">
+        <h1 className="mt-0.5 font-display text-[24px] leading-[30px] font-light tracking-[-0.03em] md:text-[40px] md:leading-[44px]">
           {greeting(hourIn(now, tz))},{" "}
           <span className="rounded-full bg-peach px-[.2em] text-on-peach [box-decoration-break:clone]">{name}</span>
         </h1>
@@ -569,7 +569,7 @@ function WeeklySummary({ done, donePrev, spent, spentPrev }: { done: number; don
         {rows.map((r) => (
           <div key={r.label} className="flex flex-col gap-1">
             <dt className="text-[13px] leading-[18px] font-medium text-ink-muted">{r.label}</dt>
-            <dd className="font-display text-[22px] leading-7 font-bold tracking-[-0.02em] tabular-nums">{r.value}</dd>
+            <dd className="font-display text-[22px] leading-7 font-light tracking-[-0.02em] tabular-nums">{r.value}</dd>
             <dd className="text-[13px] text-ink-muted">
               {r.change ? (
                 <span

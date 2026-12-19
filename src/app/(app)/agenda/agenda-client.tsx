@@ -76,7 +76,7 @@ const DURATIONS = [
   [120, "2 hours"],
 ] as const
 const pill =
-  "h-9 flex-1 rounded-full px-2 text-sm font-semibold whitespace-nowrap text-ink-muted transition-colors duration-150 aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-card"
+  "tap relative h-9 flex-1 rounded-full px-2 text-sm font-semibold whitespace-nowrap text-ink-muted transition-colors duration-150 aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-card"
 const FREQ_LABELS: [Freq, string][] = [
   ["none", "Does not repeat"],
   ["daily", "Every day"],
@@ -657,7 +657,7 @@ function EventNotes({ event }: { event: EventView }) {
         <ul className="flex flex-col gap-1" aria-label="Linked notes">
           {event.notes.map((n) => (
             <li key={n.id}>
-              <Link href={`/notes/${n.id}`} className="flex min-h-10 items-center rounded-sm text-sm font-semibold text-brand-ink hover:underline">
+              <Link href={`/notes/${n.id}`} className="flex min-h-11 items-center rounded-sm text-sm font-semibold text-brand-ink hover:underline">
                 <span className="truncate">{n.title}</span>
               </Link>
             </li>

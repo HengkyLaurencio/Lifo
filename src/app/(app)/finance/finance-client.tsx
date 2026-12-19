@@ -77,7 +77,7 @@ export type TxView = {
 type Result = { ok: boolean; error?: string }
 
 const choice =
-  "inline-flex h-10 items-center gap-2 rounded-full border border-line pr-3.5 pl-1 text-sm font-semibold text-ink-muted transition-colors duration-150 hover:bg-sunken aria-pressed:border-action aria-pressed:bg-brand-soft aria-pressed:text-brand-ink"
+  "inline-flex h-11 items-center gap-2 rounded-full border border-line pr-3.5 pl-1 text-sm font-semibold text-ink-muted transition-colors duration-150 hover:bg-sunken aria-pressed:border-action aria-pressed:bg-brand-soft aria-pressed:text-brand-ink"
 
 /** Keeps the run-then-toast boilerplate in one place. */
 export function useAction() {
@@ -133,7 +133,7 @@ export function AmountInput({
       <label className="flex flex-col items-center gap-1">
         <span className={fieldLabel}>{label}</span>
         <span className="flex items-baseline gap-2">
-          <span className="font-display text-xl font-bold text-ink-muted">IDR</span>
+          <span className="font-display text-xl font-light text-ink-muted">IDR</span>
           <input
             inputMode="decimal"
             autoComplete="off"
@@ -142,7 +142,7 @@ export function AmountInput({
             aria-invalid={!!error || (expression && value === null)}
             aria-describedby="amount-result"
             onChange={(e) => change(e.target.value)}
-            className="field-sizing-content max-w-[260px] min-w-[1ch] bg-transparent font-display text-[36px] leading-10 font-bold tracking-[-0.03em] tabular-nums outline-none placeholder:text-ink-muted"
+            className="field-sizing-content max-w-[260px] min-w-[1ch] bg-transparent font-display text-[36px] leading-10 font-light tracking-[-0.04em] tabular-nums outline-none placeholder:text-ink-muted"
           />
         </span>
       </label>
@@ -156,7 +156,7 @@ export function AmountInput({
             type="button"
             aria-label={name}
             onClick={() => change(text + (k === "000" ? "000" : k))}
-            className="h-9 min-w-11 rounded-full bg-surface px-3 text-sm font-semibold text-ink shadow-card"
+            className="tap relative h-9 min-w-11 rounded-full bg-surface px-3 text-sm font-semibold text-ink shadow-card"
           >
             {k}
           </button>
@@ -374,7 +374,7 @@ export function TransactionSheet({
             <div role="group" aria-label="Templates" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
               {options.templates.map((t) => (
                 <span key={t.id} className="flex flex-none items-center rounded-full bg-sunken">
-                  <button type="button" onClick={() => applyTemplate(t)} className="h-9 pr-1 pl-3.5 text-sm font-semibold whitespace-nowrap">
+                  <button type="button" onClick={() => applyTemplate(t)} className="h-11 pr-1 pl-3.5 text-sm font-semibold whitespace-nowrap">
                     {t.name}
                     {t.amount ? <span className="ml-1.5 font-medium text-ink-muted tabular-nums">{groupDigits(t.amount)}</span> : null}
                   </button>
@@ -382,7 +382,7 @@ export function TransactionSheet({
                     type="button"
                     aria-label={`Delete template ${t.name}`}
                     onClick={() => start(async () => void (await deleteTemplate(t.id)))}
-                    className="grid size-9 place-items-center rounded-full text-ink-muted hover:text-ink"
+                    className="grid size-11 place-items-center rounded-full text-ink-muted hover:text-ink"
                   >
                     <XIcon className="size-3.5" />
                   </button>

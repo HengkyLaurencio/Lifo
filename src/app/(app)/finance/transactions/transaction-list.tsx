@@ -49,7 +49,7 @@ export function TransactionList({ groups, options, today }: { groups: [string, T
             <Button variant="ghost" size="sm" onClick={() => setPicked(picked.size === all.length ? new Set() : new Set(all.map((t) => t.id)))}>
               {picked.size === all.length ? "Select none" : "Select all"}
             </Button>
-            <select aria-label="Move to category" className={`${select} h-9 w-auto`} value={category} onChange={(e) => setCategory(e.target.value)}>
+            <select aria-label="Move to category" className={`${select} w-auto`} value={category} onChange={(e) => setCategory(e.target.value)}>
               <option value="">Move to category…</option>
               {options.categories.map((c) => (
                 <option key={c.id} value={c.id}>

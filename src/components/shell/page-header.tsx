@@ -48,5 +48,5 @@ export async function PageHeader({ eyebrow, back, children }: { eyebrow: string;
 }
 
 export function PageTitle({ children }: { children: React.ReactNode }) {
-  return <h1 className="mt-0.5 font-display text-[24px] leading-[28px] font-bold md:text-[30px] md:leading-[34px] tracking-[-0.03em]">{children}</h1>
+  return <h1 className="mt-0.5 font-display text-[24px] leading-[28px] font-light md:text-[30px] md:leading-[34px] tracking-[-0.03em]">{children}</h1>
 }

@@ -179,7 +179,7 @@ export function NoteEditor({
       toast("Note moved to Trash", { duration: 5000, action: { label: "Undo", onClick: () => void setNoteDeleted(id, false) } })
     })
 
-  const tool = "size-10"
+  const tool = "size-11"
   return (
     <article className="mx-auto flex w-full max-w-3xl flex-col gap-4">
       <div className="flex items-center gap-2">
@@ -218,7 +218,7 @@ export function NoteEditor({
           maxLength={500}
           readOnly={mode === "preview"}
           onChange={(e) => change({ ...f, title: e.target.value })}
-          className="bg-transparent font-display text-[24px] leading-8 font-bold tracking-[-0.02em] outline-none placeholder:text-ink-muted"
+          className="bg-transparent font-display text-[24px] leading-8 font-light tracking-[-0.02em] outline-none placeholder:text-ink-muted"
         />
         <div className="flex flex-wrap items-center justify-between gap-2 border-y border-line py-2">
           <div role="toolbar" aria-label="Formatting" className={cn("flex min-w-0 flex-wrap gap-1", mode === "preview" && "invisible")}>
@@ -302,7 +302,7 @@ export function NoteEditor({
                   change({ ...f, body: NOTE_TEMPLATES[t] })
                   area.current?.focus()
                 }}
-                className="h-8 rounded-full bg-sunken px-3 text-xs font-semibold text-ink-muted capitalize hover:text-ink"
+                className="tap relative h-8 rounded-full bg-sunken px-3 text-xs font-semibold text-ink-muted capitalize hover:text-ink"
               >
                 {t}
               </button>
@@ -348,7 +348,7 @@ export function NoteEditor({
       {event && (
         <Link
           href={`/agenda?date=${event.date}`}
-          className="flex min-h-10 items-center gap-2 self-start rounded-full bg-brand-soft px-4 text-sm font-semibold text-brand-ink"
+          className="flex min-h-11 items-center gap-2 self-start rounded-full bg-brand-soft px-4 text-sm font-semibold text-brand-ink"
         >
           <CalendarDaysIcon className="size-4" aria-hidden="true" /> {event.title} · {event.label}
         </Link>

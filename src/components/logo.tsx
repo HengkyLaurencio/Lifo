@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils"
 
-/** Lifo mark: teal square, white L, orange dot. */
+/** Lifo mark: deep green square, white L, orange sun. */
 export function LogoMark({ size = 30, className }: { size?: number; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true" className={cn("block flex-none", className)}>
@@ -16,7 +16,7 @@ export function Logo({ className, markSize = 30 }: { className?: string; markSiz
   return (
     <span aria-label="Lifo" role="img" className={cn("flex items-center gap-2 text-ink", className)}>
       <LogoMark size={markSize} />
-      <span aria-hidden="true" className="font-display text-2xl leading-7 font-extrabold tracking-[-0.04em]">
+      <span aria-hidden="true" className="font-display text-[26px] leading-7 font-bold tracking-[-0.04em]">
         l
         <span className="relative after:absolute after:top-[.13em] after:left-1/2 after:size-[.2em] after:-translate-x-1/2 after:rounded-full after:bg-orange">
           ı

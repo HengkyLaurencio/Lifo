@@ -30,7 +30,7 @@ export default function SignInPage({ searchParams }: PageProps<"/sign-in">) {
   return (
     <>
       <div className="flex flex-col gap-2">
-        <h1 className="font-display text-[30px] leading-[34px] font-bold tracking-[-0.03em]">Sign in to Lifo</h1>
+        <h1 className="font-display text-[30px] leading-[34px] font-light tracking-[-0.04em]">Sign in to Lifo</h1>
         <p className="text-sm text-ink-muted">Tasks, agenda, money, subscriptions and notes on one screen.</p>
       </div>
       <Suspense>

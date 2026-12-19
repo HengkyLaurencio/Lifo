@@ -124,7 +124,7 @@ export function CreatePinFlow() {
 function Heading({ title, text }: { title: string; text: string }) {
   return (
     <div className="flex flex-col gap-2">
-      <h1 className="font-display text-[30px] leading-[34px] font-bold tracking-[-0.03em]">{title}</h1>
+      <h1 className="font-display text-[30px] leading-[34px] font-light tracking-[-0.04em]">{title}</h1>
       <p className="text-sm text-ink-muted">{text}</p>
     </div>
   )

@@ -75,7 +75,7 @@ export default async function FinancePage({ searchParams }: PageProps<"/finance"
               <WalletIcon className="size-4" strokeWidth={1.75} aria-hidden="true" />
               Total balance
             </p>
-            <p className="my-2 font-display text-[36px] leading-10 font-bold tracking-[-0.03em] tabular-nums">
+            <p className="my-2 font-display text-[36px] leading-10 font-light tracking-[-0.04em] tabular-nums">
               <Pop value={formatIDR(total)} />
             </p>
             <p className="text-[13px] leading-[18px] text-on-inverse-muted">

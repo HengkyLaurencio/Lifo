@@ -159,7 +159,7 @@ export function TaskRow({
         aria-checked={done}
         aria-label={`Done: ${task.title}`}
         onClick={toggle}
-        className="relative grid size-6 flex-none place-items-center rounded-full border-2 border-line-strong text-transparent press [&>svg]:scale-50 [&>svg]:transition-[scale] [&>svg]:duration-200 aria-checked:[&>svg]:scale-100 after:absolute after:-inset-2 aria-checked:border-action aria-checked:bg-action aria-checked:text-on-action"
+        className="relative grid size-6 flex-none place-items-center rounded-full border-2 border-line-strong text-transparent press [&>svg]:scale-50 [&>svg]:transition-[scale] [&>svg]:duration-200 aria-checked:[&>svg]:scale-100 after:absolute after:-inset-3 aria-checked:border-action aria-checked:bg-action aria-checked:text-on-action"
       >
         <CheckIcon className="size-3.5" strokeWidth={2.5} />
       </button>
@@ -471,7 +471,7 @@ export function ViewNav({
   const active = lists.filter((l) => !l.archived)
   const archived = lists.filter((l) => l.archived)
   const link =
-    "flex h-10 items-center rounded-md px-3 text-sm font-semibold text-ink-muted transition-colors duration-150 hover:bg-sunken hover:text-ink aria-[current=page]:text-brand-ink aria-[current=page]:hover:bg-transparent"
+    "flex h-11 items-center rounded-sm px-3 text-sm font-semibold text-ink-muted transition-colors duration-150 hover:bg-sunken hover:text-ink aria-[current=page]:text-brand-ink aria-[current=page]:hover:bg-transparent"
   const item = (href: string, label: string) => (
     <Link key={href} href={`/todo?${href}`} data-tab aria-current={href === value ? "page" : undefined} className={link}>
       <span className="truncate">{label}</span>
@@ -683,7 +683,7 @@ function Subtasks({ task }: { task: TaskView }) {
       {task.subtasks.length > 0 && (
         <ul className="flex flex-col gap-1" aria-label="Subtasks">
           {task.subtasks.map((t) => (
-            <li key={t.id} className="flex min-h-10 items-center gap-3">
+            <li key={t.id} className="flex min-h-11 items-center gap-3">
               <button
                 type="button"
                 role="checkbox"
@@ -847,7 +847,7 @@ export function SortableTasks({
               <button
                 type="button"
                 aria-label={`Reorder ${t.title}. Use the up and down arrow keys.`}
-                className="-ml-2 grid size-10 flex-none cursor-grab touch-none place-items-center rounded-md text-ink-muted hover:bg-sunken active:cursor-grabbing"
+                className="-ml-2 grid size-11 flex-none cursor-grab touch-none place-items-center rounded-md text-ink-muted hover:bg-sunken active:cursor-grabbing"
                 onPointerDown={(e) => {
                   e.preventDefault()
                   e.currentTarget.setPointerCapture(e.pointerId)

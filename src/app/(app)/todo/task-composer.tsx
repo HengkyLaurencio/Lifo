@@ -39,7 +39,7 @@ const REPEATS: [RepeatFields["repeat"], string][] = [
   ["monthly", "Monthly"],
 ]
 const chip =
-  "inline-flex h-9 max-w-full items-center gap-1.5 rounded-full bg-sunken px-3 text-sm font-semibold whitespace-nowrap text-ink-muted transition-colors duration-150 hover:text-ink data-[set=true]:bg-brand-soft data-[set=true]:text-brand-ink"
+  "tap relative inline-flex h-9 max-w-full items-center gap-1.5 rounded-full bg-sunken px-3 text-sm font-semibold whitespace-nowrap text-ink-muted transition-colors duration-150 hover:text-ink data-[set=true]:bg-brand-soft data-[set=true]:text-brand-ink"
 
 // A chip's value: undefined = follow the text, null = cleared
 type Overrides = {
@@ -352,7 +352,7 @@ export function TaskComposer({
               <button
                 type="button"
                 onClick={() => removeToken(t)}
-                className="inline-flex h-7 items-center gap-1 rounded-full bg-brand-soft px-2.5 text-xs font-semibold text-brand-ink"
+                className="tap relative inline-flex h-7 items-center gap-1 rounded-full bg-brand-soft px-2.5 text-xs font-semibold text-brand-ink"
                 aria-label={`Remove “${t.text}”`}
               >
                 {t.text}

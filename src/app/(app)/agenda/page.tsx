@@ -158,7 +158,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
                 href={href}
                 data-tab
                 aria-current={(v === "month") === month ? "page" : undefined}
-                className="flex h-9 items-center rounded-full px-4 text-sm font-semibold text-ink-muted transition-colors duration-300 aria-[current=page]:text-ink"
+                className="tap relative flex h-9 items-center rounded-full px-4 text-sm font-semibold text-ink-muted transition-colors duration-300 aria-[current=page]:text-ink"
               >
                 {label}
               </Link>
@@ -231,7 +231,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
               <ul className="flex flex-col gap-1" aria-label="Also due">
                 {dueTasks.map((t) => (
                   <li key={t.id}>
-                    <Link href="/todo?view=upcoming" className="flex min-h-10 items-center gap-3 rounded-sm text-sm hover:bg-sunken">
+                    <Link href="/todo?view=upcoming" className="flex min-h-11 items-center gap-3 rounded-sm text-sm hover:bg-sunken">
                       <CheckSquareIcon className="size-[18px] flex-none text-brand-ink" aria-hidden="true" />
                       <span className="min-w-0 flex-1 truncate font-semibold">{t.title}</span>
                       <span className="text-[13px] text-ink-muted">{t.dueTime ? formatTime(t.dueTime) : "Any time"}</span>
@@ -240,7 +240,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
                 ))}
                 {bills.map((b) => (
                   <li key={b.id}>
-                    <Link href="/finance/subscriptions" className="flex min-h-10 items-center gap-3 rounded-sm text-sm hover:bg-sunken">
+                    <Link href="/finance/subscriptions" className="flex min-h-11 items-center gap-3 rounded-sm text-sm hover:bg-sunken">
                       <RepeatIcon className="size-[18px] flex-none text-peach-ink" aria-hidden="true" />
                       <span className="min-w-0 flex-1 truncate font-semibold">{b.name}</span>
                       <span className="text-[13px] text-ink-muted tabular-nums">{formatIDR(b.amount)}</span>

@@ -58,7 +58,7 @@ export function DetailAmount({ children, tone }: { children: React.ReactNode; to
   return (
     <p
       className={
-        "font-display text-[32px] leading-10 font-bold tracking-[-0.02em] tabular-nums " +
+        "font-display text-[32px] leading-10 font-light tracking-[-0.04em] tabular-nums " +
         (tone === "positive" ? "text-positive" : tone === "negative" ? "text-negative" : "")
       }
     >

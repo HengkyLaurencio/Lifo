@@ -67,7 +67,7 @@ export default async function AccountsPage() {
               <LandmarkIcon className="size-4" strokeWidth={1.75} aria-hidden="true" />
               Net worth
             </p>
-            <p className="font-display text-[36px] leading-10 font-bold tracking-[-0.03em] tabular-nums"><Pop value={formatIDR(assets - owed)} /></p>
+            <p className="font-display text-[36px] leading-10 font-light tracking-[-0.04em] tabular-nums"><Pop value={formatIDR(assets - owed)} /></p>
             <div className="grid grid-cols-2 gap-3">
               <div className={stat}>
                 <span className={cn(label, "text-on-inverse-muted")}>You have</span>

@@ -9,7 +9,7 @@ function Switch({ className, ...props }: SwitchPrimitive.Root.Props) {
     <SwitchPrimitive.Root
       data-slot="switch"
       className={cn(
-        "peer relative inline-flex h-[26px] w-11 shrink-0 items-center rounded-full p-[3px] transition-colors duration-150 after:absolute after:-inset-x-1 after:-inset-y-2 data-checked:bg-action data-unchecked:bg-line-strong data-disabled:cursor-not-allowed data-disabled:opacity-45",
+        "peer relative inline-flex h-[26px] w-11 shrink-0 items-center rounded-full p-[3px] transition-colors duration-150 after:absolute after:-inset-x-1 after:-inset-y-[9px] data-checked:bg-action data-unchecked:bg-line-strong data-disabled:cursor-not-allowed data-disabled:opacity-45",
         className
       )}
       {...props}

@@ -376,7 +376,7 @@ function SubscriptionSheet({
               {sub.history.map((c) => {
                 const late = c.status === "pending" && daysBetween(c.dueDate, today) > OVERDUE_AFTER_DAYS
                 return (
-                  <li key={c.dueDate} className="flex min-h-10 items-center gap-3 text-sm">
+                  <li key={c.dueDate} className="flex min-h-11 items-center gap-3 text-sm">
                     <span className="flex-1 font-semibold">{formatDue(c.dueDate, null, today)}</span>
                     <span className="tabular-nums">{formatIDR(c.amount)}</span>
                     <span
