@@ -8,7 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/",
     scope: "/",
     display: "standalone",
-    background_color: "#123638",
+    background_color: "#f7efe2",
     theme_color: "#123638",
     // AC-21: long-press the app icon; QuickAdd opens the form from ?add=
     shortcuts: [
