@@ -7,7 +7,7 @@ import { ViewTransition } from "react"
 export default function Template({ children }: { children: React.ReactNode }) {
   return (
     <ViewTransition enter="vt-page-in" exit="vt-page-out" update="vt-fade" default="none">
-      <div className="flex flex-1 flex-col gap-4 md:gap-6">{children}</div>
+      <div className="flex flex-1 flex-col gap-4">{children}</div>
     </ViewTransition>
   )
 }

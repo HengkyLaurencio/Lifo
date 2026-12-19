@@ -24,7 +24,7 @@ const SHORTCUTS = [
   ["?", "This list"],
 ] as const
 
-/** The header's "Search or jump…" pill opens the palette with this window event. */
+/** The search buttons open the palette with this window event. */
 export const OPEN_PALETTE = "lifo:palette"
 export function PaletteButton(props: Omit<React.ComponentProps<"button">, "type" | "onClick">) {
   return <button type="button" onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE))} {...props} />

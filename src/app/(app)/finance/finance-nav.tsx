@@ -13,7 +13,7 @@ const PLAN_TABS = FINANCE_PLAN.map((n) => [n.href, n.href === "/finance/subscrip
 
 /**
  * The Finance header row: month switcher (pages that read `?month=` pass `month`), "New transaction"
- * (QuickAdd's TransactionSheet), and Budgets / Bills / Goals tabs on the Plan pages.
+ * (QuickAdd's TransactionSheet), and Budgets / Bills / Goals tabs on the Plan pages (phones; the top nav lists them on desktop).
  */
 export function FinanceNav({ current, month }: { current: string; month?: string }) {
   const router = useRouter()
@@ -48,7 +48,7 @@ export function FinanceNav({ current, month }: { current: string; month?: string
           <PlusIcon /> New transaction
         </Button>
       </div>
-      {plan && <Segmented label="Plan" options={PLAN_TABS} value={current} onChange={(href) => router.push(href)} className="self-start" />}
+      {plan && <Segmented label="Plan" options={PLAN_TABS} value={current} onChange={(href) => router.push(href)} className="self-start md:hidden" />}
     </div>
   )
 }

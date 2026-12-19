@@ -4,6 +4,8 @@
 /* Design tokens: colors (light/dark), typography, spacing, radius, shadows */
 @import "./tokens.css";
 
+/* inside a page with the Horizon scenery (Today) */
+@custom-variant on-sky (&:is(body:has([data-sky]) *));
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* The font from next/font (layout.tsx) replaces the family name in tokens.css */
@@ -152,6 +154,9 @@ html[data-typing] .hide-when-typing {
   body {
     @apply bg-canvas text-ink;
   }
+  body:has([data-sky]) {
+    background: var(--ground);
+  }
   :focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
@@ -171,6 +176,20 @@ html[data-typing] .hide-when-typing {
   transition-timing-function: ease-out;
   &:active:not(:disabled) {
     scale: 0.96;
+  }
+}
+
+/* headers over Today's sky: clear at the top, sky-colored once the page scrolls under them (always, where scroll timelines are missing) */
+@utility sky-bar {
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(var(--sky-0) 70%, transparent);
+    animation: vt-fade-in linear both;
+    animation-timeline: scroll();
+    animation-range: 0 80px;
   }
 }
 

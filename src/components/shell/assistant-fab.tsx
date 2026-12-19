@@ -9,11 +9,11 @@ import { EmptyState } from "@/components/empty-state"
 import { buttonVariants } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 
-/** `window.dispatchEvent(new Event(OPEN_ASSISTANT))` opens the panel (command palette "Ask AI"). */
+/** `window.dispatchEvent(new Event(OPEN_ASSISTANT))` opens the panel (top nav, command palette "Ask AI"). */
 export const OPEN_ASSISTANT = "lifo:assistant-open"
 
 /**
- * AI-01: floating Assistant button, bottom-right. Mobile: above the bottom nav. Desktop: above the Add FAB.
+ * AI-01: floating Assistant button above the bottom nav on phones; desktop has a button in the top nav (OPEN_ASSISTANT).
  * Opens the chat in a right-hand panel, not a new page.
  */
 export function AssistantFab({ enabled }: { enabled: boolean }) {
@@ -35,7 +35,7 @@ export function AssistantFab({ enabled }: { enabled: boolean }) {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Open Assistant"
-        className="vt-float hide-when-typing fixed right-4 bottom-[calc(var(--space-4)+env(safe-area-inset-bottom)+84px)] z-40 grid size-12 place-items-center rounded-full bg-peach text-on-peach shadow-fab press hover:scale-105 active:scale-95 md:right-[28px] md:bottom-24"
+        className="vt-float hide-when-typing fixed right-4 bottom-[calc(var(--space-4)+env(safe-area-inset-bottom)+80px)] z-40 grid size-12 place-items-center rounded-full bg-peach text-on-peach shadow-fab press hover:scale-105 active:scale-95 md:hidden"
       >
         <SparklesIcon className="size-5" aria-hidden="true" />
       </button>
