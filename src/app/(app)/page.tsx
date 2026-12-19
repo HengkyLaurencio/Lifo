@@ -1,9 +1,9 @@
 import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm"
-import { CalendarRangeIcon, CalendarClockIcon, CrosshairIcon, ListChecksIcon, TargetIcon, ArrowRightIcon, WalletIcon } from "lucide-react"
+import { CrosshairIcon, WalletIcon } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { EmptyState } from "@/components/empty-state"
-import { PageHeader } from "@/components/shell/page-header"
+import { PhoneActions } from "@/components/shell/page-header"
 import { buttonVariants } from "@/components/ui/button"
 import { withUser } from "@/db"
 import { budgets, debts, goals, subscriptionCharges, subscriptions, taskLists, tasks, transactions } from "@/db/schema"
@@ -12,7 +12,8 @@ import { occurrencesBetween } from "@/lib/agenda-db"
 import { addDays, formatDue, formatTime, timeIn, todayIn, zonedToUtc } from "@/lib/dates"
 import { budgetProgress, formatIDR, monthOf } from "@/lib/finance"
 import { goalSaved, spendingByCategory, walletsWithBalance } from "@/lib/finance-db"
-import { formatLongDate, greeting, hourIn } from "@/lib/format"
+import { eventsSummary, eventWhen } from "@/lib/day-arc"
+import { greeting, hourIn } from "@/lib/format"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { dueChip, dueOf } from "@/lib/subscriptions"
@@ -20,8 +21,11 @@ import { budgetGoal, percentChange, savingsGoal, weekChange, weekGoal } from "@/
 import { labelNames, withTaskDetails } from "@/lib/todo-db"
 import { cn } from "@/lib/utils"
 import { TaskRow } from "./todo/todo-client"
+import { ShowMore } from "./show-more"
 import { type TodayCard, TodayCards } from "./today-cards"
 import { type AttentionItem, GettingStarted, MoneyCard, NeedsAttention, TodayTaskAdd } from "./today-client"
+import { TodayScene } from "./today-scene"
+import { card, cardGrid, cardHead, cardMeta, cardTitle, onGround } from "./today-styles"
 import { setupProgress } from "@/lib/today-db"
 
 // Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
@@ -34,8 +38,7 @@ const fmt = (date: string, o: Intl.DateTimeFormatOptions) =>
 const count = sql<number>`count(*)`.mapWith(Number)
 const doneCount = sql<number>`count(*) filter (where ${tasks.status} = 'done')`.mapWith(Number)
 const sum = (expr: ReturnType<typeof sql>) => sql<number>`coalesce(sum(${expr}), 0)`.mapWith(Number)
-const linkCls = "text-[13px] font-semibold underline decoration-orange decoration-[3px] underline-offset-4"
-const card = "rounded-lg bg-surface p-5 shadow-card"
+const linkCls = "tap relative text-sm leading-5 text-ink-muted hover:text-ink hover:underline"
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`
 
 type Line = { key: string; time: string; title: string; meta: string; href: string; tone: "brand" | "peach"; isNow?: boolean; done?: boolean }
@@ -202,11 +205,11 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
     })),
     ...due
       .filter((s) => s.chip!.tone === "danger")
-      .map((s) => ({ key: `bill:${s.id}:${s.date}`, kind: "bill" as const, id: s.id, title: s.name, meta: `${formatIDR(s.amount)} · ${s.chip!.label}`, href: "/finance/subscriptions", due: s.date })),
+      .map((s) => ({ key: `bill:${s.id}:${s.date}`, kind: "bill" as const, id: s.id, title: `${s.name}, ${formatIDR(s.amount)}`, name: s.name, meta: `Due ${s.chip!.label.toLowerCase()}`.replace("Due overdue", "Overdue"), href: "/finance/subscriptions", due: s.date })),
     ...d.budgets.flatMap((b) => {
       const c = d.byCategory.find((x) => x.categoryId === b.categoryId)
       return c && c.amount > b.amount
-        ? [{ key: `budget:${b.categoryId}:${month}`, kind: "budget" as const, id: b.categoryId, title: `${c.name} over budget`, meta: `${formatIDR(c.amount)} of ${formatIDR(b.amount)}`, href: "/finance/budgets" }]
+        ? [{ key: `budget:${b.categoryId}:${month}`, kind: "budget" as const, id: b.categoryId, title: `${c.name} is over budget`, meta: `${formatIDR(c.amount - b.amount)} over`, href: "/finance/budgets" }]
         : []
     }),
     ...d.debts.map((x) => ({
@@ -254,34 +257,18 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
       })),
   ].sort((a, b) => a.sort.localeCompare(b.sort))
 
-  // TY-17: the next 7 days, grouped by day
-  const days = Array.from({ length: 7 }, (_, i) => addDays(today, i + 1))
-  const comingUp = days
-    .map((day) => {
-      const items: Line[] = [
-        ...d.occurrences
-          .filter((o) => wallClock(o.start, tz).date === day)
-          .map((o) => ({
-            key: `${o.eventId}:${o.start.toISOString()}`,
-            time: o.allDay ? "All day" : formatTime(wallClock(o.start, tz).time),
-            title: o.title,
-            meta: "Event",
-            href: `/agenda?date=${day}`,
-            tone: o.tone,
-          })),
-        ...openRows
-          .filter((t) => t.dueDate === day)
-          .map((t) => ({ key: `task:${t.id}`, time: t.dueTime ? formatTime(t.dueTime) : "", title: t.title, meta: "Task", href: "/todo?view=upcoming", tone: "brand" as const })),
-        ...due
-          .filter((s) => s.date === day)
-          .map((s) => ({ key: `bill:${s.id}`, time: "", title: s.name, meta: `Bill · ${formatIDR(s.amount)}`, href: "/finance/subscriptions", tone: "peach" as const })),
-        ...d.debts
-          .filter((x) => x.dueDate === day)
-          .map((x) => ({ key: `debt:${x.id}`, time: "", title: x.person, meta: `Debt · ${formatIDR(x.amount)}`, href: "/finance/debts", tone: "peach" as const })),
-      ]
-      return { day, items }
-    })
-    .filter((g) => g.items.length)
+  // TY-17: the next 7 days, nearest first
+  const comingUp = Array.from({ length: 7 }, (_, i) => addDays(today, i + 1)).flatMap((date) => {
+    const day = `${fmt(date, { weekday: "short" })} ${Number(date.slice(8))}`
+    return [
+      ...d.occurrences
+        .filter((o) => wallClock(o.start, tz).date === date)
+        .map((o) => ({ key: `${o.eventId}:${o.start.toISOString()}`, title: o.title, meta: o.allDay ? "All day" : formatTime(wallClock(o.start, tz).time), href: `/agenda?date=${date}` })),
+      ...openRows.filter((t) => t.dueDate === date).map((t) => ({ key: `task:${t.id}`, title: t.title, meta: t.dueTime ? formatTime(t.dueTime) : "Task", href: "/todo?view=upcoming" })),
+      ...due.filter((s) => s.date === date).map((s) => ({ key: `bill:${s.id}`, title: s.name, meta: formatIDR(s.amount), href: "/finance/subscriptions" })),
+      ...d.debts.filter((x) => x.dueDate === date).map((x) => ({ key: `debt:${x.id}`, title: `${x.person} (debt)`, meta: formatIDR(x.amount), href: "/finance/debts" })),
+    ].map((i) => ({ ...i, day }))
+  })
 
   // TY-14: tasks (default), the monthly budget, or a savings goal; a deleted goal falls back to tasks
   const goalKind = weeklyGoalKind === "savings" && !d.savings ? "tasks" : weeklyGoalKind
@@ -300,91 +287,92 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
   // TY-02
   const tasksLeft = openRows.filter((t) => t.dueDate === today).length
   const billsToday = due.filter((s) => s.date === today).length
+  const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
+  const nowMinutes = minutes(nowTime)
+  // TY-18: what the sun passes today; all-day events have no place on its path, they get their own line
+  const arcEvents = todays
+    .filter((o) => !o.allDay)
+    .map((o) => {
+      const s = wallClock(o.start, tz)
+      const e = wallClock(o.end, tz)
+      return {
+        id: `${o.eventId}:${o.start.toISOString()}`,
+        title: o.title,
+        start: s.date < today ? -1 : minutes(s.time),
+        end: e.date > today ? (o.end.getTime() === dayEnd.getTime() ? 1440 : 1441) : minutes(e.time),
+      }
+    })
+  const allDay = todays.filter((o) => o.allDay).map((o) => o.title)
   const summary = [
     { href: "/todo", text: tasksLeft ? `${plural(tasksLeft, "task")} left` : "No tasks left" },
-    { href: "/agenda", text: plural(todays.length, "event") },
+    { href: "/agenda", text: arcEvents.length ? eventsSummary(arcEvents, nowMinutes) : allDay.length ? plural(allDay.length, "event") : "no events" },
     { href: "/finance/subscriptions", text: `${plural(billsToday, "bill")} due` },
   ]
 
   const cardDone = d.cardTasks.filter((t) => t.status === "done").length
   const cards: Record<string, TodayCard> = {
-    attn: { id: "attn", label: "Needs attention", wide: true, order: 1, node: <NeedsAttention items={attention} today={today} /> },
+    attn: { id: "attn", label: "Needs attention", order: 1, node: <NeedsAttention items={attention} today={today} /> },
     plan: {
       id: "plan",
       label: "Schedule",
-      order: 3,
+      span: 3,
+      order: 4,
       node: (
         <section aria-labelledby="plan-title" className={card}>
-          <div className="mb-3 flex items-center justify-between">
-            <h2 id="plan-title" className="flex items-center gap-1.5 text-base leading-6 font-bold">
-              <CalendarClockIcon className="size-5 text-brand-ink" strokeWidth={1.75} aria-hidden="true" />
+          <div className={cardHead}>
+            <h2 id="plan-title" className={cardTitle}>
               Schedule
             </h2>
             <Link href="/agenda" className={linkCls}>
               {fmt(today, { month: "long" })}
             </Link>
           </div>
-          <nav aria-label="This week" className="mb-4 grid grid-cols-7 gap-1">
+          <div className="grid gap-4 pt-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-10">
+          <nav aria-label="This week" className="grid grid-cols-7 gap-1 self-start">
             {Array.from({ length: 7 }, (_, i) => addDays(week, i)).map((day) => (
               <Link
                 key={day}
                 href={`/agenda?date=${day}`}
                 aria-current={day === today ? "date" : undefined}
                 aria-label={`${fmt(day, { weekday: "long", month: "long", day: "numeric" })}${busy.has(day) ? ", has events" : ""}`}
-                className="flex flex-col items-center gap-0.5 rounded-md py-2 text-xs leading-4 font-semibold text-ink-muted transition-colors duration-150 hover:bg-sunken aria-[current=date]:bg-action aria-[current=date]:text-on-action"
+                className="flex flex-col items-center gap-0.5 rounded-md py-2 text-xs leading-4 font-semibold text-ink-muted transition-colors duration-150 hover:bg-sunken aria-[current=date]:bg-orange aria-[current=date]:text-on-orange"
               >
                 {fmt(day, { weekday: "short" })}
                 <b className={day === today ? "text-base leading-[22px]" : "text-base leading-[22px] text-ink"}>{Number(day.slice(8))}</b>
                 <span
                   aria-hidden="true"
-                  className={busy.has(day) ? (day === today ? "size-1 rounded-full bg-on-action" : "size-1 rounded-full bg-brand-ink") : "size-1"}
+                  className={busy.has(day) ? (day === today ? "size-1 rounded-full bg-on-orange" : "size-1 rounded-full bg-brand-ink") : "size-1"}
                 />
               </Link>
             ))}
           </nav>
           {schedule.length ? <Timeline lines={schedule} label="Today's schedule" /> : <p className="text-sm leading-5 text-ink-muted">Nothing scheduled today.</p>}
+          </div>
         </section>
       ),
     },
     tasks: {
       id: "tasks",
       label: "Tasks",
-      order: 4,
+      order: 3,
       node: (
-        <section aria-labelledby="tasks-title" className="flex min-w-0 flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <h2 id="tasks-title" className="text-lg leading-6 font-bold">
+        <section aria-labelledby="tasks-title" className={card}>
+          <div className={cardHead}>
+            <h2 id="tasks-title" className={cardTitle}>
               Tasks
             </h2>
             <Link href="/todo" className={linkCls}>
-              See all
+              {d.cardTasks.length ? `${cardDone} of ${d.cardTasks.length} done` : "See all"}
             </Link>
           </div>
-          {d.cardTasks.length > 0 && (
-            <div className="flex items-center gap-3 text-[13px] font-semibold text-ink-muted tabular-nums">
-              <div
-                role="progressbar"
-                aria-label="Tasks done today"
-                aria-valuenow={Math.round((cardDone / d.cardTasks.length) * 100)}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                className="h-2 flex-1 overflow-hidden rounded-full bg-sunken"
-              >
-                <span className="block h-full rounded-full transition-[width] duration-500 ease-out bg-action" style={{ width: `${(cardDone / d.cardTasks.length) * 100}%` }} />
-              </div>
-              {cardDone} of {d.cardTasks.length} done
-            </div>
-          )}
           {d.cardTasks.length ? (
-            <ul className="flex flex-col gap-2" aria-label="Tasks">
+            <ShowMore max={6} label="Tasks" className="flex flex-col *:border-b!">
               {d.cardTasks.map((t) => (
-                <TaskRow key={t.id} task={t} today={today} now={nowTime} showList lists={lists} labels={d.labelNames} />
+                <TaskRow key={t.id} task={t} today={today} now={nowTime} showList compact lists={lists} labels={d.labelNames} />
               ))}
-            </ul>
+            </ShowMore>
           ) : (
-            <div className="rounded-lg bg-surface shadow-card">
-              <EmptyState icon={ListChecksIcon} title="No tasks for today" text="Add one small task." />
-            </div>
+            <p className="py-4 text-[15px] text-ink-muted">No tasks for today. Add one small task.</p>
           )}
           <TodayTaskAdd />
         </section>
@@ -397,7 +385,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
       node: d.wallets.length ? (
         <MoneyCard m={money} masked={hideBalance} />
       ) : (
-        <section className="rounded-lg bg-surface shadow-card">
+        <section className={cn(card, "justify-center")}>
           <EmptyState
             icon={WalletIcon}
             title="No accounts yet"
@@ -416,62 +404,60 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
       label: "This week's goal",
       order: 5,
       node: (
-        <section aria-label="This week's goal" className="relative overflow-hidden rounded-lg bg-brand p-5 text-on-brand">
-          <p className="flex items-center gap-1.5 text-xs leading-4 font-semibold tracking-[.04em] uppercase">
-            <TargetIcon className="size-4" strokeWidth={1.75} aria-hidden="true" />
-            This week&apos;s goal
-          </p>
-          <h2 className="mt-2 mb-1 pr-12 font-display text-xl leading-7 font-light tracking-[-0.02em]">{goal.title}</h2>
-          <p className="text-sm leading-5">{goal.sub}</p>
-          <div className="mt-4 flex items-center gap-3 text-[13px] font-bold tabular-nums">
-            <div
-              role="progressbar"
-              aria-valuenow={Math.min(goal.pct, 100)}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-label={goalLink.bar}
-              className="h-2 flex-1 overflow-hidden rounded-full bg-on-brand/16"
-            >
-              <span className="block h-full rounded-full transition-[width] duration-500 ease-out bg-on-brand" style={{ width: `${Math.min(goal.pct, 100)}%` }} />
-            </div>
-            {goal.pct}%
+        <section aria-labelledby="goal-title" className={cn(card, "relative hover:[&_h2]:underline")}>
+          <div className="flex min-h-8 items-center justify-between gap-3">
+            <h2 id="goal-title" className={cardTitle}>
+              This week
+            </h2>
+            <span className={cardMeta}>{goal.pct}%</span>
           </div>
-          <Link href={goalLink.href} aria-label={goalLink.label} className="absolute top-5 right-5 grid size-10 place-items-center rounded-full bg-on-brand text-brand">
-            <ArrowRightIcon className="size-5" strokeWidth={2} />
-          </Link>
+          <div
+            role="progressbar"
+            aria-valuenow={Math.min(goal.pct, 100)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label={goalLink.bar}
+            className="mt-2 mb-3 h-1 flex-none overflow-hidden rounded-full bg-line"
+          >
+            <span className="block h-full rounded-full bg-orange transition-[width] duration-500 ease-out" style={{ width: `${Math.min(goal.pct, 100)}%` }} />
+          </div>
+          <p className="text-[15px] leading-[22px] font-semibold">{goal.title}</p>
+          <p className="text-[15px] leading-[22px] text-ink-muted">{goal.sub}</p>
+          {/* the whole card is the link */}
+          <Link href={goalLink.href} aria-label={goalLink.label} className="absolute inset-0 rounded-lg" />
         </section>
       ),
     },
     upcoming: {
       id: "upcoming",
       label: "Coming up",
+      span: 2,
       order: 6,
       node: (
         <section aria-labelledby="upcoming-title" className={card}>
-          <h2 id="upcoming-title" className="mb-3 text-base leading-6 font-bold">
-            Coming up
-          </h2>
+          <div className={cardHead}>
+            <h2 id="upcoming-title" className={cardTitle}>
+              Coming up
+            </h2>
+            <span className={cardMeta}>Next 7 days</span>
+          </div>
           {comingUp.length ? (
-            <div className="flex flex-col gap-4">
-              {comingUp.map((g) => (
-                <div key={g.day}>
-                  <h3 className="mb-1 text-xs leading-4 font-semibold tracking-[.04em] text-ink-muted uppercase">{formatDue(g.day, null, today)}</h3>
-                  <ul className="flex flex-col">
-                    {g.items.map((i) => (
-                      <li key={i.key}>
-                        <Link href={i.href} className="flex min-h-11 items-center gap-3 rounded-sm text-sm">
-                          <span aria-hidden="true" className={cn("size-2 flex-none rounded-full", i.tone === "peach" ? "bg-peach-ink" : "bg-brand-ink")} />
-                          <span className="min-w-0 flex-1 truncate font-semibold">{i.title}</span>
-                          <span className="flex-none text-[13px] text-ink-muted">{[i.time, i.meta].filter(Boolean).join(" · ")}</span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+            <ShowMore max={8} label="Coming up" className="grid md:grid-cols-2 md:gap-x-6 md:pt-1 lg:grid-cols-4">
+              {comingUp.map((i) => (
+                <li key={i.key} className="border-b border-line last:border-0 md:border-0">
+                  <Link href={i.href} className="flex min-h-11 items-center gap-3 rounded-sm py-1.5 text-[15px] leading-5 hover:[&>b]:underline md:flex-col md:items-stretch md:justify-center md:gap-0">
+                    <span className="w-14 flex-none text-sm text-ink-muted md:hidden">{i.day}</span>
+                    <b className="min-w-0 flex-1 truncate font-semibold md:flex-none">{i.title}</b>
+                    <span className="flex-none text-sm text-ink-muted md:hidden">{i.meta}</span>
+                    <span className="truncate text-sm text-ink-muted max-md:hidden">
+                      {i.day}, {i.meta}
+                    </span>
+                  </Link>
+                </li>
               ))}
-            </div>
+            </ShowMore>
           ) : (
-            <p className="text-sm leading-5 text-ink-muted">Nothing in the next 7 days.</p>
+            <p className="pt-4 text-[15px] text-ink-muted">Nothing in the next 7 days.</p>
           )}
         </section>
       ),
@@ -479,45 +465,69 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
   }
   const extra: TodayCard[] = [
     ...(d.setup.done < d.setup.steps.length || sampleData
-      ? [{ id: "start", label: "Getting started", wide: true, dismissible: true, order: 0, node: <GettingStarted steps={d.setup.steps} sample={!!sampleData} /> }]
+      ? [{ id: "start", label: "Getting started", span: 3 as const, dismissible: true, order: 0, node: <GettingStarted steps={d.setup.steps} sample={!!sampleData} /> }]
       : []),
-    ...(d.lastWeek ? [{ id: "weekly", label: "Last week", wide: true, order: 7, node: <WeeklySummary {...d.lastWeek} /> }] : []),
+    ...(d.lastWeek ? [{ id: "weekly", label: "Last week", span: 3 as const, order: 7, node: <WeeklySummary {...d.lastWeek} /> }] : []),
   ]
+
+  const date = fmt(today, { weekday: "long", month: "long", day: "numeric" })
+  const focusLink = (
+    <Link href={focus ? "/" : "/?focus=1"} className={cn(buttonVariants({ variant: "ghost", size: "sm" }), onGround)} aria-pressed={focus}>
+      <CrosshairIcon /> {focus ? "Show everything" : "Focus"}
+    </Link>
+  )
 
   return (
     <>
-      <PageHeader eyebrow={formatLongDate(now, tz)}>
-        <h1 className="mt-0.5 font-display text-[24px] leading-[30px] font-light tracking-[-0.03em] md:text-[40px] md:leading-[44px]">
-          {greeting(hourIn(now, tz))},{" "}
-          <span className="rounded-full bg-peach px-[.2em] text-on-peach [box-decoration-break:clone]">{name}</span>
+      <div
+        style={{ viewTransitionName: "page-header" }}
+        className="sky-bar sticky top-(--vv-top) z-30 -mx-4 -mt-4 flex items-center justify-between px-4 pt-3 pb-1 pl-5 text-[15px] text-sky-ink [--focus:var(--sky-ink)] md:hidden"
+      >
+        <p>{date}</p>
+        <PhoneActions />
+      </div>
+      <TodayScene events={arcEvents} now={nowMinutes} today={today} timezone={tz} />
+      {/* phones: 30px and 209px down, so the greeting never touches the sun at any hour. Under the sun's path, above the valley; the cards start at the foot of the mountains */}
+      <header className="flex min-h-[312px] flex-col items-center pt-[124px] text-center text-sky-ink [--focus:var(--sky-ink)] md:min-h-[424px] md:pt-[130px]">
+        <p className="text-base leading-6 max-md:hidden">{date}</p>
+        <h1 className="max-w-[min(78vw,290px)] font-display text-[30px] leading-[34px] max-[359px]:text-[26px] font-light tracking-[-0.05em] wrap-anywhere md:mt-2 md:max-w-[60vw] md:text-[clamp(44px,4.5vw,64px)] md:leading-[1.1]">
+          {greeting(hourIn(now, tz))}, <br className="md:hidden" />
+          {name}
         </h1>
-        <p className="mt-1 text-[13px] leading-5 font-medium text-ink-muted md:mt-2 md:text-sm">
+        <p className="mt-1.5 text-sm leading-5 md:mt-2.5 md:text-[17px] md:leading-6">
           {summary.map((p, i) => (
             <span key={p.href}>
-              {i > 0 && " · "}
-              <Link href={p.href} className="hover:text-ink hover:underline">
+              {i > 0 && ", "}
+              <Link href={p.href} className="tap relative hover:underline">
                 {p.text}
               </Link>
             </span>
           ))}
         </p>
-      </PageHeader>
-      <Link href={focus ? "/" : "/?focus=1"} className={cn(buttonVariants({ variant: focus ? "soft" : "ghost", size: "sm" }), "self-start")} aria-pressed={focus}>
-        <CrosshairIcon /> {focus ? "Show everything" : "Focus"}
-      </Link>
+        {allDay.length > 0 && (
+          <Link href={`/agenda?date=${today}`} className="max-w-[230px] truncate text-sm leading-5 hover:underline md:mt-1 md:max-w-[420px]">
+            All day: {allDay.join(", ")}
+          </Link>
+        )}
+        {arcEvents.length > 0 && <p className="sr-only">Today&apos;s events: {arcEvents.map((e) => `${e.title}, ${eventWhen(e, nowMinutes)}`).join("; ")}</p>}
+      </header>
       {focus ? (
         // TY-13: only what needs doing today
-        <div className="grid grid-cols-1 gap-4 md:gap-6 lg:grid-cols-2">
-          <div className="lg:col-span-2">{cards.attn.node}</div>
-          {cards.plan.node}
-          {cards.tasks.node}
-        </div>
+        <>
+          <div className={cardGrid}>
+            <div className="min-w-0">{cards.attn.node}</div>
+            <div className="min-w-0 lg:col-span-2">{cards.tasks.node}</div>
+            <div className="min-w-0 md:col-span-2 lg:col-span-3">{cards.plan.node}</div>
+          </div>
+          <div className="flex justify-center">{focusLink}</div>
+        </>
       ) : (
         <TodayCards
           saved={settings.todayLayout}
-          main={[...extra.filter((c) => c.id === "start"), cards.attn, cards.plan, cards.tasks, ...extra.filter((c) => c.id === "weekly")]}
-          side={[cards.money, cards.goal, cards.upcoming]}
-        />
+          cards={[...extra.filter((c) => c.id === "start"), cards.attn, cards.tasks, cards.money, cards.goal, cards.upcoming, cards.plan, ...extra.filter((c) => c.id === "weekly")]}
+        >
+          {focusLink}
+        </TodayCards>
       )}
     </>
   )
@@ -561,10 +571,11 @@ function WeeklySummary({ done, donePrev, spent, spentPrev }: { done: number; don
   ]
   return (
     <section aria-labelledby="weekly-title" className={card}>
-      <h2 id="weekly-title" className="mb-3 flex items-center gap-1.5 text-base leading-6 font-bold">
-        <CalendarRangeIcon className="size-5 text-brand-ink" strokeWidth={1.75} aria-hidden="true" />
-        Last week
-      </h2>
+      <div className={cn(cardHead, "mb-3")}>
+        <h2 id="weekly-title" className={cardTitle}>
+          Last week
+        </h2>
+      </div>
       <dl className="grid grid-cols-2 gap-3">
         {rows.map((r) => (
           <div key={r.label} className="flex flex-col gap-1">

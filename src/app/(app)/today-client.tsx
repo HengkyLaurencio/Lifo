@@ -1,28 +1,25 @@
 "use client"
 
 import {
-  ArrowDownRightIcon,
   ArrowRightIcon,
-  ArrowUpRightIcon,
-  BellRingIcon,
   CheckCircle2Icon,
   CircleIcon,
+  EllipsisVerticalIcon,
   EyeIcon,
   EyeOffIcon,
   PlusIcon,
-  RocketIcon,
-  WalletIcon,
-  XIcon,
+  SkipForwardIcon,
 } from "lucide-react"
 import Link from "next/link"
 import { useState, useSyncExternalStore, useTransition } from "react"
 import { toast } from "sonner"
 import { Button, buttonVariants } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { addDays } from "@/lib/dates"
 import { formatIDR } from "@/lib/finance"
 import { cn } from "@/lib/utils"
 import { resolveCharge, undoCharge } from "./finance/subscriptions/actions"
+import { card, cardHead, cardMeta, cardTitle } from "./today-styles"
 import { loadSampleData, removeSampleData } from "./today-actions"
 import { bulkUpdateTasks, quickAddTask, setTaskDone } from "./todo/actions"
 import { Pop } from "@/components/pop"
@@ -36,85 +33,86 @@ export type MoneySummary = {
   bill: { name: string; amount: number; chip: { label: string; tone: "danger" | "peach" } } | null
 }
 
+/** "24,850,000": the card says IDR once, next to "Total balance". */
+const plain = (n: number) => formatIDR(n).replace("IDR ", "")
+
 /**
  * TY-04 Money card: balance (AC-17: masked until tapped when "Hide balance" is on), this month's spending with the
  * budget bar and top categories, the next bill, and the way into the Finance space.
  */
 export function MoneyCard({ m, masked }: { m: MoneySummary; masked: boolean }) {
   const [hidden, setHidden] = useState(masked)
-  const Delta = m.delta != null && m.delta < 0 ? ArrowDownRightIcon : ArrowUpRightIcon
+  const total = hidden ? "••••••" : plain(m.total)
+  const row = "flex min-h-7 items-center justify-between gap-3 text-[15px]"
   return (
-    <section aria-label="Money" className="flex flex-col gap-4 rounded-lg bg-inverse p-5 text-on-inverse">
-      <div>
-        <p className="flex items-center gap-1.5 text-xs leading-4 font-semibold tracking-[.04em] text-on-inverse-muted uppercase">
-          <WalletIcon className="size-4" strokeWidth={1.75} aria-hidden="true" />
-          Total balance
-          <button
-            type="button"
-            onClick={() => setHidden(!hidden)}
-            aria-pressed={hidden}
-            aria-label={hidden ? "Show balance" : "Hide balance"}
-            className="press relative grid size-6 place-items-center rounded-full after:absolute after:-inset-2.5 hover:text-on-inverse"
-          >
-            {hidden ? <EyeOffIcon className="size-4" strokeWidth={1.75} /> : <EyeIcon className="size-4" strokeWidth={1.75} />}
-          </button>
-        </p>
-        <p className="my-2 font-display text-[32px] leading-10 font-light tracking-[-0.04em] tabular-nums"><Pop value={hidden ? "IDR ••••••" : formatIDR(m.total)} /></p>
+    <section aria-labelledby="money-title" className={cn(card, "@container border border-inverse-line bg-inverse text-on-inverse shadow-none [--focus:var(--on-inverse)]")}>
+      <div className={cn(cardHead, "border-inverse-line")}>
+        <h2 id="money-title" className={cardTitle}>
+          Money
+        </h2>
+        <button
+          type="button"
+          onClick={() => setHidden(!hidden)}
+          aria-pressed={hidden}
+          aria-label={hidden ? "Show balance" : "Hide balance"}
+          className="tap press relative grid size-6 place-items-center rounded-full text-on-inverse-muted hover:text-on-inverse"
+        >
+          {hidden ? <EyeOffIcon className="size-[18px]" strokeWidth={1.75} /> : <EyeIcon className="size-[18px]" strokeWidth={1.75} />}
+        </button>
+      </div>
+      <p className="mt-3.5 flex flex-wrap justify-between gap-x-3 text-sm leading-5 text-on-inverse-muted">
+        Total balance, IDR
         {m.delta != null && !hidden && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-orange px-2.5 py-[3px] text-[13px] leading-[18px] font-semibold text-on-orange">
-            <Delta className="size-3.5" strokeWidth={2.25} aria-hidden="true" />
-            <span className="sr-only">{m.delta < 0 ? "Down" : "Up"}</span>
-            {Math.abs(m.delta)}% vs last month
+          <span>
+            {m.delta < 0 ? "Down" : "Up"} {Math.abs(m.delta)}% this month
           </span>
         )}
-      </div>
-      <div className="flex flex-col gap-2 border-t border-on-inverse/15 pt-4">
-        <p className="flex items-baseline justify-between gap-2 text-sm">
-          <span className="text-on-inverse-muted">Spent this month</span>
-          <b className="tabular-nums"><Pop value={hidden ? "••••" : formatIDR(m.spent)} /></b>
-        </p>
-        {m.budget && (
-          <div
-            role="progressbar"
-            aria-label="Share of this month's budget used"
-            aria-valuenow={Math.min(m.budget.pct, 100)}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            className="h-2 overflow-hidden rounded-full bg-on-inverse/15"
-          >
-            <span className={cn("block h-full rounded-full transition-[width] duration-500 ease-out", m.budget.over ? "bg-negative" : "bg-orange")} style={{ width: `${Math.min(m.budget.pct, 100)}%` }} />
-          </div>
-        )}
-        {m.top.length > 0 && !hidden && (
-          <ul aria-label="Top categories" className="flex flex-col gap-1 text-[13px] text-on-inverse-muted">
-            {m.top.map((c) => (
-              <li key={c.name} className="flex justify-between gap-2">
-                <span className="truncate">{c.name}</span>
-                <span className="tabular-nums">{formatIDR(c.amount)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      </p>
+      <p
+        className="mt-1 mb-4 font-display leading-[52px] font-light tracking-[-0.04em] whitespace-nowrap tabular-nums"
+        // long balances get smaller instead of running out of the card
+        style={{ fontSize: `clamp(22px, ${Math.round(170 / total.length)}cqw, 46px)` }}
+      >
+        <Pop value={total} />
+      </p>
+      <p className={row}>
+        <span>
+          Spent <span className="tabular-nums">{hidden ? "••••" : plain(m.spent)}</span>
+        </span>
+        {m.budget && <span className="text-sm text-on-inverse-muted">{m.budget.over ? "Over budget" : `${m.budget.pct}% of budget`}</span>}
+      </p>
+      {m.budget && (
+        <div
+          role="progressbar"
+          aria-label="Share of this month's budget used"
+          aria-valuenow={Math.min(m.budget.pct, 100)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          className="mt-2 mb-1 h-1 overflow-hidden rounded-full bg-inverse-line"
+        >
+          <span className="block h-full rounded-full bg-orange transition-[width] duration-500 ease-out" style={{ width: `${Math.min(m.budget.pct, 100)}%` }} />
+        </div>
+      )}
+      {m.top.length > 0 && !hidden && (
+        <ul aria-label="Top categories" className="mt-2 flex flex-col">
+          {m.top.map((c) => (
+            <li key={c.name} className={row}>
+              <span className="truncate">{c.name}</span>
+              <span className="tabular-nums">{plain(c.amount)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       {m.bill && (
-        <Link href="/finance/subscriptions" className="flex items-center gap-2 border-t border-on-inverse/15 pt-4 text-sm">
-          <span className="min-w-0 flex-1 truncate">
-            <span className="text-on-inverse-muted">Next bill · </span>
-            <b>{m.bill.name}</b>
+        <Link href="/finance/subscriptions" className="mt-2 flex min-h-11 items-center justify-between gap-3 border-t border-inverse-line text-sm text-on-inverse-muted hover:text-on-inverse">
+          <span className="truncate">
+            Next bill: {m.bill.name}, {m.bill.chip.label}
           </span>
-          <span className="tabular-nums">{formatIDR(m.bill.amount)}</span>
-          <span
-            className={cn(
-              "inline-flex h-[22px] items-center rounded-full px-2 text-[11px] font-semibold whitespace-nowrap",
-              m.bill.chip.tone === "danger" ? "bg-negative text-on-negative" : "bg-peach-soft text-peach-ink",
-            )}
-          >
-            {m.bill.chip.label}
-          </span>
+          <span className="tabular-nums">{hidden ? "••••" : plain(m.bill.amount)}</span>
         </Link>
       )}
-      <Link href="/finance" className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-orange px-5 text-[15px] font-semibold text-on-orange">
-        Open Finance <ArrowRightIcon className="size-4" strokeWidth={2} />
+      <Link href="/finance" className="mt-auto inline-flex h-11 items-center gap-2 self-start text-[15px] font-bold hover:underline">
+        Open Finance <ArrowRightIcon className="size-4" strokeWidth={2} aria-hidden="true" />
       </Link>
     </section>
   )
@@ -126,6 +124,8 @@ export type AttentionItem = {
   /** task or subscription id */
   id: string
   title: string
+  /** a bill's own name (its title also shows the amount) */
+  name?: string
   meta: string
   href: string
   /** the bill's due date (Paid/Skip act on it) */
@@ -173,45 +173,57 @@ export function NeedsAttention({ items, today }: { items: AttentionItem[]; today
       if (!r.ok) return void toast.error(r.error ?? "Something went wrong")
       toast(done, { duration: 5000, action: { label: "Undo", onClick: () => void undo() } })
     })
+  const charge = (i: AttentionItem, paid: boolean) =>
+    start(async () => {
+      const r = await resolveCharge(i.id, i.due!, paid)
+      if (!r.ok) return void toast.error(r.error)
+      toast(`${i.name} ${paid ? "paid" : "skipped"}`, { duration: 5000, action: r.chargeId ? { label: "Undo", onClick: () => void undoCharge(r.chargeId!) } : undefined })
+    })
 
   return (
-    <section aria-labelledby="attn-title" className="rounded-lg bg-surface p-5 shadow-card">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h2 id="attn-title" className="flex items-center gap-1.5 text-base leading-6 font-bold">
-          <BellRingIcon className="size-5 text-peach-ink" strokeWidth={1.75} aria-hidden="true" />
+    <section aria-labelledby="attn-title" className={card}>
+      <div className={cardHead}>
+        <h2 id="attn-title" className={cardTitle}>
           Needs attention
-          {left.length > 0 && <span className="rounded-full bg-peach-soft px-2 text-xs leading-5 font-semibold text-peach-ink">{left.length}</span>}
         </h2>
-        {left.length > 3 && (
-          <Button variant="ghost" size="sm" onClick={() => setAll(!all)}>
-            {all ? "Show less" : `Show all ${left.length}`}
-          </Button>
-        )}
+        {left.length > 0 && <span className={cardMeta}>{left.length}</span>}
       </div>
       {left.length === 0 ? (
-        <p className="flex items-center gap-2 py-2 text-sm text-ink-muted">
-          <CheckCircle2Icon className="size-5 text-positive" aria-hidden="true" /> All clear
+        <p className="flex items-center gap-2 pt-4 text-[15px] text-ink-muted">
+          <CheckCircle2Icon className="size-5 text-positive" strokeWidth={1.75} aria-hidden="true" /> All clear
         </p>
       ) : (
-        <ul className="flex flex-col">
+        <ul className="flex flex-1 flex-col">
           {shown.map((i, n) => (
-            <li key={i.key} className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 [&+&]:border-t [&+&]:border-line", n >= 3 && "item-new")}>
-              <span className="min-w-0 flex-[1_1_180px]">
-                <span className="block truncate text-[15px] leading-[22px] font-semibold">{i.title}</span>
-                <span className={cn("block truncate text-[13px] leading-[18px] font-medium", i.kind === "budget" || i.kind === "task" ? "text-negative" : "text-ink-muted")}>
-                  {i.meta}
-                </span>
+            <li key={i.key} className={cn("flex max-h-[99px] min-h-[65px] flex-1 items-center gap-2 py-2 [&+&]:border-t [&+&]:border-line", n >= 3 && "item-new")}>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px] leading-5 font-semibold">{i.title}</span>
+                <span className="block truncate text-sm leading-5 text-peach-ink">{i.meta}</span>
               </span>
-              <span className="ml-auto flex flex-none items-center gap-1">
-                {i.kind === "task" && (
-                  <>
-                    <Button size="sm" variant="soft" disabled={pending} onClick={() => act(() => setTaskDone(i.id, true), "Task marked done", () => setTaskDone(i.id, false))}>
-                      Done
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={pending}
+              {i.kind === "task" ? (
+                <Button size="sm" disabled={pending} onClick={() => act(() => setTaskDone(i.id, true), "Task marked done", () => setTaskDone(i.id, false))}>
+                  Done
+                </Button>
+              ) : i.kind === "bill" ? (
+                <Button size="sm" disabled={pending} onClick={() => charge(i, true)}>
+                  Paid
+                </Button>
+              ) : (
+                <Link href={i.href} className={buttonVariants({ size: "sm" })}>
+                  View
+                </Link>
+              )}
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  aria-label={`More for ${i.title}`}
+                  disabled={pending}
+                  className="tap press relative -mr-2 grid h-11 w-8 flex-none place-items-center rounded-full text-ink-muted hover:text-ink"
+                >
+                  <EllipsisVerticalIcon className="size-[18px]" strokeWidth={1.75} aria-hidden="true" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52">
+                  {i.kind === "task" && (
+                    <DropdownMenuItem
                       onClick={() =>
                         act(
                           () => bulkUpdateTasks({ ids: [i.id], op: { kind: "date", dueDate: addDays(today, 1) } }),
@@ -220,54 +232,27 @@ export function NeedsAttention({ items, today }: { items: AttentionItem[]; today
                         )
                       }
                     >
-                      Tomorrow
-                    </Button>
-                  </>
-                )}
-                {i.kind === "bill" && i.due && (
-                  <>
-                    <Button
-                      size="sm"
-                      variant="soft"
-                      disabled={pending}
-                      onClick={() =>
-                        start(async () => {
-                          const r = await resolveCharge(i.id, i.due!, true)
-                          if (!r.ok) return void toast.error(r.error)
-                          toast(`${i.title} paid`, { duration: 5000, action: r.chargeId ? { label: "Undo", onClick: () => void undoCharge(r.chargeId!) } : undefined })
-                        })
-                      }
-                    >
-                      Paid
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={pending}
-                      onClick={() =>
-                        start(async () => {
-                          const r = await resolveCharge(i.id, i.due!, false)
-                          if (!r.ok) return void toast.error(r.error)
-                          toast(`${i.title} skipped`, { duration: 5000, action: r.chargeId ? { label: "Undo", onClick: () => void undoCharge(r.chargeId!) } : undefined })
-                        })
-                      }
-                    >
-                      Skip
-                    </Button>
-                  </>
-                )}
-                {(i.kind === "budget" || i.kind === "debt") && (
-                  <Link href={i.href} className={buttonVariants({ variant: "soft", size: "sm" })}>
-                    View
-                  </Link>
-                )}
-                <Button variant="ghost" size="icon" aria-label={`Dismiss: ${i.title}`} onClick={() => dismiss(i)}>
-                  <XIcon />
-                </Button>
-              </span>
+                      <ArrowRightIcon /> Tomorrow
+                    </DropdownMenuItem>
+                  )}
+                  {i.kind === "bill" && (
+                    <DropdownMenuItem onClick={() => charge(i, false)}>
+                      <SkipForwardIcon /> Skip this one
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem onClick={() => dismiss(i)}>
+                    <EyeOffIcon /> Hide for today
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </li>
           ))}
         </ul>
+      )}
+      {left.length > 3 && (
+        <Button variant="ghost" size="sm" className="-ml-3 self-start" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? "Show less" : `Show all ${left.length}`}
+        </Button>
       )}
     </section>
   )
@@ -279,7 +264,7 @@ export function TodayTaskAdd() {
   const [pending, start] = useTransition()
   return (
     <form
-      className="flex gap-2"
+      className="relative flex h-12 flex-none items-center"
       onSubmit={(e) => {
         e.preventDefault()
         const t = text.trim()
@@ -292,10 +277,23 @@ export function TodayTaskAdd() {
         })
       }}
     >
-      <Input aria-label="Add a task for today" enterKeyHint="done" placeholder="Add a task for today" value={text} maxLength={500} onChange={(e) => setText(e.target.value)} />
-      <Button type="submit" variant="soft" size="icon" aria-label="Add task" disabled={pending || !text.trim()}>
-        <PlusIcon />
-      </Button>
+      <button
+        type="submit"
+        aria-label="Add task"
+        disabled={pending || !text.trim()}
+        className="tap press relative grid size-6 flex-none place-items-center rounded-full text-ink-muted enabled:bg-action enabled:text-on-action"
+      >
+        <PlusIcon className="size-[18px]" strokeWidth={1.75} aria-hidden="true" />
+      </button>
+      <input
+        aria-label="Add a task for today"
+        enterKeyHint="done"
+        placeholder="Add a task"
+        value={text}
+        maxLength={500}
+        onChange={(e) => setText(e.target.value)}
+        className="h-11 min-w-0 flex-1 rounded-sm bg-transparent px-3 text-[15px] placeholder:text-ink-muted"
+      />
     </form>
   )
 }
@@ -311,10 +309,9 @@ export function GettingStarted({ steps, sample }: { steps: { id: string; label: 
       toast.success(r.kept ? `${done}. The sample wallet stays because you used it.` : done)
     })
   return (
-    <section aria-labelledby="start-title" className="rounded-lg bg-surface p-5 shadow-card">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 pr-10">
-        <h2 id="start-title" className="flex items-center gap-1.5 text-base leading-6 font-bold">
-          <RocketIcon className="size-5 text-brand-ink" strokeWidth={1.75} aria-hidden="true" />
+    <section aria-labelledby="start-title" className={card}>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 pr-10">
+        <h2 id="start-title" className={cardTitle}>
           Getting started
         </h2>
         {sample ? (
@@ -330,7 +327,7 @@ export function GettingStarted({ steps, sample }: { steps: { id: string; label: 
         )}
       </div>
       {left > 0 && (
-        <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
           {steps.map((s) => (
             <li key={s.id}>
               <Link href={s.href} className="press flex min-h-11 items-center gap-2 rounded-sm text-sm font-semibold">

@@ -7,7 +7,7 @@ export const ARC_END = 20 * 60
 /** Minutes since midnight, in the user's time zone. `start` < 0: began before today; `end` > 1440: ends after today. */
 export type DayEvent = { id: string; title: string; start: number; end: number }
 export type ArcDot = { x: number; y: number; past: boolean }
-export type ArcLabel = ArcDot & { id: string; title: string; when: string; now: boolean }
+export type ArcLabel = ArcDot & { id: string; title: string; when: string; more: number; now: boolean }
 
 /** Where a time sits on the arc: x 0–1 from left to right, y 0 (horizon) to 1 (noon); times outside the arc go to its ends. */
 export function arcPoint(minutes: number) {
@@ -29,10 +29,10 @@ export function eventWhen(e: DayEvent, now: number) {
 }
 
 /**
- * Dots for every event and a few labels that never touch: `gap` is the room one label needs, as a share of the arc's width.
- * What is on now comes first, then what is next; past events only fill what is left. Events closer than `gap` share a label ("Standup +2").
+ * Dots for every event and a few labels that never touch: `clash` says whether labels at two x positions would.
+ * What is on now comes first, then what is next; past events only fill what is left. Events that clash with a label are counted on it ("Standup +2").
  */
-export function layoutDay(events: DayEvent[], now: number, { max, gap, past = true }: { max: number; gap: number; past?: boolean }) {
+export function layoutDay(events: DayEvent[], now: number, { max, clash, past = true }: { max: number; clash: (a: number, b: number) => boolean; past?: boolean }) {
   const sorted = [...events].sort((a, b) => a.start - b.start || a.end - b.end)
   const isPast = (e: DayEvent) => e.end <= now
   const dots: ArcDot[] = sorted.map((e) => ({ ...eventPoint(e.start), past: isPast(e) }))
@@ -43,14 +43,15 @@ export function layoutDay(events: DayEvent[], now: number, { max, gap, past = tr
   const picked: { e: DayEvent; x: number; more: number }[] = []
   for (const e of queue) {
     const { x } = eventPoint(e.start)
-    const near = picked.find((p) => Math.abs(p.x - x) < gap)
+    const near = picked.find((p) => clash(p.x, x))
     if (near) near.more++
     else if (picked.length < max) picked.push({ e, x, more: 0 })
   }
   const labels: ArcLabel[] = picked.map(({ e, more }) => ({
     ...eventPoint(e.start),
     id: e.id,
-    title: more ? `${e.title} +${more}` : e.title,
+    title: e.title,
+    more,
     when: eventWhen(e, now),
     now: e.start <= now && now < e.end,
     past: isPast(e),

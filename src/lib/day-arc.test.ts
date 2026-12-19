@@ -3,7 +3,8 @@ import { arcPoint, type DayEvent, eventsSummary, eventWhen, layoutDay } from "./
 
 const at = (h: number, m = 0) => h * 60 + m
 const ev = (title: string, start: number, minutes = 60): DayEvent => ({ id: title, title, start, end: start + minutes })
-const wide = { max: 3, gap: 0.17 }
+const apart = (gap: number) => (a: number, b: number) => Math.abs(a - b) < gap
+const wide = { max: 3, clash: apart(0.17) }
 
 test("the arc runs from 06:00 to 20:00 with noon of the day at 13:00", () => {
   expect(arcPoint(at(6))).toEqual({ x: 0, y: 0 })
@@ -32,12 +33,12 @@ test("a normal day labels every event", () => {
 
 test("close events share one label, and labels are never closer than the gap", () => {
   const { labels } = layoutDay([ev("Standup", at(9), 15), ev("Review", at(9, 30), 30), ev("Sync", at(10), 30), ev("Lunch", at(13))], at(8), wide)
-  expect(labels.map((l) => l.title)).toEqual(["Standup +2", "Lunch"])
+  expect(labels.map((l) => [l.title, l.more])).toEqual([["Standup", 2], ["Lunch", 0]])
 })
 
 test("a busy day keeps all dots but at most `max` labels: now, next, then past", () => {
   const events = [7, 9, 11, 13, 15, 17, 19].map((h) => ev(`E${h}`, at(h), 30))
-  const { dots, labels } = layoutDay(events, at(13, 10), { max: 3, gap: 0.1 })
+  const { dots, labels } = layoutDay(events, at(13, 10), { max: 3, clash: apart(0.1) })
   expect(dots).toHaveLength(7)
   expect(labels.map((l) => l.title)).toEqual(["E13", "E15", "E17"])
   for (const a of labels) for (const b of labels) if (a !== b) expect(Math.abs(a.x - b.x)).toBeGreaterThanOrEqual(0.1)
