@@ -40,7 +40,7 @@ export function Segmented<T extends string | number>({
             onChange(v)
           }}
           className={cn(
-            "h-9 rounded-full px-4 text-sm font-semibold whitespace-nowrap text-ink-muted press duration-300 aria-pressed:text-ink",
+            "tap relative h-9 rounded-full px-4 text-sm font-semibold whitespace-nowrap text-ink-muted press duration-300 aria-pressed:text-ink",
             full && "flex-1 px-2",
           )}
         >

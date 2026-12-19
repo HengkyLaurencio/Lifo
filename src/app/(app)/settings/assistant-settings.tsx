@@ -90,7 +90,7 @@ export function AssistantSettings({ enabled, status, timezone }: { enabled: bool
           <span className={fieldLabel}>Recent actions</span>
           <ul className="flex flex-col">
             {status.log.map((a) => (
-              <li key={a.id} className="flex min-h-10 items-center gap-3 border-b border-line text-sm last:border-0">
+              <li key={a.id} className="flex min-h-11 items-center gap-3 border-b border-line text-sm last:border-0">
                 <span className="min-w-0 flex-1 truncate">{a.summary}</span>
                 <span className="text-xs whitespace-nowrap text-ink-muted">
                   {a.at ? fmt.format(new Date(a.at)) : ""} {a.status === "undone" ? "· undone" : ""}

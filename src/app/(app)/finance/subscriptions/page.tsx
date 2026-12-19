@@ -156,13 +156,13 @@ export default async function SubscriptionsPage() {
       {header}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start">
         <div className="flex flex-col gap-4">
-          <section aria-label="Subscriptions per month" className="rounded-lg bg-peach p-5 text-on-peach">
+          <section aria-label="Subscriptions per month" className="rounded-lg bg-inverse p-5 text-on-inverse dark:shadow-card">
             <p className="flex items-center gap-1.5 text-xs leading-4 font-semibold tracking-[.04em] uppercase">
               <RepeatIcon className="size-4" strokeWidth={1.75} aria-hidden="true" />
               Subscriptions per month
             </p>
-            <p className="my-2 font-display text-[36px] leading-10 font-bold tracking-[-0.03em] tabular-nums"><Pop value={formatIDR(perMonth)} /></p>
-            <span className="inline-flex items-center rounded-full bg-on-peach/12 px-2.5 py-[3px] text-[13px] leading-[18px] font-semibold">
+            <p className="my-2 font-display text-[36px] leading-10 font-light tracking-[-0.04em] tabular-nums"><Pop value={formatIDR(perMonth)} /></p>
+            <span className="inline-flex items-center rounded-full bg-on-inverse/12 px-2.5 py-[3px] text-[13px] leading-[18px] font-semibold">
               {active.length} active · ≈ {formatIDRCompact(perMonth * 12)} per year
             </span>
             {incomePerMonth > 0 && <p className="mt-2 text-[13px] leading-[18px] font-semibold tabular-nums">Regular income {formatIDR(incomePerMonth)} per month</p>}

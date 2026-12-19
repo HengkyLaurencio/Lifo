@@ -39,13 +39,16 @@ test("the Finance menu reaches every section; the old Subscriptions URL redirect
     await expect(page).toHaveURL(/\/finance\/debts$/)
   } else {
     await page.screenshot({ path: info.outputPath("finance-menu.png") })
-    for (const name of ["Back to Lifo", "Overview", "Transactions", "Budgets", "Bills & Subscriptions", "Goals", "Accounts", "Debts", "Report", "Categories"])
-      await expect(nav.getByRole("link", { name, exact: true })).toBeVisible()
-    await nav.getByRole("link", { name: "Goals", exact: true }).click()
+    // desktop: a second row under the top nav; the main pages stay one click away
+    const menu = page.getByRole("navigation", { name: "Finance" })
+    for (const name of ["Overview", "Transactions", "Budgets", "Bills & Subscriptions", "Goals", "Accounts", "Debts", "Report", "Categories"])
+      await expect(menu.getByRole("link", { name, exact: true })).toBeVisible()
+    await menu.getByRole("link", { name: "Goals", exact: true }).click()
     await expect(page).toHaveURL(/\/finance\/goals$/)
-    await nav.getByRole("link", { name: "Back to Lifo" }).click()
+    await expect(menu.getByRole("link", { name: "Goals", exact: true })).toHaveAttribute("aria-current", "page")
+    await nav.getByRole("link", { name: "Today" }).click()
     await expect(page).toHaveURL(/\/$/)
-    await expect(nav.getByRole("link", { name: "Finance" })).toHaveCount(0)
+    await expect(menu).toHaveCount(0)
   }
 })
 

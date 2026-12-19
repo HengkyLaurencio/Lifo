@@ -9,7 +9,7 @@ import { FINANCE_CATEGORIES, FINANCE_NAV, FINANCE_PLAN, inFinance, isActive, MOB
 import { SlidingPill } from "@/components/sliding-pill"
 import { ADD_EVENT, QuickAdd } from "./quick-add"
 
-/** Floating slate BottomNav (<768px): Today, Todo, FAB, Agenda, Notes; in Finance its own tabs. Suspense: see Sidebar. */
+/** Floating BottomNav (<768px): Today, Todo, +, Agenda, Notes; in Finance its own tabs. Suspense: see TopNav. */
 export function BottomNav() {
   return (
     <Suspense fallback={<BottomNavBar pathname="" />}>
@@ -22,9 +22,8 @@ function ActiveBottomNav() {
   return <BottomNavBar pathname={usePathname()} />
 }
 
-const tab = "group press flex min-w-14 flex-col items-center gap-1 text-[11px] font-semibold text-on-inverse-muted duration-300 aria-[current=page]:text-on-inverse"
-const icon =
-  "size-5 transition-colors duration-300 group-aria-[current=page]:text-inverse"
+const tab = "press flex h-14 min-w-12 flex-col items-center justify-center gap-1 text-xs font-medium text-ink-muted duration-300 aria-[current=page]:text-ink max-[359px]:text-[11px]"
+const icon = "size-5"
 const [overview, transactions] = FINANCE_NAV[0].items
 const MORE = [...FINANCE_NAV[2].items, ...FINANCE_NAV[3].items, FINANCE_CATEGORIES]
 
@@ -36,10 +35,10 @@ function BottomNavBar({ pathname }: { pathname: string }) {
     <nav
       aria-label="Main navigation"
       style={{ viewTransitionName: "bottom-nav" }}
-      className="hide-when-typing isolate fixed inset-x-4 bottom-[calc(var(--space-4)+env(safe-area-inset-bottom))] z-40 flex h-16 items-center justify-around rounded-lg bg-inverse px-2 shadow-pop md:hidden"
+      className="hide-when-typing isolate fixed inset-x-3 bottom-[calc(14px+env(safe-area-inset-bottom))] z-40 flex h-[68px] items-center justify-around rounded-full border border-raised-line bg-raised px-2 shadow-pop md:hidden"
     >
-      {/* the icon circle: 20px icon + 5px around */}
-      <SlidingPill target="svg" pad={5} className="rounded-full bg-on-inverse" />
+      {/* nothing to see (the active tab is just darker); kept for its instant tap feedback */}
+      <SlidingPill className="hidden" />
       {left.map((n) => (
         <Tab key={n.href} item={n} active={isActive(pathname, n.href)} />
       ))}
@@ -53,7 +52,7 @@ function BottomNavBar({ pathname }: { pathname: string }) {
             type="button"
             aria-label="New transaction"
             onClick={() => window.dispatchEvent(new CustomEvent(ADD_EVENT, { detail: "transaction" }))}
-            className="press grid size-[52px] place-items-center rounded-full bg-orange text-on-orange"
+            className="press grid size-[50px] place-items-center rounded-full bg-orange text-on-orange"
           >
             <PlusIcon className="size-6" strokeWidth={2} />
           </button>

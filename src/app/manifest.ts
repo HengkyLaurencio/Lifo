@@ -8,8 +8,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/",
     scope: "/",
     display: "standalone",
-    background_color: "#0f171b",
-    theme_color: "#2f6f86",
+    background_color: "#f7efe2",
+    theme_color: "#123638",
     // AC-21: long-press the app icon; QuickAdd opens the form from ?add=
     shortcuts: [
       { name: "Add task", url: "/?add=task", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },

@@ -1,5 +1,5 @@
 // Lifo service worker: web push (AC-11) and offline reading of pages already seen while unlocked.
-const CACHE = "lifo-v3"
+const CACHE = "lifo-v4"
 const PAGES = "lifo-pages" // user data: dropped on sign-out
 const OFFLINE = "/offline.html"
 const SHARE = "lifo-share" // AC-21: the last thing shared into Lifo, until /share uses it

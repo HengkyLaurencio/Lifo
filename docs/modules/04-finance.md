@@ -17,9 +17,9 @@ Finance logs money in and out of several accounts (cash, bank, e-wallet, credit 
 
 Finance is its **own space**. It has no entry in the main nav (Today, Todo, Agenda, Notes); it is entered from the Money card on Today ("Open Finance") or with `Ctrl/⌘+K`. Each section keeps its own URL.
 
-- **Finance menu (desktop):** replaces the main sidebar while inside Finance. "← Back to Lifo" at the top, then Overview, Transactions; **Plan** (Budgets, Bills & Subscriptions, Goals); **Accounts** (Accounts, Debts); **Reports** (Report); Categories at the bottom.
+- **Finance menu (desktop and tablet):** a second row under the top nav with every section: Overview, Transactions, Budgets, Bills & Subscriptions, Goals, Accounts, Debts, Report, Categories. The main nav stays visible above it.
 - **Header:** a month switcher (sets the month for Overview, Transactions, Budgets and Report) and a primary "New transaction" button.
-- **Plan tabs:** Budgets, Bills & Subscriptions and Goals share a tab row (Budgets / Bills / Goals).
+- **Plan tabs (phones):** Budgets, Bills & Subscriptions and Goals share a tab row (Budgets / Bills / Goals).
 - **Phones:** the bottom nav becomes Finance tabs: Overview, Transactions, + (new transaction), Plan, More. More opens Accounts, Debts, Report, Categories and "Back to Lifo". The header has a back arrow to Lifo.
 
 | Section | Route | Menu group | Contents |
@@ -47,14 +47,14 @@ The old `/subscriptions` route redirects to `/finance/subscriptions`.
 | FN-03 | Categories | Default categories (Food, Transport, Shopping, Bills, Entertainment, Subscriptions, Salary, Other) + custom categories with an icon | P0 |
 | FN-04 | Balance | Balance per account = opening balance + income − expenses ± transfers; total of all accounts on the balance card | P0 |
 | FN-05 | Transaction history | Grouped by date; filter by account, category, payee, type, date range; text search | P0 |
-| FN-06 | Monthly budget | Amount per category per month; teal progress, red when > 100%; copy from last month | P0 |
+| FN-06 | Monthly budget | Amount per category per month; orange progress, red when > 100%; copy from last month | P0 |
 | FN-07 | Charts | Spending donut by category (max 4 segments) and bars for the last 6 months | P0 |
 | FN-08 | Transfers between accounts | One transfer transaction with source and destination accounts; not counted as spending | P1 |
 | FN-09 | Receipt photo | Attach 1 photo per transaction | P1 |
 | FN-10 | Monthly report | Summary of income, spending, difference, biggest categories; CSV export | P1 |
 | FN-11 | Budget alerts | Notification when a category reaches 80% and 100% | P1 |
 | FN-12 | Statement import | Import a bank statement CSV with column mapping | P2 |
-| FN-13 | Finance menu | Finance as its own space: Finance menu with "← Back to Lifo", month switcher + "New transaction" in the header, Plan tabs, phone Finance tabs (see Navigation). Replaces the section dropdown (v1.2) | P0 |
+| FN-13 | Finance menu | Finance as its own space: Finance menu as a second row under the top nav, month switcher + "New transaction" on the page, phone Finance tabs with Plan tabs and "Back to Lifo" (see Navigation). Replaces the section dropdown (v1.2) | P0 |
 | FN-14 | Calculator keypad | The amount field accepts `25000+12000`, `25k`, `1.5m`, `1.5jt`; the result is shown before saving | P1 |
 | FN-15 | Templates | Save a transaction as a template ("Lunch · 25,000 · Food · Cash"); one tap logs it with today's date | P1 |
 | FN-16 | Smart defaults | The form remembers the last account; the 5 most-used categories are on top | P1 |
@@ -76,8 +76,8 @@ Every recurring money movement: bills (Spotify, Netflix, rent, internet), recurr
 | ID | Feature | Description | Priority |
 | --- | --- | --- | --- |
 | SB-01 | Add recurring item | Name, kind (expense / income / transfer), amount, cycle (weekly/monthly/yearly, every x), next date, account (and destination account for transfers), category | P0 |
-| SB-02 | List | Ordered by nearest date; initial logo in a teal/peach tone; "Today", "in x days" chips; filter by kind | P0 |
-| SB-03 | Total | Peach card: total bills per month (yearly ÷ 12, weekly × 52 ÷ 12) + estimate per year; recurring income shown separately | P0 |
+| SB-02 | List | Ordered by nearest date; initial logo in a green or peach tone; "Today", "in x days" chips; filter by kind | P0 |
+| SB-03 | Total | Dark green card: total bills per month (yearly ÷ 12, weekly × 52 ÷ 12) + estimate per year; recurring income shown separately | P0 |
 | SB-04 | Reminders | Notification x days before (default 1 day before) and on the day at 8:00 AM | P0 |
 | SB-05 | Confirm | On the day: "Paid" / "Received" → a transaction is created and the date moves forward one cycle; "Skip" → moves forward with no transaction. Also available as a button on the push notification | P0 |
 | SB-06 | Pause & cancel | Pause (no reminders, not counted in the total) or cancel with an end date | P0 |

@@ -1,5 +1,9 @@
 // Create flows (PRD "Quality"): task with chips, transaction with a calculation, event, note.
+import type { Page } from "@playwright/test"
 import { expect, test } from "./fixtures"
+
+/** "+": in the top nav on desktop, in the bottom nav on phones. */
+const add = (page: Page) => page.getByRole("button", { name: "Add", exact: true }).filter({ visible: true })
 
 test("adds a task from text and chips", async ({ page }, info) => {
   await page.goto("/todo?view=upcoming")
@@ -21,14 +25,16 @@ test("logs a transaction straight from the + sheet, then one with a calculation"
   await page.goto("/finance")
   // the test user starts without an account: the page shows the first-account form
   const name = page.getByPlaceholder("e.g. BCA, GoPay, Cash")
-  if (await name.isVisible().catch(() => false)) {
+  // isVisible() does not wait: let the page stream in first
+  await expect(name.or(page.getByRole("heading", { name: "Recent transactions" })).first()).toBeVisible()
+  if (await name.isVisible()) {
     await name.fill("Cash")
     await page.getByRole("button", { name: "Add account" }).click()
     await expect(name).toBeHidden()
   }
   // CX-06: the preview shows what Enter will save (the + sheet lives outside the Finance space on phones)
   await page.goto("/")
-  await page.getByRole("button", { name: "Add" }).last().click()
+  await add(page).click()
   const input = page.getByRole("textbox", { name: "Type anything" })
   await input.fill("lunch 25k+12.5k")
   await expect(page.getByRole("button", { name: "Money", exact: true })).toHaveAttribute("aria-pressed", "true")
@@ -39,7 +45,7 @@ test("logs a transaction straight from the + sheet, then one with a calculation"
   await expect(page.getByRole("button", { name: "Undo" })).toBeVisible()
 
   // the full form keeps the keypad calculation
-  await page.getByRole("button", { name: "Add" }).last().click()
+  await add(page).click()
   await page.getByRole("button", { name: "Log transaction" }).click()
   const amount = page.getByRole("textbox", { name: /Amount/ })
   await amount.fill("30k+2×5k")
@@ -52,7 +58,7 @@ test("logs a transaction straight from the + sheet, then one with a calculation"
 
 test("adds an event from the universal input", async ({ page }) => {
   await page.goto("/agenda")
-  await page.getByRole("button", { name: "Add" }).last().click()
+  await add(page).click()
   const input = page.getByRole("textbox", { name: "Type anything" })
   await input.fill("Team meeting friday 2pm")
   await expect(page.getByRole("button", { name: "Event", exact: true })).toHaveAttribute("aria-pressed", "true")
@@ -62,7 +68,7 @@ test("adds an event from the universal input", async ({ page }) => {
 
 test("adds a task from the universal input", async ({ page }) => {
   await page.goto("/todo")
-  await page.getByRole("button", { name: "Add" }).last().click()
+  await add(page).click()
   await page.getByRole("textbox", { name: "Type anything" }).fill("water the plants tomorrow")
   await page.getByRole("button", { name: "Save", exact: true }).click()
   await expect(page.getByText("Task added for tomorrow")).toBeVisible()

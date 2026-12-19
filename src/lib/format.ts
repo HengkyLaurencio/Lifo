@@ -12,11 +12,6 @@ export function greeting(hour: number) {
   return "Good evening"
 }
 
-/** "Tuesday, Dec 8, 2026" */
-export function formatLongDate(date: Date, timeZone: string) {
-  return new Intl.DateTimeFormat(LOCALE, { weekday: "long", day: "numeric", month: "short", year: "numeric", timeZone }).format(date)
-}
-
 /** "Dec 8, 6:00 PM" */
 export function formatDateTime(date: Date, timeZone: string) {
   return new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone }).format(date)

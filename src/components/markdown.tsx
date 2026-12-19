@@ -36,7 +36,7 @@ export function Markdown({
         b.t === "task" ? (
           <ul key={i} className="flex flex-col gap-1">
             {b.items.map((t) => (
-              <li key={t.line} className="flex min-h-10 items-center gap-3">
+              <li key={t.line} className="flex min-h-11 items-center gap-3">
                 <input
                   type="checkbox"
                   checked={t.checked}
@@ -52,7 +52,7 @@ export function Markdown({
                   <button
                     type="button"
                     onClick={() => onTodo(t.text)}
-                    className="h-8 flex-none rounded-full bg-brand-soft px-3 text-xs font-semibold text-brand-ink"
+                    className="tap relative h-8 flex-none rounded-full bg-brand-soft px-3 text-xs font-semibold text-brand-ink"
                   >
                     Add to Todo
                   </button>

@@ -20,7 +20,7 @@ async function Gate() {
   return (
     <>
       <div className="flex flex-col gap-2">
-        <h1 className="font-display text-[30px] leading-[34px] font-bold tracking-[-0.03em]">Your account is deleted</h1>
+        <h1 className="font-display text-[30px] leading-[34px] font-light tracking-[-0.04em]">Your account is deleted</h1>
         <p className="text-sm text-ink-muted">
           Everything in it will be permanently erased on {purge}. Restore it now to keep using Lifo.
         </p>

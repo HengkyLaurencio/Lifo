@@ -90,7 +90,7 @@ export function ImportStatementButton({ options }: { options: Options }) {
               type="file"
               accept=".csv,text/csv"
               onChange={(e) => e.target.files?.[0] && read(e.target.files[0])}
-              className="text-sm file:mr-3 file:h-10 file:rounded-full file:border-0 file:bg-brand-soft file:px-4 file:font-semibold file:text-brand-ink"
+              className="text-sm file:mr-3 file:h-11 file:rounded-full file:border-0 file:bg-brand-soft file:px-4 file:font-semibold file:text-brand-ink"
             />
           </label>
           {file && parsed && (

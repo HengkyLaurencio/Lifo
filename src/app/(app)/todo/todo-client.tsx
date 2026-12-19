@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowRightIcon, CheckIcon, GripVerticalIcon, MoreHorizontalIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react"
+import { ArrowRightIcon, CheckIcon, FlagIcon, GripVerticalIcon, MoreHorizontalIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useOptimistic, useRef, useState, useTransition } from "react"
@@ -86,6 +86,7 @@ export function TaskRow({
   labels,
   handle,
   dragging,
+  compact,
 }: {
   task: TaskView
   today: string
@@ -96,6 +97,8 @@ export function TaskRow({
   /** TD-13: drag handle, in a list's manual order */
   handle?: React.ReactNode
   dragging?: boolean
+  /** Today's card: one line, with the list (or "Overdue") on the right */
+  compact?: boolean
 }) {
   const [done, setDone] = useOptimistic(task.status === "done")
   const [, start] = useTransition()
@@ -104,8 +107,8 @@ export function TaskRow({
   const swipe = useSwipe()
   const late = !done && isOverdue(task.dueDate, task.dueTime, today, now)
   const meta = [
-    task.dueDate && (late ? "Overdue · " : "") + formatDue(task.dueDate, task.dueTime, today),
-    showList && task.listName,
+    !compact && task.dueDate && (late ? "Overdue · " : "") + formatDue(task.dueDate, task.dueTime, today),
+    !compact && showList && task.listName,
     repeatLabel(task.recurrenceRule, task.dueDate),
     task.subtasks.length > 0 && `${task.subtasks.filter((t) => t.done).length}/${task.subtasks.length}`,
     ...task.labels.map((l) => `#${l}`),
@@ -150,7 +153,7 @@ export function TaskRow({
     <li
       data-sort-id={handle ? task.id : undefined}
       {...swipe.handlers}
-      className={cn("group flex items-center gap-3 rounded-md bg-surface px-4 py-3 shadow-card", fresh && "item-new", dragging && "relative z-10 shadow-fab")}
+      className={cn("group flex min-h-11 items-center gap-3 border-b border-line last:border-0", compact ? "py-1" : "py-2.5", fresh && "item-new", dragging && "relative z-10 rounded-md bg-surface shadow-fab")}
     >
       {handle}
       <button
@@ -159,21 +162,27 @@ export function TaskRow({
         aria-checked={done}
         aria-label={`Done: ${task.title}`}
         onClick={toggle}
-        className="relative grid size-6 flex-none place-items-center rounded-full border-2 border-line-strong text-transparent press [&>svg]:scale-50 [&>svg]:transition-[scale] [&>svg]:duration-200 aria-checked:[&>svg]:scale-100 after:absolute after:-inset-2 aria-checked:border-action aria-checked:bg-action aria-checked:text-on-action"
+        className="relative grid size-6 flex-none place-items-center rounded-full border-2 border-line-strong text-transparent press [&>svg]:scale-50 [&>svg]:transition-[scale] [&>svg]:duration-200 aria-checked:[&>svg]:scale-100 after:absolute after:-inset-3 aria-checked:border-action aria-checked:bg-action aria-checked:text-on-action"
       >
         <CheckIcon className="size-3.5" strokeWidth={2.5} />
       </button>
-      <button type="button" onClick={() => setOpen(true)} className="min-w-0 flex-1 text-left">
+      <button type="button" onClick={() => setOpen(true)} className="relative min-h-[34px] min-w-0 flex-1 text-left after:absolute after:inset-x-0 after:-inset-y-[5px]">
         <span className={cn("block truncate text-[15px] leading-[22px] font-semibold transition-colors duration-200", done && "text-ink-muted line-through")}>
           {task.title}
         </span>
         {meta && (
-          <span className={cn("block truncate text-[13px] leading-[18px] font-medium text-ink-muted", late && "text-negative")}>
+          <span className={cn("block truncate text-[13px] leading-[18px] font-medium text-ink-muted", late && !compact && "text-peach-ink")}>
             {meta}
           </span>
         )}
       </button>
-      {task.priority === 3 && !done && (
+      {compact && task.priority === 3 && !done && <FlagIcon className="size-4 flex-none text-peach-ink" strokeWidth={1.75} aria-label="Important" />}
+      {compact && (
+        <span className={cn("max-w-[40%] flex-none truncate text-sm leading-5 group-focus-within:hidden group-hover:hidden", late ? "text-peach-ink" : "text-ink-muted")}>
+          {late ? "Overdue" : task.listName}
+        </span>
+      )}
+      {!compact && task.priority === 3 && !done && (
         <span className="inline-flex h-7 flex-none items-center rounded-full bg-peach-soft px-3 text-xs font-semibold text-peach-ink">
           Important
         </span>
@@ -471,7 +480,7 @@ export function ViewNav({
   const active = lists.filter((l) => !l.archived)
   const archived = lists.filter((l) => l.archived)
   const link =
-    "flex h-10 items-center rounded-md px-3 text-sm font-semibold text-ink-muted transition-colors duration-150 hover:bg-sunken hover:text-ink aria-[current=page]:text-brand-ink aria-[current=page]:hover:bg-transparent"
+    "flex h-11 items-center rounded-sm px-3 text-sm font-semibold text-ink-muted transition-colors duration-150 hover:bg-sunken hover:text-ink aria-[current=page]:text-brand-ink aria-[current=page]:hover:bg-transparent"
   const item = (href: string, label: string) => (
     <Link key={href} href={`/todo?${href}`} data-tab aria-current={href === value ? "page" : undefined} className={link}>
       <span className="truncate">{label}</span>
@@ -683,7 +692,7 @@ function Subtasks({ task }: { task: TaskView }) {
       {task.subtasks.length > 0 && (
         <ul className="flex flex-col gap-1" aria-label="Subtasks">
           {task.subtasks.map((t) => (
-            <li key={t.id} className="flex min-h-10 items-center gap-3">
+            <li key={t.id} className="flex min-h-11 items-center gap-3">
               <button
                 type="button"
                 role="checkbox"
@@ -830,7 +839,7 @@ export function SortableTasks({
   }
 
   return (
-    <ul ref={listRef} className="flex flex-col gap-2" aria-label="Tasks">
+    <ul ref={listRef} className="flex flex-col rounded-lg bg-surface px-5 py-1 shadow-card" aria-label="Tasks">
       {order.map((id) => {
         const t = byId.get(id)!
         return (
@@ -847,7 +856,7 @@ export function SortableTasks({
               <button
                 type="button"
                 aria-label={`Reorder ${t.title}. Use the up and down arrow keys.`}
-                className="-ml-2 grid size-10 flex-none cursor-grab touch-none place-items-center rounded-md text-ink-muted hover:bg-sunken active:cursor-grabbing"
+                className="-ml-2 grid size-11 flex-none cursor-grab touch-none place-items-center rounded-md text-ink-muted hover:bg-sunken active:cursor-grabbing"
                 onPointerDown={(e) => {
                   e.preventDefault()
                   e.currentTarget.setPointerCapture(e.pointerId)

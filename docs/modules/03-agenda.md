@@ -15,7 +15,7 @@ Agenda is a personal calendar: classes, meetings and events tied to a specific t
 | AG-01 | Add event | Title, date, start–end time or all day, location/link, notes, calendar | P0 |
 | AG-02 | Week view | 7-day strip with dots on days that have events; tap a day → that day's timeline | P0 |
 | AG-03 | Day timeline | Events ordered by time; the event in progress is marked with a filled dot | P0 |
-| AG-04 | Calendars (categories) | Several teal/peach calendars (School, Work, Personal); show/hide per calendar | P0 |
+| AG-04 | Calendars (categories) | Several green/peach calendars (School, Work, Personal); show/hide per calendar | P0 |
 | AG-05 | Recurring events | Daily, weekly (pick days), monthly, yearly; until a date or forever | P0 |
 | AG-06 | Edit one or all | When editing/deleting a recurring event: "Only this one" or "This and following" | P0 |
 | AG-07 | Reminders | 0, 5, 15, 30, 60 minutes or 1 day before; more than one allowed | P0 |

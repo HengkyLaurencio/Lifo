@@ -33,10 +33,10 @@ const Toaster = ({ ...props }: ToasterProps) => {
       }}
       style={
         {
-          // Lifo Toast: slate inverse, orange icon
-          "--normal-bg": "var(--inverse)",
+          // Lifo Toast: dark surface in both themes, orange icon
+          "--normal-bg": "var(--toast)",
           "--normal-text": "var(--on-inverse)",
-          "--normal-border": "transparent",
+          "--normal-border": "color-mix(in srgb, var(--on-inverse) 12%, transparent)",
           "--border-radius": "var(--radius-md)",
         } as React.CSSProperties
       }
@@ -45,7 +45,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
           toast: "cn-toast !shadow-pop !font-medium",
           icon: "!text-orange",
           actionButton:
-            "!bg-transparent !text-on-inverse !font-bold underline decoration-orange decoration-2 underline-offset-[3px]",
+            "!-my-1.5 !h-11 !bg-transparent !text-on-inverse !font-bold underline decoration-orange decoration-2 underline-offset-[3px]",
         },
       }}
       {...props}

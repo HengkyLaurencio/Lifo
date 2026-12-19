@@ -40,7 +40,8 @@ export const userSettings = pgTable(
     userId: uuid()
       .primaryKey()
       .references(() => users.id, { onDelete: "cascade" }),
-    theme: text().notNull().default("system"),
+    // AC-07: auto = light by day, dark at dusk and night (lib/mood.ts)
+    theme: text().notNull().default("auto"),
     timezone: text().notNull().default("Asia/Jakarta"),
     currency: char({ length: 3 }).notNull().default("IDR"),
     weekStart: smallint().notNull().default(1),
@@ -67,7 +68,7 @@ export const userSettings = pgTable(
     ...timestamps,
   },
   (t) => [
-    check("user_settings_theme_ck", sql`${t.theme} in ('light', 'dark', 'system')`),
+    check("user_settings_theme_ck", sql`${t.theme} in ('light', 'dark', 'system', 'auto')`),
     check("user_settings_week_start_ck", sql`${t.weekStart} between 1 and 7`),
     check("user_settings_target_ck", sql`${t.weeklyTaskTarget} between 0 and 100`),
     check("user_settings_goal_kind_ck", sql`${t.weeklyGoalKind} in ('tasks', 'budget', 'savings')`),

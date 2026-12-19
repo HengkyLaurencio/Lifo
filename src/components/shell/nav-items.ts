@@ -17,7 +17,7 @@ import {
 
 export type NavItem = { href: string; label: string; icon: LucideIcon }
 
-/** Desktop order (Sidebar README). The Assistant is a floating button (AssistantFab), not a nav item. Finance is its own space (FINANCE_NAV), reached from Today and the palette. */
+/** The main pages, in order. The Assistant is a button (TopNav, AssistantFab), not a nav item. Finance is its own space (FINANCE_NAV), reached from Today and the palette. */
 export const NAV: NavItem[] = [
   { href: "/", label: "Today", icon: HouseIcon },
   { href: "/todo", label: "Todo", icon: ListChecksIcon },
@@ -25,10 +25,10 @@ export const NAV: NavItem[] = [
   { href: "/notes", label: "Notes", icon: FileTextIcon },
 ]
 
-/** Mobile: 4 destinations + FAB. */
+/** Phones: the same 4 around the + button. */
 export const MOBILE_NAV = NAV
 
-/** The Finance space's menu: it replaces the sidebar on /finance*. */
+/** The Finance space's menu: a second row under the top nav on /finance*; phones get their own bottom tabs. */
 export const FINANCE_NAV: { heading?: string; items: NavItem[] }[] = [
   {
     items: [

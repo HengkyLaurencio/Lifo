@@ -34,7 +34,7 @@ test("Today: focus mode, a budget goal, and sample data in one tap", async ({ pa
   await expect(page.getByText("Today settings saved")).toBeVisible()
 
   await page.goto("/")
-  await expect(page.getByRole("heading", { name: /budget, E2E|On budget|Careful|Over budget/ })).toBeVisible()
+  await expect(page.locator("section", { has: page.getByRole("heading", { name: "This week" }) }).getByText(/budget, E2E|On budget|Careful|Over budget/)).toBeVisible()
   await expect(page.getByRole("heading", { name: "Getting started" })).toBeVisible()
   await page.getByRole("button", { name: "Try with sample data" }).click()
   await expect(page.getByText("Sample data added")).toBeVisible({ timeout: 20_000 })

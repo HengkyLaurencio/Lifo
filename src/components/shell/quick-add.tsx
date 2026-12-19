@@ -81,11 +81,11 @@ function describe(d: Detected, data: Data | null, today: string): [string, strin
 }
 
 /**
- * "Add" FAB: orange in the bottom nav (mobile), teal in the bottom-right corner (desktop).
+ * "Add": the orange + in the bottom nav (phones) and "+ Add" in the top nav (desktop).
  * The sheet starts with one "Type anything…" field (CX-06) that opens the right form already filled in;
  * every form opens over the current page; on desktop the sheets show as centered modals.
  */
-export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
+export function QuickAdd({ variant }: { variant: "nav" | "bar" }) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState("")
   const [picked, setPicked] = useState<Kind | null>(null)
@@ -156,8 +156,8 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
 
   useEffect(() => {
     const onAdd = (e: Event) => {
-      // two FABs exist (bottom nav on mobile, corner on desktop): only the visible one answers
-      if (window.matchMedia("(min-width: 768px)").matches !== (variant === "corner")) return
+      // two exist (bottom nav on phones, top nav on desktop): only the visible one answers
+      if (window.matchMedia("(min-width: 768px)").matches !== (variant === "bar")) return
       const id = (e as CustomEvent<Kind | "ai">).detail
       setOpen(true)
       opened.current = Date.now()
@@ -220,13 +220,14 @@ export function QuickAdd({ variant }: { variant: "nav" | "corner" }) {
         <SheetTrigger
           aria-label="Add"
           className={cn(
-            "grid place-items-center rounded-full press",
+            "flex items-center justify-center rounded-full press",
             variant === "nav"
-              ? "size-[52px] bg-orange text-on-orange"
-              : "vt-float fixed right-6 bottom-6 z-40 hidden size-14 bg-action text-on-action shadow-fab hover:bg-action-hover md:grid",
+              ? "size-[50px] bg-orange text-on-orange"
+              : "h-11 gap-2 bg-action px-3 text-[15px] font-bold text-on-action hover:bg-action-hover lg:pr-5 lg:pl-4",
           )}
         >
-          <PlusIcon className="size-6" strokeWidth={2} />
+          <PlusIcon className={variant === "nav" ? "size-6" : "size-[18px]"} strokeWidth={2} />
+          {variant === "bar" && <span className="max-lg:hidden">Add</span>}
         </SheetTrigger>
         <SheetContent side="bottom" className="mx-auto max-w-lg gap-4 px-5 pt-3">
           {grabber}

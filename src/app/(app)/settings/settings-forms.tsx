@@ -51,12 +51,21 @@ export function NicknameForm({ nickname }: { nickname: string }) {
   )
 }
 
-export function ThemeForm() {
+export function ThemeForm({ theme, timezone }: { theme: string; timezone: string }) {
   return (
     <div className="flex flex-col gap-1.5">
       <span className={fieldLabel}>Theme</span>
-      <ThemeToggle onChange={(t) => void saveTheme(t)} />
-      <p className={hint}>Applies instantly on every screen and is saved to your account.</p>
+      <ThemeToggle
+        saved={theme}
+        timezone={timezone}
+        onChange={(t) =>
+          void saveTheme(t).then(
+            (r) => r.ok || toast.error(r.error),
+            () => toast.error("Couldn't save the theme"),
+          )
+        }
+      />
+      <p className={hint}>Auto is light by day and dark from 5:00 PM to 6:00 AM in your time zone. The sky on Today always follows the time.</p>
     </div>
   )
 }
@@ -145,7 +154,7 @@ export function ChangePin() {
     <Dialog open={open} onOpenChange={(o) => (setOpen(o), o || reset())}>
       <DialogTrigger render={<Button className="self-start" />}>Change PIN</DialogTrigger>
       <DialogContent className="flex flex-col items-center gap-5 text-center">
-        <DialogTitle className="font-display text-2xl font-bold tracking-[-0.02em]">{title}</DialogTitle>
+        <DialogTitle className="font-display text-2xl font-light tracking-[-0.02em]">{title}</DialogTitle>
         <DialogDescription className="text-sm text-ink-muted">The PIN must be typed; biometrics are not accepted here.</DialogDescription>
         <PinInput key={step} label={title} value={value} onChange={setValue} onComplete={submit} error={error} disabled={pending} />
       </DialogContent>

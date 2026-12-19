@@ -25,7 +25,7 @@ export function LabelField({ value, options, onChange }: { value: string[]; opti
               <button
                 type="button"
                 aria-label={`Remove label ${l}`}
-                className="grid size-6 place-items-center rounded-full hover:bg-surface"
+                className="tap relative grid size-6 place-items-center rounded-full hover:bg-surface"
                 onClick={() => onChange(value.filter((v) => v !== l))}
               >
                 <XIcon className="size-3.5" />

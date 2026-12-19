@@ -93,7 +93,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
             href={href}
             data-tab
             aria-current={on ? "page" : undefined}
-            className="flex h-9 items-center rounded-full px-4 text-sm font-semibold text-ink-muted transition-colors duration-300 aria-[current=page]:text-ink"
+            className="tap relative flex h-9 items-center rounded-full px-4 text-sm font-semibold text-ink-muted transition-colors duration-300 aria-[current=page]:text-ink"
           >
             {text}
           </Link>

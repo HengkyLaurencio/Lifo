@@ -150,7 +150,7 @@ export default async function TodoPage({ searchParams }: PageProps<"/todo">) {
               />
             </div>
           ) : view === "trash" ? (
-            <ul className="flex flex-col gap-2" aria-label="Tasks">
+            <ul className="flex flex-col rounded-lg bg-surface px-5 py-1 shadow-card" aria-label="Tasks">
               {items.map((t) => (
                 <TrashRow key={t.id} task={t} />
               ))}
@@ -160,7 +160,7 @@ export default async function TodoPage({ searchParams }: PageProps<"/todo">) {
               {list ? (
                 <SortableTasks key={items.map((t) => t.id).join()} listId={list.id} tasks={items} today={today} now={now} lists={lists} labels={labelNames} />
               ) : (
-                <ul className="flex flex-col gap-2" aria-label="Tasks">
+                <ul className="flex flex-col rounded-lg bg-surface px-5 py-1 shadow-card" aria-label="Tasks">
                   {items.map((t) => (
                     <TaskRow key={t.id} task={t} today={today} now={now} showList lists={lists} labels={labelNames} />
                   ))}

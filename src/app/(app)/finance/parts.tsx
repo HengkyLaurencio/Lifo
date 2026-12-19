@@ -14,7 +14,7 @@ export function Amount({ type, amount, className }: { type: "income" | "expense"
   )
 }
 
-const DONUT_COLORS = ["var(--brand-ink)", "var(--brand)", "var(--peach-ink)", "var(--line-strong)"]
+const DONUT_COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)"]
 const R = 43
 const C = 2 * Math.PI * R
 
@@ -50,7 +50,7 @@ export function Donut({ rows, label }: { rows: { name: string; amount: number }[
           })}
         </svg>
         <div className="absolute inset-0 grid place-content-center text-center">
-          <b className="font-display text-lg leading-[22px] font-bold tabular-nums"><Pop value={formatIDRCompact(total)} /></b>
+          <b className="font-display text-lg leading-[22px] font-light tabular-nums"><Pop value={formatIDRCompact(total)} /></b>
           <small className="text-xs leading-4 font-medium text-ink-muted">spent</small>
         </div>
       </div>
@@ -92,7 +92,7 @@ export function Bars({ months, label = "Spending per month" }: { months: { month
               </span>
             )}
             <i
-              className={cn("block w-full max-w-7 rounded-full", current ? "bg-brand" : "bg-line-strong")}
+              className={cn("block w-full max-w-7 rounded-full", current ? "bg-orange" : "bg-chart-4")}
               style={{ height: `${Math.max((Math.max(m.amount, 0) / max) * 100, 4)}%` }}
             />
             <span className={cn("text-[10px] leading-4 font-semibold sm:text-xs", current ? "text-ink" : "text-ink-muted")}>

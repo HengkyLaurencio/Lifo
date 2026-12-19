@@ -62,12 +62,12 @@ export default async function AccountsPage() {
       {header}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
         <div className="flex min-w-0 flex-col gap-4">
-          <section aria-labelledby="nw-title" className="flex flex-col gap-4 rounded-lg bg-inverse p-5 text-on-inverse">
+          <section aria-labelledby="nw-title" className="flex flex-col gap-4 rounded-lg bg-inverse p-5 text-on-inverse dark:shadow-card">
             <p id="nw-title" className="flex items-center gap-1.5 text-xs leading-4 font-semibold tracking-[.04em] text-on-inverse-muted uppercase">
               <LandmarkIcon className="size-4" strokeWidth={1.75} aria-hidden="true" />
               Net worth
             </p>
-            <p className="font-display text-[36px] leading-10 font-bold tracking-[-0.03em] tabular-nums"><Pop value={formatIDR(assets - owed)} /></p>
+            <p className="font-display text-[36px] leading-10 font-light tracking-[-0.04em] tabular-nums"><Pop value={formatIDR(assets - owed)} /></p>
             <div className="grid grid-cols-2 gap-3">
               <div className={stat}>
                 <span className={cn(label, "text-on-inverse-muted")}>You have</span>

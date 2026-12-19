@@ -76,9 +76,9 @@ export default async function ReportPage({ searchParams }: PageProps<"/finance/r
   const diff = income - spending
   const nav = buttonVariants({ variant: "ghost", size: "icon" })
   const stat = "flex flex-col gap-1 rounded-lg bg-surface p-5 shadow-card"
-  const dateField = "h-10 rounded-sm border border-line-strong bg-surface px-3 text-[15px] text-ink"
+  const dateField = "h-11 rounded-sm border border-line-strong bg-surface px-3 text-[15px] text-ink"
   const label = "text-xs leading-4 font-semibold tracking-[.04em] text-ink-muted uppercase"
-  const value = "font-display text-[24px] leading-8 font-bold tracking-[-0.02em] tabular-nums"
+  const value = "font-display text-[24px] leading-8 font-light tracking-[-0.02em] tabular-nums"
 
   return (
     <>
@@ -94,7 +94,7 @@ export default async function ReportPage({ searchParams }: PageProps<"/finance/r
             href={`/finance/report?period=${p}`}
             data-tab
             aria-current={p === period ? "page" : undefined}
-            className="flex h-9 items-center rounded-full px-3 text-sm font-semibold text-ink-muted sm:px-4 transition-colors duration-300 aria-[current=page]:text-ink"
+            className="tap relative flex h-9 items-center rounded-full px-3 text-sm font-semibold text-ink-muted sm:px-4 transition-colors duration-300 aria-[current=page]:text-ink"
           >
             {text}
           </Link>
@@ -163,7 +163,7 @@ export default async function ReportPage({ searchParams }: PageProps<"/finance/r
                     </span>
                   </div>
                   <div className="h-2 rounded-full bg-sunken" aria-hidden="true">
-                    <div className="h-2 rounded-full transition-[width] duration-500 ease-out bg-action" style={{ width: `${pct}%` }} />
+                    <div className="h-1.5 rounded-full transition-[width] duration-500 ease-out bg-orange" style={{ width: `${pct}%` }} />
                   </div>
                 </li>
               )
@@ -186,7 +186,7 @@ function Ranking({ title, rows, empty }: { title: string; rows: { name: string; 
       {rows.length ? (
         <ol className="flex flex-col">
           {rows.map((r) => (
-            <li key={r.name} className="flex min-h-10 items-center justify-between gap-3 border-b border-line text-sm last:border-0">
+            <li key={r.name} className="flex min-h-11 items-center justify-between gap-3 border-b border-line text-sm last:border-0">
               <span className="truncate font-semibold">{r.name}</span>
               <span className="font-bold whitespace-nowrap tabular-nums">{formatIDR(r.amount)}</span>
             </li>

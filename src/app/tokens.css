@@ -1,3 +1,4 @@
+/* Horizon design tokens. Contrast of the text pairs is checked in tokens.test.ts. */
 :root {
   --focus: var(--action);
   --space-1: 4px;
@@ -9,73 +10,178 @@
   --space-8: 32px;
   --space-12: 48px;
   --radius-sm: 12px;
-  --radius-md: 18px;
-  --radius-lg: 28px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
   --radius-pill: 999px;
-  --font-display: "Bricolage Grotesque", "Plus Jakarta Sans", system-ui, sans-serif;
-  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "Figtree", system-ui, sans-serif;
+  --font-display: var(--font-sans);
 }
 :root, [data-theme="light"] {
-  --canvas: #eef2f4;
+  --canvas: #eef3f2;
   --surface: #ffffff;
-  --surface-sunken: #f4f7f8;
-  --line: #e1e7ea;
-  --line-strong: #7a8a92;
-  --ink: #1b262c;
-  --ink-muted: #5b6a72;
-  --action: #2f6f86;
-  --action-hover: #275d71;
+  --surface-sunken: #e7eeed;
+  --line: #e2e9e8;
+  /* outline of quiet buttons and chips; their text carries the meaning */
+  --edge: #bbc9c8;
+  /* outline of fields and checkboxes: ≥ 3:1 on the surface */
+  --line-strong: #7c8f8e;
+  --ink: #10292a;
+  --ink-muted: #536769;
+  --action: #10292a;
+  --action-hover: #1f4c4e;
   --on-action: #ffffff;
-  --brand: #2f6f86;
+  --brand: #1f4c4e;
   --on-brand: #ffffff;
-  --brand-soft: #e0edf1;
-  --brand-ink: #245a6e;
-  --peach: #f6d3bf;
-  --on-peach: #1b262c;
-  --peach-soft: #fbeae0;
-  --peach-ink: #9a4a1f;
-  --orange: #f39a3d;
-  --on-orange: #1b262c;
-  --inverse: #46606e;
+  --brand-soft: #e1ecea;
+  --brand-ink: #1d4a4b;
+  --peach: #fbddb8;
+  --on-peach: #10292a;
+  --peach-soft: #fcebdd;
+  /* also the warning color: overdue, due today, over budget */
+  --peach-ink: #a8431a;
+  /* the sun accent: fills and underlines, never text (2.2:1 on white) */
+  --orange: #f79a3c;
+  --on-orange: #14211f;
+  --inverse: #1f4c4e;
   --on-inverse: #ffffff;
-  --on-inverse-muted: #d3dde2;
+  --on-inverse-muted: #bcd2d1;
+  --inverse-line: #3b6466;
+  /* floating layers: bottom nav, menus, toasts */
+  --raised: #ffffff;
+  --raised-line: #e2e9e8;
+  --toast: #1f4c4e;
+  /* charts: biggest first, "Other" last; every chart also prints its numbers */
+  --chart-1: #1d4a4b;
+  --chart-2: #f79a3c;
+  --chart-3: #618689;
+  --chart-4: #bbc9c8;
   --positive: #1f7a52;
   --negative: #c42b3c;
   --on-negative: #ffffff;
-  --scrim: rgba(20, 23, 20, 0.45);
-  --shadow-card: 0 1px 0 rgba(22, 22, 26, 0.04);
-  --shadow-fab: 0 8px 20px rgba(22, 22, 26, 0.25);
-  --shadow-pop: 0 16px 48px rgba(22, 22, 26, 0.14);
+  --scrim: rgba(7, 20, 21, 0.45);
+  --shadow-card: 0 0 0 1px rgba(16, 41, 42, 0.03);
+  --shadow-fab: 0 8px 20px rgba(16, 41, 42, 0.25);
+  --shadow-pop: 0 16px 48px rgba(16, 41, 42, 0.18);
 }
 [data-theme="dark"] {
-  --canvas: #0f171b;
-  --surface: #18232a;
-  --surface-sunken: #131d22;
-  --line: #26343c;
-  --line-strong: #667c87;
-  --ink: #edf2f4;
-  --ink-muted: #9fb0b8;
-  --action: #7cc0d8;
-  --action-hover: #9bd0e3;
-  --on-action: #0f171b;
-  --brand: #3a7d95;
+  --canvas: #0d1520;
+  --surface: #151f2c;
+  --surface-sunken: #1f2b3b;
+  --line: #293647;
+  --edge: #4d5d72;
+  --line-strong: #70819a;
+  --ink: #f3f5f8;
+  --ink-muted: #a9b4c3;
+  --action: #f3f5f8;
+  --action-hover: #dce1ea;
+  --on-action: #10182a;
+  --brand: #33476b;
   --on-brand: #ffffff;
-  --brand-soft: #17313b;
-  --brand-ink: #9fd0e2;
-  --peach: #efc2a6;
-  --on-peach: #1b262c;
-  --peach-soft: #3a271d;
-  --peach-ink: #f5b48e;
-  --orange: #f39a3d;
-  --on-orange: #1b262c;
-  --inverse: #22313a;
-  --on-inverse: #f1f5f7;
-  --on-inverse-muted: #aebdc5;
+  --brand-soft: #1f3040;
+  --brand-ink: #a9cdd6;
+  --peach: #f0a062;
+  --on-peach: #14211f;
+  --peach-soft: #35281f;
+  --peach-ink: #ffb37a;
+  --orange: #ffae63;
+  --on-orange: #14211f;
+  --inverse: #151f2c;
+  --on-inverse: #f3f5f8;
+  --on-inverse-muted: #a9b4c3;
+  --inverse-line: #293647;
+  --raised: #1d2939;
+  --raised-line: #36465c;
+  --toast: #1d2939;
+  --chart-1: #a9cdd6;
+  --chart-2: #ffae63;
+  --chart-3: #618ba0;
+  --chart-4: #4d5d72;
   --positive: #6fd3a0;
   --negative: #ff8592;
-  --on-negative: #0f171b;
+  --on-negative: #0d1520;
   --scrim: rgba(0, 0, 0, 0.65);
-  --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --shadow-card: 0 0 0 1px var(--line);
   --shadow-fab: 0 8px 20px rgba(0, 0, 0, 0.6);
   --shadow-pop: 0 16px 48px rgba(0, 0, 0, 0.6);
+}
+/* dark cards sit deeper once it is night outside */
+[data-mood="night"][data-theme="dark"] {
+  --canvas: #070c15;
+  --surface: #101826;
+  --inverse: #101826;
+  --shadow-card: 0 0 0 1px #222e40;
+}
+
+/* The sky: html[data-mood] is set before the first paint (lib/mood.ts) and follows the clock, not the theme. */
+:root, [data-mood="day"] {
+  --sky-0: #b9d5de;
+  --sky-1: #d9e4e1;
+  --sky-2: #f7e7d3;
+  --sky-3: #fbddb8;
+  --ridge-0: #bcd0d1;
+  --ridge-1: #92b0b3;
+  --ridge-2: #618689;
+  --ridge-3: #315c60;
+  --ground: #123638;
+  --haze-0: #d3d9d3;
+  --haze-1: #bbc7c2;
+  --haze-2: #9eaea9;
+  --haze-3: #829692;
+  --sun: #ffa23f;
+  --sun-glow: #ffd89b;
+  --arc: #4d7376;
+  --sky-ink: #10292a;
+  --sky-ink-muted: #35504f;
+  --sky-accent: #f79a3c;
+  --sky-button: #10292a;
+  --on-sky-button: #ffffff;
+  --star-opacity: 0;
+}
+[data-mood="dusk"] {
+  --sky-0: #131d30;
+  --sky-1: #39405f;
+  --sky-2: #9c5a5e;
+  --sky-3: #f0a062;
+  --ridge-0: #9a5e68;
+  --ridge-1: #6c4a60;
+  --ridge-2: #443a52;
+  --ridge-3: #232739;
+  --ground: #0d1520;
+  --haze-0: #ba7769;
+  --haze-1: #a06c64;
+  --haze-2: #88625c;
+  --haze-3: #75574e;
+  --sun: #ffd09a;
+  --sun-glow: #ffa45c;
+  --arc: #ffe0bd;
+  --sky-ink: #ffffff;
+  --sky-ink-muted: #dce1ea;
+  --sky-accent: #ffc07f;
+  --sky-button: #ffffff;
+  --on-sky-button: #10182a;
+  --star-opacity: 1;
+}
+[data-mood="night"] {
+  --sky-0: #060a13;
+  --sky-1: #0e182b;
+  --sky-2: #1c2b47;
+  --sky-3: #33476b;
+  --ridge-0: #2c3d5c;
+  --ridge-1: #22304a;
+  --ridge-2: #182338;
+  --ridge-3: #101828;
+  --ground: #070c15;
+  --haze-0: #394d6f;
+  --haze-1: #334565;
+  --haze-2: #2d3d5a;
+  --haze-3: #293751;
+  --sun: #eef1f6;
+  --sun-glow: #9fb4da;
+  --arc: #7f90ae;
+  --sky-ink: #ffffff;
+  --sky-ink-muted: #bac6da;
+  --sky-accent: #ffc07f;
+  --sky-button: #ffffff;
+  --on-sky-button: #10182a;
+  --star-opacity: 1;
 }

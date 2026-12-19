@@ -50,7 +50,7 @@ export function ExportData() {
           <DownloadIcon /> Export
         </DialogTrigger>
         <DialogContent className="flex flex-col items-center gap-5 text-center">
-          <DialogTitle className="font-display text-2xl font-bold tracking-[-0.02em]">Enter your PIN</DialogTitle>
+          <DialogTitle className="font-display text-2xl font-light tracking-[-0.02em]">Enter your PIN</DialogTitle>
           <DialogDescription className="text-sm text-ink-muted">Your export contains all your data. Keep the file safe.</DialogDescription>
           <PinInput label="PIN" value={value} onChange={setValue} onComplete={submit} error={error} disabled={pending} />
         </DialogContent>
@@ -87,7 +87,7 @@ export function DeleteAccount() {
           <Trash2Icon /> Delete
         </DialogTrigger>
         <DialogContent className="flex flex-col items-center gap-5 text-center">
-          <DialogTitle className="font-display text-2xl font-bold tracking-[-0.02em]">Delete your account?</DialogTitle>
+          <DialogTitle className="font-display text-2xl font-light tracking-[-0.02em]">Delete your account?</DialogTitle>
           <DialogDescription className="text-sm text-ink-muted">
             Enter your PIN, then confirm with Google. Every device is signed out and your data is erased for good after 30 days.
           </DialogDescription>

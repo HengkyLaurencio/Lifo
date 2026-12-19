@@ -60,14 +60,14 @@ export function BulkTasks({ tasks, lists, today, children }: { tasks: TaskView[]
         <Button variant="ghost" size="sm" onClick={() => setPicked(ids.length === tasks.length ? new Set() : new Set(tasks.map((t) => t.id)))}>
           {ids.length === tasks.length ? "Select none" : "Select all"}
         </Button>
-        <select aria-label="Move to date" disabled={off} className={`${select} h-9 w-auto`} defaultValue="" onChange={(e) => onPick(e, (v) => [{ kind: "date", dueDate: v === "none" ? null : v }, (n) => `${n} moved`])}>
+        <select aria-label="Move to date" disabled={off} className={`${select} w-auto`} defaultValue="" onChange={(e) => onPick(e, (v) => [{ kind: "date", dueDate: v === "none" ? null : v }, (n) => `${n} moved`])}>
           <option value="">Date…</option>
           <option value={today}>Today</option>
           <option value={addDays(today, 1)}>Tomorrow</option>
           <option value={addDays(today, 7)}>{formatDue(addDays(today, 7), null, today)}</option>
           <option value="none">No date</option>
         </select>
-        <select aria-label="Move to list" disabled={off} className={`${select} h-9 w-auto`} defaultValue="" onChange={(e) => onPick(e, (v) => [{ kind: "list", listId: v }, (n) => `${n} moved to ${live.find((l) => l.id === v)?.name}`])}>
+        <select aria-label="Move to list" disabled={off} className={`${select} w-auto`} defaultValue="" onChange={(e) => onPick(e, (v) => [{ kind: "list", listId: v }, (n) => `${n} moved to ${live.find((l) => l.id === v)?.name}`])}>
           <option value="">List…</option>
           {live.map((l) => (
             <option key={l.id} value={l.id}>
@@ -75,7 +75,7 @@ export function BulkTasks({ tasks, lists, today, children }: { tasks: TaskView[]
             </option>
           ))}
         </select>
-        <select aria-label="Set priority" disabled={off} className={`${select} h-9 w-auto`} defaultValue="" onChange={(e) => onPick(e, (v) => [{ kind: "priority", priority: Number(v) }, (n) => `${n} updated`])}>
+        <select aria-label="Set priority" disabled={off} className={`${select} w-auto`} defaultValue="" onChange={(e) => onPick(e, (v) => [{ kind: "priority", priority: Number(v) }, (n) => `${n} updated`])}>
           <option value="">Priority…</option>
           <option value="3">High</option>
           <option value="2">Medium</option>
@@ -90,7 +90,7 @@ export function BulkTasks({ tasks, lists, today, children }: { tasks: TaskView[]
             setLabel("")
           }}
         >
-          <Input aria-label="Add label" placeholder="#label" value={label} maxLength={30} onChange={(e) => setLabel(e.target.value)} className="h-9 w-28" />
+          <Input aria-label="Add label" placeholder="#label" value={label} maxLength={30} onChange={(e) => setLabel(e.target.value)} className="w-28" />
         </form>
         <Button size="sm" variant="soft" disabled={off} onClick={() => run({ kind: "done", done: true }, (n) => `${n} done`, { kind: "done", done: false })}>
           <CheckIcon /> Done

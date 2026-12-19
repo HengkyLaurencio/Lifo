@@ -158,7 +158,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
                 href={href}
                 data-tab
                 aria-current={(v === "month") === month ? "page" : undefined}
-                className="flex h-9 items-center rounded-full px-4 text-sm font-semibold text-ink-muted transition-colors duration-300 aria-[current=page]:text-ink"
+                className="tap relative flex h-9 items-center rounded-full px-4 text-sm font-semibold text-ink-muted transition-colors duration-300 aria-[current=page]:text-ink"
               >
                 {label}
               </Link>
@@ -202,13 +202,13 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
                 href={`/agenda?date=${d}`}
                 aria-current={d === date ? "date" : undefined}
                 aria-label={`${fmt(d, { weekday: "long", month: "long", day: "numeric" })}${busy.has(d) ? ", has events" : ""}`}
-                className="flex flex-col items-center gap-0.5 rounded-md py-2 text-xs leading-4 font-semibold text-ink-muted transition-colors duration-150 hover:bg-sunken aria-[current=date]:bg-action aria-[current=date]:text-on-action"
+                className="flex flex-col items-center gap-0.5 rounded-md py-2 text-xs leading-4 font-semibold text-ink-muted transition-colors duration-150 hover:bg-sunken aria-[current=date]:bg-orange aria-[current=date]:text-on-orange"
               >
                 {fmt(d, { weekday: "short" })}
-                <b className={d === date ? "text-base leading-[22px]" : "text-base leading-[22px] text-ink"}>{Number(d.slice(8))}</b>
+                <b className={cn("text-base leading-[22px]", d !== date && "text-ink", d !== date && d === today && "underline decoration-orange decoration-2 underline-offset-4")}>{Number(d.slice(8))}</b>
                 <span
                   aria-hidden="true"
-                  className={busy.has(d) ? (d === date ? "size-1 rounded-full bg-on-action" : "size-1 rounded-full bg-brand-ink") : "size-1"}
+                  className={busy.has(d) ? (d === date ? "size-1 rounded-full bg-on-orange" : "size-1 rounded-full bg-brand-ink") : "size-1"}
                 />
               </Link>
             ))}
@@ -231,7 +231,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
               <ul className="flex flex-col gap-1" aria-label="Also due">
                 {dueTasks.map((t) => (
                   <li key={t.id}>
-                    <Link href="/todo?view=upcoming" className="flex min-h-10 items-center gap-3 rounded-sm text-sm hover:bg-sunken">
+                    <Link href="/todo?view=upcoming" className="flex min-h-11 items-center gap-3 rounded-sm text-sm hover:bg-sunken">
                       <CheckSquareIcon className="size-[18px] flex-none text-brand-ink" aria-hidden="true" />
                       <span className="min-w-0 flex-1 truncate font-semibold">{t.title}</span>
                       <span className="text-[13px] text-ink-muted">{t.dueTime ? formatTime(t.dueTime) : "Any time"}</span>
@@ -240,7 +240,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
                 ))}
                 {bills.map((b) => (
                   <li key={b.id}>
-                    <Link href="/finance/subscriptions" className="flex min-h-10 items-center gap-3 rounded-sm text-sm hover:bg-sunken">
+                    <Link href="/finance/subscriptions" className="flex min-h-11 items-center gap-3 rounded-sm text-sm hover:bg-sunken">
                       <RepeatIcon className="size-[18px] flex-none text-peach-ink" aria-hidden="true" />
                       <span className="min-w-0 flex-1 truncate font-semibold">{b.name}</span>
                       <span className="text-[13px] text-ink-muted tabular-nums">{formatIDR(b.amount)}</span>
@@ -311,11 +311,11 @@ function MonthGrid({
               aria-current={d === today ? "date" : undefined}
               aria-label={`${fmt(d, { weekday: "long", month: "long", day: "numeric" })}, ${n === 0 ? "no events" : n === 1 ? "1 event" : `${n} events`}`}
               className={cn(
-                "flex min-h-16 flex-col items-start gap-1 rounded-md p-2 text-left transition-colors duration-150 hover:bg-sunken aria-[current=date]:bg-brand-soft",
+                "flex min-h-16 flex-col items-start gap-1 rounded-md p-2 text-left transition-colors duration-150 hover:bg-sunken",
                 !inMonth && "opacity-45",
               )}
             >
-              <span className="text-sm leading-5 font-bold tabular-nums">{Number(d.slice(8))}</span>
+              <span className={cn("text-sm leading-5 font-bold tabular-nums", d === today && "-m-1 grid size-7 place-items-center rounded-full bg-orange text-on-orange")}>{Number(d.slice(8))}</span>
               {n > 0 && (
                 <span className="rounded-full bg-brand-soft px-2 text-xs leading-5 font-semibold text-brand-ink tabular-nums">
                   {n}

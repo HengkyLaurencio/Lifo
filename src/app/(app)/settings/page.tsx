@@ -63,7 +63,7 @@ export default async function SettingsPage() {
           <NicknameForm nickname={user.nickname ?? ""} />
         </Card>
         <Card title="Appearance">
-          <ThemeForm />
+          <ThemeForm theme={settings.theme} timezone={settings.timezone} />
         </Card>
         <Card title="Regional">
           <RegionalForm timezone={settings.timezone} weekStart={settings.weekStart} zones={Intl.supportedValuesOf("timeZone")} />
