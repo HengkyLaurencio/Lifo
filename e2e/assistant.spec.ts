@@ -7,9 +7,12 @@ test("without a key the Assistant asks for one, and Settings refuses a malformed
   await page.getByRole("link", { name: "Open Settings" }).click()
   await expect(page).toHaveURL(/\/settings/, { timeout: 30_000 })
   await expect(page.getByText("What is sent to Google")).toBeVisible()
-  await page.getByLabel("Gemini API key").fill("not-a-key")
-  await page.getByRole("button", { name: "Agree & save" }).click()
-  await expect(page.getByText("That doesn't look like a Gemini API key")).toBeVisible()
+  // the page is still scrolling to #assistant: a tap in that moment can miss
+  await expect(async () => {
+    await page.getByLabel("Gemini API key").fill("not-a-key")
+    await page.getByRole("button", { name: "Agree & save" }).click({ timeout: 1000 })
+    await expect(page.getByText("That doesn't look like a Gemini API key")).toBeVisible({ timeout: 4000 })
+  }).toPass({ timeout: 20_000 })
   await page.locator("#assistant").screenshot({ path: info.outputPath("assistant-settings.png") })
 })
 

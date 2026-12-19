@@ -47,7 +47,7 @@ export function UnlockForm({ name, biometric }: { name: string; biometric: boole
     <>
       <div className="flex flex-col gap-2">
         <h1 className="font-display text-[30px] leading-[34px] font-light tracking-[-0.04em]">
-          Hi, <span className="rounded-full bg-peach px-[.2em] text-on-peach">{name}</span>
+          Hi, {name}
         </h1>
         <p className="text-sm text-ink-muted">Enter your PIN to open Lifo.</p>
       </div>

@@ -94,7 +94,7 @@ export function GoalRow({ goal, wallets, today }: { goal: GoalView; wallets: Wal
         aria-valuemax={100}
         className="h-2 rounded-full bg-sunken"
       >
-        <div className={cn("h-2 rounded-full transition-[width] duration-500 ease-out", goal.tone === "peach" ? "bg-peach" : "bg-action")} style={{ width: `${pct}%` }} />
+        <div className={cn("h-1.5 rounded-full transition-[width] duration-500 ease-out", goal.tone === "peach" ? "bg-peach-ink" : "bg-orange")} style={{ width: `${pct}%` }} />
       </div>
       <div className="flex items-center justify-between gap-3">
         <span className="text-[13px] text-ink-muted tabular-nums">

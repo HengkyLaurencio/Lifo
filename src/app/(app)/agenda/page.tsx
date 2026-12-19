@@ -202,13 +202,13 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
                 href={`/agenda?date=${d}`}
                 aria-current={d === date ? "date" : undefined}
                 aria-label={`${fmt(d, { weekday: "long", month: "long", day: "numeric" })}${busy.has(d) ? ", has events" : ""}`}
-                className="flex flex-col items-center gap-0.5 rounded-md py-2 text-xs leading-4 font-semibold text-ink-muted transition-colors duration-150 hover:bg-sunken aria-[current=date]:bg-action aria-[current=date]:text-on-action"
+                className="flex flex-col items-center gap-0.5 rounded-md py-2 text-xs leading-4 font-semibold text-ink-muted transition-colors duration-150 hover:bg-sunken aria-[current=date]:bg-orange aria-[current=date]:text-on-orange"
               >
                 {fmt(d, { weekday: "short" })}
-                <b className={d === date ? "text-base leading-[22px]" : "text-base leading-[22px] text-ink"}>{Number(d.slice(8))}</b>
+                <b className={cn("text-base leading-[22px]", d !== date && "text-ink", d !== date && d === today && "underline decoration-orange decoration-2 underline-offset-4")}>{Number(d.slice(8))}</b>
                 <span
                   aria-hidden="true"
-                  className={busy.has(d) ? (d === date ? "size-1 rounded-full bg-on-action" : "size-1 rounded-full bg-brand-ink") : "size-1"}
+                  className={busy.has(d) ? (d === date ? "size-1 rounded-full bg-on-orange" : "size-1 rounded-full bg-brand-ink") : "size-1"}
                 />
               </Link>
             ))}
@@ -311,11 +311,11 @@ function MonthGrid({
               aria-current={d === today ? "date" : undefined}
               aria-label={`${fmt(d, { weekday: "long", month: "long", day: "numeric" })}, ${n === 0 ? "no events" : n === 1 ? "1 event" : `${n} events`}`}
               className={cn(
-                "flex min-h-16 flex-col items-start gap-1 rounded-md p-2 text-left transition-colors duration-150 hover:bg-sunken aria-[current=date]:bg-brand-soft",
+                "flex min-h-16 flex-col items-start gap-1 rounded-md p-2 text-left transition-colors duration-150 hover:bg-sunken",
                 !inMonth && "opacity-45",
               )}
             >
-              <span className="text-sm leading-5 font-bold tabular-nums">{Number(d.slice(8))}</span>
+              <span className={cn("text-sm leading-5 font-bold tabular-nums", d === today && "-m-1 grid size-7 place-items-center rounded-full bg-orange text-on-orange")}>{Number(d.slice(8))}</span>
               {n > 0 && (
                 <span className="rounded-full bg-brand-soft px-2 text-xs leading-5 font-semibold text-brand-ink tabular-nums">
                   {n}

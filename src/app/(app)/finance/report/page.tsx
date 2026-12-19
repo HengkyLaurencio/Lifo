@@ -163,7 +163,7 @@ export default async function ReportPage({ searchParams }: PageProps<"/finance/r
                     </span>
                   </div>
                   <div className="h-2 rounded-full bg-sunken" aria-hidden="true">
-                    <div className="h-2 rounded-full transition-[width] duration-500 ease-out bg-action" style={{ width: `${pct}%` }} />
+                    <div className="h-1.5 rounded-full transition-[width] duration-500 ease-out bg-orange" style={{ width: `${pct}%` }} />
                   </div>
                 </li>
               )

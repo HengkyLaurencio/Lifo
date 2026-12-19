@@ -62,9 +62,9 @@ export function BudgetRow({
             aria-valuenow={p.pct}
             aria-valuemin={0}
             aria-valuemax={100}
-            className="h-2 flex-1 overflow-hidden rounded-full bg-sunken"
+            className="h-1.5 flex-1 overflow-hidden rounded-full bg-sunken"
           >
-            <span className={cn("block h-full rounded-full transition-[width] duration-500 ease-out", p.over ? "bg-negative" : "bg-action")} style={{ width: `${Math.min(p.pct, 100)}%` }} />
+            <span className={cn("block h-full rounded-full transition-[width] duration-500 ease-out", p.over ? "bg-negative" : "bg-orange")} style={{ width: `${Math.min(p.pct, 100)}%` }} />
           </div>
           <span className={cn("w-12 text-right text-[13px] font-bold tabular-nums", p.over && "text-negative")}>{p.pct}%</span>
         </div>

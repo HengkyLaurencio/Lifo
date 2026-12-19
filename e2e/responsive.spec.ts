@@ -40,3 +40,12 @@ test("no page scrolls horizontally at 320 px", async ({ page }, info) => {
   }
   expect(wide).toEqual([])
 })
+
+test("Today fits every width from 360 to 1440 px", async ({ page }, info) => {
+  test.skip(info.project.name === "mobile", "sets its own widths")
+  await page.goto("/")
+  for (const width of [360, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${width}px`).toBe(0)
+  }
+})
