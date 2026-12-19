@@ -15,7 +15,7 @@ export const TZ_KEY = "lifo:tz"
 export const AUTO_KEY = "lifo:auto"
 
 /**
- * Runs in <head>, before the first paint and before next-themes' own script: sets html[data-mood] and, for Auto,
+ * Runs first in <body>, before the first paint and before next-themes' own script: sets html[data-mood] and, for Auto,
  * the theme next-themes is about to read. Same rules as moodAt and resolveTheme (mood.test.ts compares them).
  */
 export const MOOD_SCRIPT = `(function(){var h,tz,s;try{s=localStorage;tz=s.getItem("${TZ_KEY}")||undefined}catch(e){}
