@@ -9,7 +9,7 @@ export const getSettings = cache(async (userId: string) => {
   const [s] = await withUser(userId, (tx) => tx.select().from(userSettings).where(eq(userSettings.userId, userId)))
   return (
     s ?? {
-      theme: "system",
+      theme: "auto",
       timezone: "Asia/Jakarta",
       weekStart: 1,
       quietStart: "22:00:00",

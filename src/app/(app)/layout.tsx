@@ -22,7 +22,7 @@ async function Gate({ children }: { children: React.ReactNode }) {
       <OfflineSync />
       <CommandPalette />
       <AssistantFab enabled={settings.aiEnabled} />
-      <ThemeSync theme={settings.theme} />
+      <ThemeSync theme={settings.theme} timezone={settings.timezone} />
     </>
   )
 }

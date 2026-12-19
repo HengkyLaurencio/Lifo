@@ -6,6 +6,7 @@ import { z } from "zod"
 import { withUser, db } from "@/db"
 import { labels, passkeys, sessions, userSettings, users } from "@/db/schema"
 import { checkPin, type PinResult } from "@/lib/pin-check"
+import { THEMES } from "@/lib/mood"
 import { requireUnlocked } from "@/lib/session"
 
 type Result = { ok: true } | { ok: false; error: string }
@@ -23,9 +24,10 @@ export async function updateNickname(nickname: string): Promise<Result> {
 /** AC-07 */
 export async function saveTheme(theme: string): Promise<Result> {
   const { userId } = await requireUnlocked()
-  const v = z.enum(["light", "dark", "system"]).safeParse(theme)
+  const v = z.enum(THEMES).safeParse(theme)
   if (!v.success) return { ok: false, error: "Unknown theme" }
   await withUser(userId, (tx) => tx.update(userSettings).set({ theme: v.data }).where(eq(userSettings.userId, userId)))
+  refresh() // ThemeSync in the layout follows the saved choice
   return { ok: true }
 }
 

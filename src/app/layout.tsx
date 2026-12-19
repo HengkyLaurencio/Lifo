@@ -1,9 +1,13 @@
 import type { Metadata, Viewport } from "next";
 import { Figtree } from "next/font/google";
 import { ThemeProvider } from "next-themes";
+import { Suspense } from "react";
+import { InlineScript } from "@/components/inline-script";
 import { KeyboardViewport } from "@/components/keyboard-viewport";
 import { ServiceWorkerRegister } from "@/components/sw-register";
+import { ThemeColor } from "@/components/theme-color";
 import { Toaster } from "@/components/ui/sonner";
+import { MOOD_SCRIPT } from "@/lib/mood";
 import "./globals.css";
 
 // variable font: one file for every weight from 300 to 600
@@ -35,11 +39,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" suppressHydrationWarning className={`${figtree.variable} h-full`}>
       <body className="min-h-full">
+        {/* before next-themes' own script: picks the sky and the Auto theme before the first paint */}
+        <InlineScript html={MOOD_SCRIPT} />
         <ThemeProvider attribute="data-theme" defaultTheme="system" enableSystem disableTransitionOnChange>
           {children}
           <Toaster />
           <ServiceWorkerRegister />
           <KeyboardViewport />
+          <Suspense>
+            <ThemeColor />
+          </Suspense>
         </ThemeProvider>
       </body>
     </html>

@@ -51,12 +51,21 @@ export function NicknameForm({ nickname }: { nickname: string }) {
   )
 }
 
-export function ThemeForm() {
+export function ThemeForm({ theme, timezone }: { theme: string; timezone: string }) {
   return (
     <div className="flex flex-col gap-1.5">
       <span className={fieldLabel}>Theme</span>
-      <ThemeToggle onChange={(t) => void saveTheme(t)} />
-      <p className={hint}>Applies instantly on every screen and is saved to your account.</p>
+      <ThemeToggle
+        saved={theme}
+        timezone={timezone}
+        onChange={(t) =>
+          void saveTheme(t).then(
+            (r) => r.ok || toast.error(r.error),
+            () => toast.error("Couldn't save the theme"),
+          )
+        }
+      />
+      <p className={hint}>Auto is light by day and dark from 5:00 PM to 6:00 AM in your time zone. The sky on Today always follows the time.</p>
     </div>
   )
 }

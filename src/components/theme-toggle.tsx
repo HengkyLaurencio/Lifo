@@ -1,39 +1,32 @@
 "use client"
 
-import { useSyncExternalStore } from "react"
 import { useTheme } from "next-themes"
-import { Button } from "@/components/ui/button"
+import { useState } from "react"
+import { Segmented } from "@/components/segmented"
+import { applyTheme } from "@/components/shell/theme-sync"
 
 const OPTIONS = [
+  ["auto", "Auto"],
   ["light", "Light"],
   ["dark", "Dark"],
   ["system", "System"],
 ] as const
 
-const noopSubscribe = () => () => {}
-
-export function ThemeToggle({ onChange }: { onChange?: (theme: string) => void }) {
-  const { theme: current, setTheme } = useTheme()
-  // the theme is only known after hydration; the server renders with no option selected
-  const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false)
-  const theme = hydrated ? current : undefined
+/** AC-07. `saved` is the account's choice: next-themes only knows the light or dark that Auto stands for right now. */
+export function ThemeToggle({ saved, timezone, onChange }: { saved: string; timezone: string; onChange?: (theme: string) => void }) {
+  const { setTheme } = useTheme()
+  const [theme, pick] = useState(saved)
   return (
-    <div role="radiogroup" aria-label="Theme" className="inline-flex gap-1 rounded-full bg-sunken p-1">
-      {OPTIONS.map(([value, label]) => (
-        <Button
-          key={value}
-          role="radio"
-          aria-checked={theme === value}
-          size="sm"
-          variant={theme === value ? "primary" : "ghost"}
-          onClick={() => {
-            setTheme(value)
-            onChange?.(value)
-          }}
-        >
-          {label}
-        </Button>
-      ))}
-    </div>
+    <Segmented
+      label="Theme"
+      full
+      options={OPTIONS}
+      value={theme as (typeof OPTIONS)[number][0]}
+      onChange={(t) => {
+        pick(t)
+        applyTheme(t, timezone, setTheme)
+        onChange?.(t)
+      }}
+    />
   )
 }
