@@ -5,7 +5,7 @@ The base module every other module uses: user identity, preferences (theme, time
 ## Purpose
 
 - Sign in with a Google account only, then open the app with a PIN or fingerprint/face every time.
-- Personalize Lifo: light/dark theme, weekly goal, quiet hours.
+- Personalize Lifo: theme (Auto, Light, Dark, System), weekly goal, quiet hours.
 - Manage and read every reminder in one place.
 - Own your data: export and account deletion.
 
@@ -20,18 +20,18 @@ The base module every other module uses: user identity, preferences (theme, time
 | AC-18 | Unlock with biometrics | Fingerprint, Face ID or Windows Hello instead of typing the PIN, via WebAuthn (passkey). Optional, turned on per device in Settings; the PIN stays as a backup | P0 |
 | AC-05 | Onboarding | 3 steps after Google: create a PIN (then an offer to turn on biometrics if the device supports it), first finance account + balance, notification permission | P0 |
 | AC-06 | Profile | Name and photo from Google; the nickname (used in the greeting) can be changed | P0 |
-| AC-07 | Theme | Light, Dark, System (default) | P0 |
+| AC-07 | Theme | Auto (time of day): light by day, dark from 5:00 PM to 6:00 AM in the Settings time zone; Light; Dark; System. Auto is the default for new accounts. The choice follows the account; the sky on Today always follows the time (TY-18) | P0 |
 | AC-08 | Regional | Time zone (default Asia/Jakarta), currency (IDR), start of week (Monday) | P0 |
 | AC-09 | Notification center | List of in-app notifications; mark as read; tap → open its source | P0 |
 | AC-10 | Notification preferences | On/off per type (tasks, events, subscriptions, budget, summary); quiet hours (default 10:00 PM–6:00 AM) | P0 |
 | AC-11 | PWA push | Register the device for web push | P0 |
 | AC-12 | Devices & sessions | List of signed-in devices and registered biometrics; sign out a device or revoke biometrics remotely | P0 |
-| AC-13 | Global search | A header field "Search or jump… ⌘K" on every page opens the command palette (AC-19); search across modules, results grouped by module | P0 |
+| AC-13 | Global search | A search button in the top nav (phones: in the header) on every page opens the command palette (AC-19); search across modules, results grouped by module | P0 |
 | AC-14 | Data export | Download all data as JSON + CSV per module (asks for the PIN) | P0 |
 | AC-15 | Delete account | Confirm with the PIN + a fresh Google sign-in; data is permanently deleted within 30 days | P0 |
 | AC-16 | Weekly goal | Percent goal of tasks done (default 80%) for the Today card | P1 |
 | AC-17 | Hide balance | The balance is masked by default until tapped | P1 |
-| AC-19 | Command palette | `Ctrl/⌘+K` or the header field: groups Create / Search / Jump to — create items, search across modules, jump to any page including the Finance space ("Go to Budgets"), run actions ("Move today's tasks to tomorrow") and "Ask AI" with the typed text | P1 |
+| AC-19 | Command palette | `Ctrl/⌘+K` or the search button: groups Create / Search / Jump to — create items, search across modules, jump to any page including the Finance space ("Go to Budgets"), run actions ("Move today's tasks to tomorrow") and "Ask AI" with the typed text | P1 |
 | AC-20 | Keyboard shortcuts | `N`, `T`, `E`, `W`, `/`, `Ctrl/⌘+K`, `?` (see the PRD); `?` opens the shortcut list | P1 |
 | AC-21 | PWA app shortcuts & share target | Long-press the app icon → Add task / Log transaction / Add event; share text, links or photos from other apps into Lifo (note, or receipt for a new transaction) | P1 |
 | AC-22 | Actionable notifications | Push notifications carry buttons: task → Done / Snooze 1h; bill → Paid / Skip; event → Open notes. An action from a locked phone still needs the app unlocked when it changes money (Paid opens the app) | P1 |

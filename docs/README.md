@@ -1,6 +1,6 @@
 # Lifo product docs
 
-Markdown copy of the "Lifo — PRD & ERD" document (original source: https://claude.ai/artifact/HsFWQgbV4axZiKKYwZDpJR, exported Dec 8, 2026; translated to English). Updated Dec 9, 2026 with the improvement round, and Dec 11, 2026 with release v1.3 "Organize & speed" from prototype v2 (https://claude.ai/artifact/EnbepaFEMss3KpWKmKGSTL): Finance as its own space, detail first, row actions, Today redesign, smart quick add, linked items (see "Change log" in the PRD).
+Markdown copy of the "Lifo — PRD & ERD" document (original source: https://claude.ai/artifact/HsFWQgbV4axZiKKYwZDpJR, exported Dec 8, 2026; translated to English). Updated Dec 9, 2026 with the improvement round, and Dec 11, 2026 with release v1.3 "Organize & speed" from prototype v2 (https://claude.ai/artifact/EnbepaFEMss3KpWKmKGSTL): Finance as its own space, detail first, row actions, Today redesign, smart quick add, linked items (see "Change log" in the PRD). Updated Dec 19, 2026 with the Horizon design (mockups: https://claude.ai/artifact/Dca1JjzgmYhcgAFFqooQ4d, page "Horizon combined"), which replaces prototype v2 as the visual reference.
 
 - [00-PRD.md](00-PRD.md) — product summary, goals, personas, module map, cross-module requirements, metrics, release plan
 - Per-module specs:

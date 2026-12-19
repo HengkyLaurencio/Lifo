@@ -76,7 +76,7 @@ function TopNavBar({ profile, pathname }: { profile: React.ReactNode; pathname: 
       </div>
       {inFinance(pathname) && (
         <nav aria-label="Finance" className="mx-auto w-full max-w-[1440px] overflow-x-auto px-8 [scrollbar-width:none] lg:px-14">
-          <div className="relative isolate flex w-max min-w-full gap-6 border-b border-line">
+          <div className="relative isolate flex w-max min-w-full gap-3.5 border-b border-line lg:gap-6">
             <SlidingPill className="border-b-2 border-orange" />
             {FINANCE.map((n) => (
               <Tab key={n.href} n={n} pathname={pathname} small />

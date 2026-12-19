@@ -21,7 +21,7 @@ Notes stores free text: ideas, class notes, meeting minutes, shopping lists. As 
 | NT-07 | Labels | The same labels as Todo; filter by label | P1 |
 | NT-08 | Checklists | Checkbox lines inside a note (shopping list); can be turned into a Todo task | P1 |
 | NT-09 | Linked items | A note can be linked to any other record (task, event, transaction, bill, goal, debt, account, note), both ways, through "Link item" (CX-09). A note created from an Agenda event is linked to it automatically and shows in the event detail | P1 |
-| NT-10 | Card color | Teal or peach tone to tell notes apart | P1 |
+| NT-10 | Card color | Green or peach tone to tell notes apart | P1 |
 | NT-11 | Image attachments | Insert photos (whiteboard, receipt) | P2 |
 | NT-12 | Templates | Start a note from a template: Meeting, Class, Checklist; event notes use Meeting by default | P1 |
 | NT-13 | Full editor from + | "Write note" from the + button opens the full editor (with formatting) instead of a plain text box; the quick note stays available in the universal input | P1 |

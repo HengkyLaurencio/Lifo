@@ -124,7 +124,7 @@ Revoked from Settings or on Forgot PIN = row deleted.
 | Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
 | user\_id | uuid | PK, FK users |  |
-| theme | text | check in (light, dark, system); default system |  |
+| theme | text | check in (light, dark, system, auto); default auto |  |
 | timezone | text | default 'Asia/Jakarta' | IANA zone name |
 | currency | char(3) | default 'IDR' |  |
 | week\_start | smallint | 1–7, default 1 (Monday) |  |
