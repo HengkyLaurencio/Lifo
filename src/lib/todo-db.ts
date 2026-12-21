@@ -1,9 +1,12 @@
 import "server-only"
 import { and, asc, eq, gte, inArray, isNull, sql } from "drizzle-orm"
+import { z } from "zod"
 import type { Tx } from "@/db"
-import { labels, notifications, taskLabels, tasks } from "@/db/schema"
-import { formatDue, todayIn, zonedToUtc } from "./dates"
-import { nextDue } from "./todo"
+import { labels, notifications, taskLabels, taskLists, tasks } from "@/db/schema"
+import { addDays, formatDue, todayIn, zonedToUtc } from "./dates"
+import { labelIds } from "./labels-db"
+import { parseQuickAdd } from "./quick-add"
+import { buildTaskRule, nextDue } from "./todo"
 
 type Task = typeof tasks.$inferSelect
 
@@ -65,6 +68,68 @@ export async function nextPosition(tx: Tx, listId: string) {
     .from(tasks)
     .where(eq(tasks.listId, listId))
   return Number(r.p)
+}
+
+/** A list the user owns (RLS hides other users' lists; FK checks alone would not). */
+export async function ownList(tx: Tx, listId: string) {
+  const [l] = await tx.select({ id: taskLists.id }).from(taskLists).where(eq(taskLists.id, listId))
+  return l?.id
+}
+
+const clientAdd = z.object({ id: z.uuid(), at: z.number().int() })
+
+/** TD-01 core, shared by the Todo action and the new tab (XT-03). */
+export async function addQuickTask(
+  tx: Tx,
+  userId: string,
+  tz: string,
+  input: string,
+  { listId, day, client }: { listId: string | null; day: "today" | "tomorrow" | null; client?: { id: string; at: number } },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const c = clientAdd.safeParse(client)
+  // a typed time in the future (clock skew) counts as now
+  const today = todayIn(tz, c.data ? new Date(Math.min(c.data.at, Date.now())) : undefined)
+  const p = parseQuickAdd(input.slice(0, 600), today)
+  let list: string | undefined
+  let label: string | null = null
+  const title = p.title
+  if (p.listName) {
+    const [l] = await tx
+      .select({ id: taskLists.id })
+      .from(taskLists)
+      .where(and(sql`lower(${taskLists.name}) = lower(${p.listName})`, isNull(taskLists.archivedAt)))
+    list = l?.id
+    if (!list) label = p.listName // TD-09: "#thesis" that is not a list is a label
+  }
+  if (!title) return { ok: false, error: "Add a title" }
+  if (title.length > 500) return { ok: false, error: "At most 500 characters" }
+  list ??= listId ? await ownList(tx, listId) : undefined
+  if (!list) {
+    const [inbox] = await tx.select({ id: taskLists.id }).from(taskLists).where(eq(taskLists.isInbox, true))
+    list = inbox.id
+  }
+  const dueDate = p.dueDate ?? (day === "today" ? today : day === "tomorrow" ? addDays(today, 1) : null)
+  const [t] = await tx
+    .insert(tasks)
+    .values({
+      id: c.data?.id,
+      userId,
+      listId: list,
+      title,
+      dueDate,
+      dueTime: p.dueTime,
+      priority: p.priority ?? 0,
+      recurrenceRule: p.repeat && dueDate ? buildTaskRule(p.repeat, dueDate) : null,
+      position: await nextPosition(tx, list),
+    })
+    .onConflictDoNothing()
+    .returning({ id: tasks.id })
+  const names = label ? [label, ...p.labels] : p.labels
+  if (t && names.length) {
+    const ids = await labelIds(tx, userId, names)
+    await tx.insert(taskLabels).values(ids.map((labelId) => ({ taskId: t.id, labelId })))
+  }
+  return { ok: true }
 }
 
 /**

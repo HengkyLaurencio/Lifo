@@ -4,7 +4,8 @@ import { and, eq, ne } from "drizzle-orm"
 import { refresh } from "next/cache"
 import { z } from "zod"
 import { withUser, db } from "@/db"
-import { labels, passkeys, sessions, userSettings, users } from "@/db/schema"
+import { extensionTokens, labels, passkeys, sessions, userSettings, users } from "@/db/schema"
+import { createCode } from "@/lib/newtab-db"
 import { checkPin, type PinResult } from "@/lib/pin-check"
 import { THEMES } from "@/lib/mood"
 import { requireUnlocked } from "@/lib/session"
@@ -51,6 +52,27 @@ export async function revokeSession(sessionId: string): Promise<Result> {
   const { userId, sessionId: current } = await requireUnlocked()
   if (sessionId === current) return { ok: false, error: "Use Sign out for this device." }
   await db.delete(sessions).where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId), ne(sessions.id, current)))
+  refresh()
+  return { ok: true }
+}
+
+/** XT-01: the PIN confirms it, because the new tab then shows Todo and Notes without one. The code is shown once. */
+export async function connectNewTab(name: string, pin: string): Promise<PinResult & { code?: string }> {
+  const { userId, sessionId } = await requireUnlocked()
+  const v = z.string().trim().min(1, "Name this browser").max(40, "At most 40 characters").safeParse(name)
+  if (!v.success) return { ok: false, error: v.error.issues[0].message }
+  const r = await checkPin(userId, sessionId, pin)
+  if (!r.ok) return r
+  const code = await createCode(userId, v.data)
+  refresh()
+  return { ok: true, code }
+}
+
+/** XT-01 */
+export async function disconnectNewTab(id: string): Promise<Result> {
+  const { userId } = await requireUnlocked()
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Connection not found" }
+  await db.delete(extensionTokens).where(and(eq(extensionTokens.id, id), eq(extensionTokens.userId, userId)))
   refresh()
   return { ok: true }
 }

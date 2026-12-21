@@ -60,7 +60,14 @@ export async function saveCheck(startedAt: number, nextDue: number | undefined) 
   await redis([["MSET", CHECKED, String(startedAt), NEXT, String(clampNext(startedAt, nextDue))]])
 }
 
-/** Anything that may have created or moved a notification calls this. */
+/** Anything that may have created or moved a notification calls this. Returns the new marker; null = not stored. */
 export async function markActive() {
-  await redis([["SET", ACTIVE, String(Date.now())]])
+  const at = String(Date.now())
+  return (await redis([["SET", ACTIVE, at]])) ? at : null
+}
+
+/** The marker of the last activity. The new tab compares it with the one it last saw, so Neon can stay asleep. */
+export async function readActive() {
+  const r = await redis([["GET", ACTIVE]])
+  return r?.[0] == null ? null : String(r[0])
 }

@@ -9,6 +9,7 @@ import { db, withUser } from "@/db"
 import * as schema from "@/db/schema"
 import { lockState } from "@/lib/pin"
 import { seedUser } from "@/lib/seed"
+import { markActive } from "@/lib/send-gate"
 
 const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:3000"
 export const rpID = new URL(baseURL).hostname
@@ -25,6 +26,12 @@ async function isAllowed(email: string | undefined) {
     .from(schema.allowedEmails)
     .where(eq(schema.allowedEmails.email, email.toLowerCase()))
   return !!row
+}
+
+/** XT-01: the marker moves, so a new tab reaches the database on its next sync and is refused. */
+async function dropExtensions(userId: string) {
+  await db.delete(schema.extensionTokens).where(eq(schema.extensionTokens.userId, userId))
+  await markActive()
 }
 
 const OPEN_PATHS =["/sign-in/social", "/callback/", "/get-session", "/sign-out", "/error", "/ok"]
@@ -140,6 +147,7 @@ export const auth = betterAuth({
             await withUser(session.userId, (tx) => tx.delete(schema.pushDevices))
             await db.delete(schema.passkeys).where(eq(schema.passkeys.userId, session.userId))
             await db.delete(schema.sessions).where(eq(schema.sessions.userId, session.userId))
+            await dropExtensions(session.userId)
             return
           }
           const [reset] = await db
@@ -152,6 +160,7 @@ export const auth = betterAuth({
           await db
             .delete(schema.sessions)
             .where(and(eq(schema.sessions.userId, session.userId), ne(schema.sessions.id, session.id)))
+          await dropExtensions(session.userId)
         },
       },
     },

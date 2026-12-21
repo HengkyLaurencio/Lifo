@@ -62,6 +62,25 @@ export const sessions = pgTable(
   (t) => [index("sessions_user_idx").on(t.userId)],
 )
 
+/**
+ * XT-01: a browser extension's connection. The code opens /api/newtab (Todo and Notes) only; just its SHA-256 is stored.
+ * Read before the user is known, so like sessions it has no row-level security.
+ */
+export const extensionTokens = pgTable(
+  "extension_tokens",
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    tokenHash: text().notNull().unique(),
+    lastUsedAt: ts(),
+    createdAt: ts().notNull().defaultNow(),
+  },
+  (t) => [index("extension_tokens_user_idx").on(t.userId)],
+)
+
 export const accounts = pgTable(
   "accounts",
   {

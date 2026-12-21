@@ -3,12 +3,11 @@
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm"
 import { refresh } from "next/cache"
 import { z } from "zod"
-import { type Tx, withUser } from "@/db"
+import { withUser } from "@/db"
 import { events, taskLabels, taskLists, tasks } from "@/db/schema"
 import { addDays, todayIn } from "@/lib/dates"
 import { labelIds } from "@/lib/labels-db"
-import { markTaskDone, nextPosition, syncReminder } from "@/lib/todo-db"
-import { parseQuickAdd } from "@/lib/quick-add"
+import { addQuickTask, markTaskDone, nextPosition, ownList, syncReminder } from "@/lib/todo-db"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { buildTaskRule } from "@/lib/todo"
@@ -22,14 +21,6 @@ async function context() {
   return { userId, tz: timezone }
 }
 
-/** A list the user owns (RLS hides other users' lists; FK checks alone would not). */
-async function ownList(tx: Tx, listId: string) {
-  const [l] = await tx.select({ id: taskLists.id }).from(taskLists).where(eq(taskLists.id, listId))
-  return l?.id
-}
-
-const clientAdd = z.object({ id: z.uuid(), at: z.number().int() })
-
 /**
  * TD-01: one line of text, parsed for date, time, #list and !priority.
  * `client` (id + time typed) makes offline replays idempotent and keeps "today"/"tomorrow" as they were meant.
@@ -41,53 +32,9 @@ export async function quickAddTask(
   client?: { id: string; at: number },
 ): Promise<Result> {
   const { userId, tz } = await context()
-  const c = clientAdd.safeParse(client)
-  // a typed time in the future (clock skew) counts as now
-  const today = todayIn(tz, c.data ? new Date(Math.min(c.data.at, Date.now())) : undefined)
-  const p = parseQuickAdd(input.slice(0, 600), today)
-  return withUser(userId, async (tx) => {
-    let list: string | undefined
-    let label: string | null = null
-    const title = p.title
-    if (p.listName) {
-      const [l] = await tx
-        .select({ id: taskLists.id })
-        .from(taskLists)
-        .where(and(sql`lower(${taskLists.name}) = lower(${p.listName})`, isNull(taskLists.archivedAt)))
-      list = l?.id
-      if (!list) label = p.listName // TD-09: "#thesis" that is not a list is a label
-    }
-    if (!title) return { ok: false, error: "Add a title" }
-    if (title.length > 500) return { ok: false, error: "At most 500 characters" }
-    list ??= listId ? await ownList(tx, listId) : undefined
-    if (!list) {
-      const [inbox] = await tx.select({ id: taskLists.id }).from(taskLists).where(eq(taskLists.isInbox, true))
-      list = inbox.id
-    }
-    const dueDate = p.dueDate ?? (day === "today" ? today : day === "tomorrow" ? addDays(today, 1) : null)
-    const [t] = await tx
-      .insert(tasks)
-      .values({
-        id: c.data?.id,
-        userId,
-        listId: list,
-        title,
-        dueDate,
-        dueTime: p.dueTime,
-        priority: p.priority ?? 0,
-        recurrenceRule: p.repeat && dueDate ? buildTaskRule(p.repeat, dueDate) : null,
-        position: await nextPosition(tx, list),
-      })
-      .onConflictDoNothing()
-      .returning({ id: tasks.id })
-    const names = label ? [label, ...p.labels] : p.labels
-    if (t && names.length) {
-      const ids = await labelIds(tx, userId, names)
-      await tx.insert(taskLabels).values(ids.map((labelId) => ({ taskId: t.id, labelId })))
-    }
-    refresh()
-    return { ok: true }
-  })
+  const r = await withUser(userId, (tx) => addQuickTask(tx, userId, tz, input, { listId, day, client }))
+  if (r.ok) refresh()
+  return r
 }
 
 /**

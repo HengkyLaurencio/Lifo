@@ -5,13 +5,15 @@ import Link from "next/link"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { db, withUser } from "@/db"
-import { goals, labels, noteLabels, passkeys, sessions, taskLabels } from "@/db/schema"
+import { extensionTokens, goals, labels, noteLabels, passkeys, sessions, taskLabels } from "@/db/schema"
 import { Avatar } from "@/components/avatar"
 import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { deviceLabel } from "@/lib/device"
+import { formatDateTime } from "@/lib/format"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { DeleteAccount, ExportData } from "./data-settings"
+import { NewTabSettings } from "./new-tab-settings"
 import { NotificationSettings } from "./notification-settings"
 import { AssistantSettings } from "./assistant-settings"
 import { aiStatus } from "@/lib/ai/status"
@@ -32,6 +34,12 @@ export default async function SettingsPage() {
     .leftJoin(passkeys, eq(passkeys.sessionId, sessions.id))
     .where(eq(sessions.userId, userId))
     .orderBy(desc(sessions.lastSeenAt))
+
+  const connections = await db
+    .select({ id: extensionTokens.id, name: extensionTokens.name, lastUsedAt: extensionTokens.lastUsedAt, createdAt: extensionTokens.createdAt })
+    .from(extensionTokens)
+    .where(eq(extensionTokens.userId, userId))
+    .orderBy(desc(extensionTokens.createdAt))
 
   const ai = await aiStatus(userId, todayIn(settings.timezone))
   const [goalRows, labelRows] = await withUser(userId, async (tx) => [
@@ -118,6 +126,9 @@ export default async function SettingsPage() {
             timezone={settings.timezone}
           />
           <SignOutButton />
+        </Card>
+        <Card title="New tab extension" id="new-tab" className="lg:col-span-2">
+          <NewTabSettings connections={connections.map((c) => ({ id: c.id, name: c.name, lastUsed: c.lastUsedAt && formatDateTime(c.lastUsedAt, settings.timezone) }))} />
         </Card>
         <Card title="Your data" className="lg:col-span-2">
           <Link href="/trash" className={cn(buttonVariants({ variant: "default" }), "self-start")}>

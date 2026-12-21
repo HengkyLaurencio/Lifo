@@ -6,16 +6,12 @@ import { z } from "zod"
 import { withUser } from "@/db"
 import { events, noteImages, noteLabels, notes } from "@/db/schema"
 import { labelIds } from "@/lib/labels-db"
-import { MAX_BODY, NOTE_TEMPLATES } from "@/lib/notes"
+import { noteInput } from "@/lib/notes-db"
+import { NOTE_TEMPLATES } from "@/lib/notes"
 import { requireUnlocked } from "@/lib/session"
 import { firstIssue } from "@/lib/result"
 
 type Result = { ok: true } | { ok: false; error: string; field?: string }
-
-const noteInput = z.object({
-  title: z.string().max(500, "Title is too long"),
-  body: z.string().max(MAX_BODY, "A note holds at most 100,000 characters"),
-})
 
 /**
  * NT-01 autosave. A new note is created on its first non-empty save (an empty note is never stored);
