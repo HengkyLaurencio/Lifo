@@ -9,7 +9,7 @@ import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { cn } from "@/lib/utils"
 import { FirstWallet, WalletList } from "../wallets"
-import { Bars, FinanceNav } from "../parts"
+import { Bars, FinanceNav, FinanceTabs } from "../parts"
 import { Pop } from "@/components/pop"
 
 // Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
@@ -28,10 +28,10 @@ export default async function AccountsPage() {
   }))
   const header = (
     <>
-      <PageHeader eyebrow="Finance" back="/">
+      <PageHeader eyebrow="Finance" tabs={<FinanceTabs />}>
         <PageTitle>Accounts</PageTitle>
       </PageHeader>
-      <FinanceNav current="/finance/accounts" />
+      <FinanceNav />
     </>
   )
   if (!data.wallets.length)
@@ -60,7 +60,7 @@ export default async function AccountsPage() {
   return (
     <>
       {header}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start">
         <div className="flex min-w-0 flex-col gap-4">
           <section aria-labelledby="nw-title" className="flex flex-col gap-4 rounded-lg bg-inverse p-5 text-on-inverse dark:shadow-card">
             <p id="nw-title" className="flex items-center gap-1.5 text-xs leading-4 font-semibold tracking-[.04em] text-on-inverse-muted uppercase">

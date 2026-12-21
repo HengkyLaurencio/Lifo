@@ -38,7 +38,7 @@ const plain = (n: number) => formatIDR(n).replace("IDR ", "")
 
 /**
  * TY-04 Money card: balance (AC-17: masked until tapped when "Hide balance" is on), this month's spending with the
- * budget bar and top categories, the next bill, and the way into the Finance space.
+ * budget bar and top categories, the next bill, and the way into Finance.
  */
 export function MoneyCard({ m, masked }: { m: MoneySummary; masked: boolean }) {
   const [hidden, setHidden] = useState(masked)

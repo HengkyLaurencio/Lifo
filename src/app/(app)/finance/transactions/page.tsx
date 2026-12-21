@@ -16,7 +16,7 @@ import { getSettings } from "@/lib/settings"
 import type { TxView } from "../finance-client"
 import { TransactionList } from "./transaction-list"
 import { ImportStatementButton } from "../import-statement"
-import { FinanceNav } from "../parts"
+import { FinanceNav, FinanceTabs } from "../parts"
 import { SlidingPill } from "@/components/sliding-pill"
 
 // Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
@@ -75,10 +75,10 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
 
   return (
     <>
-      <PageHeader eyebrow="Finance" back="/">
+      <PageHeader eyebrow="Finance" tabs={<FinanceTabs />}>
         <PageTitle>Transactions</PageTitle>
       </PageHeader>
-      <FinanceNav current="/finance/transactions" month={calendar ? month : undefined} />
+      <FinanceNav month={calendar ? month : undefined} />
       <div className="flex flex-wrap items-center justify-between gap-3">
       <nav aria-label="View" className="relative isolate inline-flex gap-1 rounded-full bg-sunken p-1">
         <SlidingPill className="rounded-full bg-surface shadow-card" />
@@ -108,9 +108,9 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
       <form
         action="/finance/transactions"
         aria-label="Filter transactions"
-        className="grid grid-cols-2 gap-3 rounded-lg bg-surface p-4 shadow-card md:grid-cols-3 xl:grid-cols-[2fr_1fr_1fr_1fr_1fr_1fr_auto]"
+        className="grid grid-cols-2 gap-3 rounded-lg bg-surface p-4 shadow-card lg:grid-cols-3 2xl:grid-cols-[2fr_1fr_1fr_1fr_1fr_1fr_auto]"
       >
-        <label className="col-span-2 md:col-span-3 xl:col-span-1">
+        <label className="col-span-2 lg:col-span-3 2xl:col-span-1">
           <span className="sr-only">Search notes and categories</span>
           <input type="search" enterKeyHint="search" name="q" defaultValue={f.q} placeholder="Search notes, payees and categories" className={field} />
         </label>
@@ -153,8 +153,8 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
           <span className="sr-only">To date</span>
           <input type="date" name="to" defaultValue={f.to} aria-label="To date" className={field} />
         </label>
-        <div className="col-span-2 flex gap-2 md:col-span-3 xl:col-span-1">
-          <Button type="submit" className="flex-1 xl:flex-none">
+        <div className="col-span-2 flex gap-2 lg:col-span-3 2xl:col-span-1">
+          <Button type="submit" className="flex-1 2xl:flex-none">
             Apply
           </Button>
           {filtered && (

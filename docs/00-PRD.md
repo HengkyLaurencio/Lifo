@@ -49,14 +49,14 @@ The main persona is one person managing their own life; there are no admin or te
 
 ## Module map
 
-Lifo has 6 feature modules and 1 base module (account, settings, notifications, search). The **Today** module stores no data of its own: it reads from the other modules. **Finance is its own space:** it has no entry in the main nav; it is entered from the Money card on Today or with `Ctrl/⌘+K`, and inside it a Finance menu replaces the main nav (with "← Back to Lifo"). The **Assistant** stores no domain data either: it reads and writes through the other modules' actions. Full specs are in each module file; table design is in the ERD.
+Lifo has 6 feature modules and 1 base module (account, settings, notifications, search). The **Today** module stores no data of its own: it reads from the other modules. **Finance** is a main page with its own menu of sections. The **Assistant** stores no domain data either: it reads and writes through the other modules' actions. Full specs are in each module file; table design is in the ERD.
 
 | Module | Purpose | Main data | Core features (P0) | Spec |
 | --- | --- | --- | --- | --- |
 | Today | Daily summary on one screen, the app's entry point | (reads other modules) | Greeting + summary line, Needs attention, Schedule, Tasks, Money card, this week's goal, Coming up, + button | 1. Today |
 | Todo | Capture and finish tasks | Tasks, subtasks, projects/lists, labels | Quick add with chips, deadline + time, priority, check off, Today/Upcoming filters | 2. Todo |
 | Agenda | Class, meeting and event schedule | Events, calendars, recurrence | Week view + day timeline, recurring events, reminders | 3. Agenda |
-| Finance | Money in/out, budgets, recurring bills and income, goals, debts | Accounts/wallets, transactions, categories, budgets, recurring items, goals, debts | Log transaction, balance per account, monthly budget per category, Bills & Subscriptions with reminders; its own space with a Finance menu (no main-nav entry) | 4. Finance |
+| Finance | Money in/out, budgets, recurring bills and income, goals, debts | Accounts/wallets, transactions, categories, budgets, recurring items, goals, debts | Log transaction, balance per account, monthly budget per category, Bills & Subscriptions with reminders; its own menu of sections | 4. Finance |
 | Notes | Ideas, meeting notes, class notes | Notes, labels | Quick writing, pin, labels, search, link to event | 6. Notes |
 | Account & Settings | Identity, preferences, notifications, data | User, preferences, notifications, devices | Sign in with Google, app PIN + biometrics, themes (Auto, Light, Dark, System), time zone & currency, notification center, data export | 7. Account & Settings |
 | Assistant | AI chat that reads and changes data in every module | AI action log, usage | Chat, create/edit/delete through confirmation cards, answers about the user's data | 8. Assistant |
@@ -70,7 +70,7 @@ The rules below apply to every module; module files only list their exceptions.
 | Area | Requirement |
 | --- | --- |
 | Platform | Responsive web (≥ 768px with a top nav, phones < 768px with a bottom nav) and a PWA installable on phones. Stack: Next.js + Tailwind + shadcn/ui, PostgreSQL. |
-| Navigation | The main nav is Today, Todo, Agenda, Notes (a top nav on desktop and tablet, with search, Assistant, notifications, "+ Add" and the profile). On phones the bottom nav is Today, Todo, +, Agenda, Notes. Finance is not in the main nav: it opens as its own space from Today's Money card or `Ctrl/⌘+K` (see 4. Finance → Navigation). |
+| Navigation | The main nav is Today, Todo, Agenda, Notes, Finance (a top nav on desktop and tablet, with search, Assistant, notifications, "+ Add" and the profile). On phones the bottom nav is Today, Todo, +, Finance, More (Agenda, Notes), the same on every page. Finance has its own menu of sections (see 4. Finance → Navigation). |
 | Appearance | "Horizon" design: Figtree, deep green and slate neutrals, hairlines, one orange accent (tokens in `src/app/tokens.css`). Themes: Auto (time of day), Light, Dark, System (AC-07). Today has the landscape (TY-18); other pages share the style without it; English UI; `en-US` formatting (IDR 4,560,000, 6:00 PM, Dec 8, 2026). Currency is IDR. |
 | Quick add | The + button ("+ Add" in the top nav, the orange + in the bottom nav) is on every screen: Add task, Log transaction, Add event, Write note, Ask AI. Short form in a sheet, ≤ 3 required fields. |
 | Create forms | See "Create form standard" below. |
@@ -143,6 +143,7 @@ The MVP focuses on the core daily flow; convenience features follow once there i
 
 ## Change log
 
+- **Dec 21, 2026 — Finance in the main nav.** Finance joins the top nav, with its sections in a side menu instead of a second row. On phones the bottom nav no longer changes inside Finance (Today, Todo, +, Finance, More) and the sections are a scrolling tab row under the title (FN-13).
 - **Dec 19, 2026 — Horizon.** New design across the app: mountain landscape with three skies on Today, the sun's path as today's timeline (TY-18), Auto theme (AC-07), top nav instead of the sidebar with Finance sections in a second row (FN-13), new tokens and font, 44px touch targets. Today's cards are one arrangeable list (TY-10).
 - **Dec 11, 2026 — v1.3 "Organize & speed".** Finance becomes its own space (no main-nav entry; opened from Today's Money card or ⌘K; Finance menu with "← Back to Lifo"); main nav Today, Todo, Agenda, Notes; header field "Search or jump… ⌘K"; detail first (CX-07); inline row actions with Undo (CX-08); linked items between any two records (CX-09, planned `links` table); smart quick add with a live preview (CX-06); Today redesign (summary line, Needs attention, Schedule, Money card, Coming up); server response target < 400 ms. Weekly review and Habits stay roadmap ideas.
 - **Dec 9, 2026 — improvement round.** Subscriptions merged into Finance (section dropdown, recurring income/transfers, credit cards, goals, debts, payees, templates, calculator keypad, calendar view, statistics, net worth, split transactions); new Assistant module (Gemini API, the user's own key) with confirmation cards; redesigned Add task form; create form standard (CX); command palette and keyboard shortcuts; PWA app shortcuts and share target; actionable push notifications; bulk actions; combined Trash; Today focus mode and configurable weekly goal; onboarding sample data and checklist; Google Calendar sync moved to P1; first-party usage events; E2E tests.

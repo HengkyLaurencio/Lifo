@@ -2,7 +2,7 @@ import { donutSegments, formatIDR, formatIDRCompact, formatMonth } from "@/lib/f
 import { cn } from "@/lib/utils"
 import { Pop } from "@/components/pop"
 
-export { FinanceNav } from "./finance-nav"
+export { FinanceNav, FinanceTabs } from "./finance-nav"
 
 /** Signed amount: "−IDR 25,000" in ink for spending, "+IDR" in positive for income, plain for transfers. */
 export function Amount({ type, amount, className }: { type: "income" | "expense" | "transfer"; amount: number; className?: string }) {

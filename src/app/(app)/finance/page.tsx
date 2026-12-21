@@ -11,7 +11,7 @@ import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { NewTransactionButton, TransactionRow } from "./finance-client"
 import { FirstWallet, WalletList } from "./wallets"
-import { Bars, Donut, FinanceNav } from "./parts"
+import { Bars, Donut, FinanceNav, FinanceTabs } from "./parts"
 import { Pop } from "@/components/pop"
 
 // Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
@@ -33,7 +33,7 @@ export default async function FinancePage({ searchParams }: PageProps<"/finance"
     recent: await transactionRows(tx, undefined, 8),
   }))
   const header = (
-    <PageHeader eyebrow="Finance" back="/">
+    <PageHeader eyebrow="Finance" tabs={<FinanceTabs />}>
       <PageTitle>Finance</PageTitle>
     </PageHeader>
   )
@@ -61,14 +61,14 @@ export default async function FinancePage({ searchParams }: PageProps<"/finance"
   return (
     <>
       {header}
-      <FinanceNav current="/finance" />
+      <FinanceNav />
       {/* /finance?new=1 (QuickAdd's offline fallback) opens the form from this cached page; the visible button is in FinanceNav */}
       {sp.new === "1" && (
         <span className="hidden">
           <NewTransactionButton options={data.options} today={today} autoOpen />
         </span>
       )}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start">
         <div className="flex min-w-0 flex-col gap-4">
           <section aria-label="Total balance" className="rounded-lg bg-inverse p-5 text-on-inverse dark:shadow-card">
             <p className="flex items-center gap-1.5 text-xs leading-4 font-semibold tracking-[.04em] text-on-inverse-muted uppercase">
@@ -82,7 +82,7 @@ export default async function FinancePage({ searchParams }: PageProps<"/finance"
               Across {active} {active === 1 ? "account" : "accounts"}
             </p>
           </section>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <section aria-labelledby="donut-title" className="rounded-lg bg-surface p-5 shadow-card">
               <h2 id="donut-title" className="mb-3 text-base leading-6 font-bold">
                 {formatMonth(month, "short")} spending

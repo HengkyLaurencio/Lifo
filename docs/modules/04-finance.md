@@ -4,7 +4,7 @@ Finance logs money in and out of several accounts (cash, bank, e-wallet, credit 
 
 > **Dec 9, 2026:** the Subscriptions module is merged into Finance as the **Bills & Subscriptions** section. Its feature IDs (SB-xx) are kept so existing code comments stay valid.
 >
-> **Dec 11, 2026 (v1.3):** Finance becomes its own space. It has no entry in the main nav; the section dropdown (FN-13) is replaced by a Finance menu.
+> **Dec 11, 2026 (v1.3):** Finance becomes its own space. It has no entry in the main nav; the section dropdown (FN-13) is replaced by a Finance menu. **Dec 21, 2026:** Finance is back in the main nav, with its sections in a side menu (phones: a tab row).
 
 ## Purpose
 
@@ -15,24 +15,23 @@ Finance logs money in and out of several accounts (cash, bank, e-wallet, credit 
 
 ## Navigation
 
-Finance is its **own space**. It has no entry in the main nav (Today, Todo, Agenda, Notes); it is entered from the Money card on Today ("Open Finance") or with `Ctrl/⌘+K`. Each section keeps its own URL.
+Finance is a main page (Today, Todo, Agenda, Notes, Finance), also reached from the Money card on Today ("Open Finance") and with `Ctrl/⌘+K`. Each section keeps its own URL.
 
-- **Finance menu (desktop and tablet):** a second row under the top nav with every section: Overview, Transactions, Budgets, Bills & Subscriptions, Goals, Accounts, Debts, Report, Categories. The main nav stays visible above it.
-- **Header:** a month switcher (sets the month for Overview, Transactions, Budgets and Report) and a primary "New transaction" button.
-- **Plan tabs (phones):** Budgets, Bills & Subscriptions and Goals share a tab row (Budgets / Bills / Goals).
-- **Phones:** the bottom nav becomes Finance tabs: Overview, Transactions, + (new transaction), Plan, More. More opens Accounts, Debts, Report, Categories and "Back to Lifo". The header has a back arrow to Lifo.
+- **Finance menu (desktop and tablet):** a side menu left of the page with every section, in the order of the table below. It stays in view while the page scrolls.
+- **Phones:** the same sections are a scrolling tab row under the page title, which stays in view with the header and starts with the active tab visible. The bottom nav does not change: Today, Todo, +, Finance, More (Agenda, Notes).
+- **On the page:** a month switcher (Budgets and the Transactions calendar) and a primary "New transaction" button.
 
-| Section | Route | Menu group | Contents |
-| --- | --- | --- | --- |
-| Overview | `/finance` | — | Total balance, net worth, this month in/out, budget summary, bills due soon, goals summary |
-| Transactions | `/finance/transactions` | — | History (list or calendar view), filters, search, bulk actions |
-| Accounts | `/finance/accounts` | Accounts | Accounts/wallets, balances, credit card statement and due dates |
-| Budgets | `/finance/budgets` | Plan | Monthly budget per category |
-| Bills & Subscriptions | `/finance/subscriptions` | Plan | Recurring bills, recurring income and recurring transfers |
-| Goals | `/finance/goals` | Plan | Savings goals |
-| Debts | `/finance/debts` | Accounts | Money owed by and to the user |
-| Report | `/finance/report` | Reports | Statistics per period, CSV export |
-| Categories | `/finance/categories` | (bottom) | Default + custom categories |
+| Section | Route | Contents |
+| --- | --- | --- |
+| Overview | `/finance` | Total balance, net worth, this month in/out, budget summary, bills due soon, goals summary |
+| Transactions | `/finance/transactions` | History (list or calendar view), filters, search, bulk actions |
+| Budgets | `/finance/budgets` | Monthly budget per category |
+| Bills & Subscriptions | `/finance/subscriptions` | Recurring bills, recurring income and recurring transfers |
+| Goals | `/finance/goals` | Savings goals |
+| Accounts | `/finance/accounts` | Accounts/wallets, balances, credit card statement and due dates |
+| Debts | `/finance/debts` | Money owed by and to the user |
+| Report | `/finance/report` | Statistics per period, CSV export |
+| Categories | `/finance/categories` | Default + custom categories |
 
 The old `/subscriptions` route redirects to `/finance/subscriptions`.
 
@@ -54,7 +53,7 @@ The old `/subscriptions` route redirects to `/finance/subscriptions`.
 | FN-10 | Monthly report | Summary of income, spending, difference, biggest categories; CSV export | P1 |
 | FN-11 | Budget alerts | Notification when a category reaches 80% and 100% | P1 |
 | FN-12 | Statement import | Import a bank statement CSV with column mapping | P2 |
-| FN-13 | Finance menu | Finance as its own space: Finance menu as a second row under the top nav, month switcher + "New transaction" on the page, phone Finance tabs with Plan tabs and "Back to Lifo" (see Navigation). Replaces the section dropdown (v1.2) | P0 |
+| FN-13 | Finance menu | Finance's sections in a side menu on desktop and a scrolling tab row on phones; month switcher + "New transaction" on the page (see Navigation). Replaces the section dropdown (v1.2) | P0 |
 | FN-14 | Calculator keypad | The amount field accepts `25000+12000`, `25k`, `1.5m`, `1.5jt`; the result is shown before saving | P1 |
 | FN-15 | Templates | Save a transaction as a template ("Lunch · 25,000 · Food · Cash"); one tap logs it with today's date | P1 |
 | FN-16 | Smart defaults | The form remembers the last account; the 5 most-used categories are on top | P1 |
@@ -115,7 +114,7 @@ Every recurring money movement: bills (Spotify, Netflix, rent, internet), recurr
 - [ ] A transfer of IDR 100,000 reduces the source account and increases the destination; the total balance stays the same.
 - [ ] Budget progress changes after a transaction is saved, without reloading.
 - [ ] The 6-month chart shows the same numbers as the report.
-- [ ] Every Finance section is reachable from the Finance menu on desktop and from the Finance tabs (incl. More) on phones; "Back to Lifo" returns to the main app; `/subscriptions` redirects.
+- [ ] Every Finance section is reachable from the side menu on desktop and from the tab row on phones; the main nav stays the same on every page; `/subscriptions` redirects.
 - [ ] Finance has no entry in the main nav; it opens from the Money card on Today and from `Ctrl/⌘+K`.
 - [ ] The monthly total is correct for a mix of weekly, monthly and yearly cycles.
 - [ ] Confirming creates exactly one transaction and moves the date forward exactly one cycle.

@@ -13,52 +13,34 @@ import {
   RepeatIcon,
   SettingsIcon,
   TargetIcon,
+  WalletIcon,
 } from "lucide-react"
 
 export type NavItem = { href: string; label: string; icon: LucideIcon }
 
-/** The main pages, in order. The Assistant is a button (TopNav, AssistantFab), not a nav item. Finance is its own space (FINANCE_NAV), reached from Today and the palette. */
+/** The main pages, in order. The Assistant is a button (TopNav, AssistantFab), not a nav item. */
 export const NAV: NavItem[] = [
   { href: "/", label: "Today", icon: HouseIcon },
   { href: "/todo", label: "Todo", icon: ListChecksIcon },
   { href: "/agenda", label: "Agenda", icon: CalendarDaysIcon },
   { href: "/notes", label: "Notes", icon: FileTextIcon },
+  { href: "/finance", label: "Finance", icon: WalletIcon },
 ]
 
-/** Phones: the same 4 around the + button. */
-export const MOBILE_NAV = NAV
-
-/** The Finance space's menu: a second row under the top nav on /finance*; phones get their own bottom tabs. */
-export const FINANCE_NAV: { heading?: string; items: NavItem[] }[] = [
-  {
-    items: [
-      { href: "/finance", label: "Overview", icon: LayoutDashboardIcon },
-      { href: "/finance/transactions", label: "Transactions", icon: ArrowLeftRightIcon },
-    ],
-  },
-  {
-    heading: "Plan",
-    items: [
-      { href: "/finance/budgets", label: "Budgets", icon: PiggyBankIcon },
-      { href: "/finance/subscriptions", label: "Bills & Subscriptions", icon: RepeatIcon },
-      { href: "/finance/goals", label: "Goals", icon: TargetIcon },
-    ],
-  },
-  {
-    heading: "Accounts",
-    items: [
-      { href: "/finance/accounts", label: "Accounts", icon: LandmarkIcon },
-      { href: "/finance/debts", label: "Debts", icon: HandCoinsIcon },
-    ],
-  },
-  { heading: "Reports", items: [{ href: "/finance/report", label: "Report", icon: ChartColumnIcon }] },
+/** Finance's sections: a side menu (≥768px), a scrolling tab row under the title on phones. */
+export const FINANCE_NAV: NavItem[] = [
+  { href: "/finance", label: "Overview", icon: LayoutDashboardIcon },
+  { href: "/finance/transactions", label: "Transactions", icon: ArrowLeftRightIcon },
+  { href: "/finance/budgets", label: "Budgets", icon: PiggyBankIcon },
+  { href: "/finance/subscriptions", label: "Bills & Subscriptions", icon: RepeatIcon },
+  { href: "/finance/goals", label: "Goals", icon: TargetIcon },
+  { href: "/finance/accounts", label: "Accounts", icon: LandmarkIcon },
+  { href: "/finance/debts", label: "Debts", icon: HandCoinsIcon },
+  { href: "/finance/report", label: "Report", icon: ChartColumnIcon },
+  { href: "/finance/categories", label: "Categories", icon: SettingsIcon },
 ]
-export const FINANCE_CATEGORIES: NavItem = { href: "/finance/categories", label: "Categories", icon: SettingsIcon }
-export const FINANCE_PLAN = FINANCE_NAV[1].items
 
-export const inFinance = (pathname: string) => pathname === "/finance" || pathname.startsWith("/finance/")
-
-/** Active tab; "/" and "/finance" match only themselves. */
+/** Active main page; "/" matches only itself. */
 export function isActive(pathname: string, href: string) {
-  return href === "/" || href === "/finance" ? pathname === href : pathname.startsWith(href)
+  return href === "/" ? pathname === href : pathname.startsWith(href)
 }

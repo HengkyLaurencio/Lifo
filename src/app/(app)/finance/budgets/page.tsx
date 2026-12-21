@@ -9,7 +9,7 @@ import { spendingByCategory } from "@/lib/finance-db"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { BudgetRow, CopyBudgetsButton } from "../budgets"
-import { FinanceNav } from "../parts"
+import { FinanceNav, FinanceTabs } from "../parts"
 import { Pop } from "@/components/pop"
 
 // Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
@@ -55,10 +55,10 @@ export default async function BudgetsPage({ searchParams }: PageProps<"/finance/
 
   return (
     <>
-      <PageHeader eyebrow="Finance" back="/">
+      <PageHeader eyebrow="Finance" tabs={<FinanceTabs />}>
         <PageTitle>Budgets</PageTitle>
       </PageHeader>
-      <FinanceNav current="/finance/budgets" month={month} />
+      <FinanceNav month={month} />
       <section aria-label={`${formatMonth(month)} budgets`} className="flex flex-col gap-3 rounded-lg bg-surface p-5 shadow-card">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base leading-6 font-bold">{formatMonth(month)}</h2>

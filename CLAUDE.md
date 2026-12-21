@@ -16,4 +16,4 @@
 - Colors and components follow the existing tokens and components; do not add new colors or component variants when the existing ones are enough.
 - Themes via `[data-theme="light|dark"]`; the sky via `[data-mood="day|dusk|night"]` (`src/lib/mood.ts`). Text over the sky uses the `--sky-*` tokens, not the theme's.
 - Orange is the one accent: fills and underlines, never text.
-- Navigation: top nav (≥ 768px, Finance gets a second row), bottom nav on phones. No sidebar.
+- Navigation: top nav (≥ 768px), bottom nav on phones (the same on every page). Finance's sections: a side menu (≥ 768px), a scrolling tab row under the title on phones. No sidebar for the main nav.

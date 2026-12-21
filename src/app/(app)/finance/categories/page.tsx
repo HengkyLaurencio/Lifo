@@ -5,7 +5,7 @@ import { withUser } from "@/db"
 import { categories } from "@/db/schema"
 import { requireUnlocked } from "@/lib/session"
 import { CategoryManager } from "../categories"
-import { FinanceNav } from "../parts"
+import { FinanceNav, FinanceTabs } from "../parts"
 
 // Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
 export const instant = false
@@ -32,10 +32,10 @@ export default async function CategoriesPage() {
   )
   return (
     <>
-      <PageHeader eyebrow="Finance" back="/">
+      <PageHeader eyebrow="Finance" tabs={<FinanceTabs />}>
         <PageTitle>Categories</PageTitle>
       </PageHeader>
-      <FinanceNav current="/finance/categories" />
+      <FinanceNav />
       <CategoryManager categories={rows.map(({ archivedAt, ...c }) => ({ ...c, archived: !!archivedAt }))} />
     </>
   )

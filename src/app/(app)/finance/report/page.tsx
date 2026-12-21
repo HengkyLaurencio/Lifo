@@ -10,7 +10,7 @@ import { periodTotals, spendingBetween, spendingBy } from "@/lib/finance-db"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { cn } from "@/lib/utils"
-import { FinanceNav } from "../parts"
+import { FinanceNav, FinanceTabs } from "../parts"
 import { SlidingPill } from "@/components/sliding-pill"
 
 // Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
@@ -82,10 +82,10 @@ export default async function ReportPage({ searchParams }: PageProps<"/finance/r
 
   return (
     <>
-      <PageHeader eyebrow="Finance" back="/">
+      <PageHeader eyebrow="Finance" tabs={<FinanceTabs />}>
         <PageTitle>Report</PageTitle>
       </PageHeader>
-      <FinanceNav current="/finance/report" />
+      <FinanceNav />
       <nav aria-label="Period" className="relative isolate inline-flex max-w-full gap-1 self-start rounded-full bg-sunken p-1">
         <SlidingPill className="rounded-full bg-surface shadow-card" />
         {PERIODS.map(([p, text]) => (
@@ -171,7 +171,7 @@ export default async function ReportPage({ searchParams }: PageProps<"/finance/r
           </ol>
         )}
       </section>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Ranking title="Top payees" rows={data.byPayee} empty="Add who you paid to see them here." />
         <Ranking title="Spending by account" rows={data.byAccount} empty="No spending in this period." />
       </div>

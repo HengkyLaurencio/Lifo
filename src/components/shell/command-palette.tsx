@@ -7,7 +7,7 @@ import { toast } from "sonner"
 import { moveToTomorrow } from "@/app/(app)/todo/actions"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
-import { FINANCE_CATEGORIES, FINANCE_NAV, NAV } from "./nav-items"
+import { FINANCE_NAV, NAV } from "./nav-items"
 import { paletteSearch } from "./palette-actions"
 import { OPEN_ASSISTANT } from "./assistant-fab"
 import { ADD_EVENT } from "./quick-add"
@@ -122,10 +122,11 @@ export function CommandPalette() {
   ].filter((a) => match(a.title))
   const pages: Item[] = [
     ...NAV.map((n) => ({ key: `p:${n.href}`, group: "Jump to", title: n.label, run: () => go(n.href) })),
-    ...[...FINANCE_NAV.flatMap((g) => g.items), FINANCE_CATEGORIES].map(({ href, label }) => ({
+    // without Overview: that is "Finance" above
+    ...FINANCE_NAV.slice(1).map(({ href, label }) => ({
       key: `p:${href}`,
       group: "Jump to",
-      title: href === "/finance" ? "Finance" : label,
+      title: label,
       meta: "Finance",
       run: () => go(href),
     })),

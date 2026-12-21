@@ -32,7 +32,7 @@ test("logs a transaction straight from the + sheet, then one with a calculation"
     await page.getByRole("button", { name: "Add account" }).click()
     await expect(name).toBeHidden()
   }
-  // CX-06: the preview shows what Enter will save (the + sheet lives outside the Finance space on phones)
+  // CX-06: the preview shows what Enter will save
   await page.goto("/")
   await add(page).click()
   const input = page.getByRole("textbox", { name: "Type anything" })

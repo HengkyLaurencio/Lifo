@@ -12,7 +12,7 @@ import { formatIDR, formatIDRCompact } from "@/lib/finance"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { canConfirm, cycleLabel, dueChip, monthlyCost, dueOf, suggestSubscriptions } from "@/lib/subscriptions"
-import { FinanceNav } from "../parts"
+import { FinanceNav, FinanceTabs } from "../parts"
 import { NewSubscriptionButton, SubscriptionRow, type SubForm, type SubView } from "./subscriptions-client"
 import { Pop } from "@/components/pop"
 
@@ -64,10 +64,10 @@ export default async function SubscriptionsPage() {
   const choices = { wallets: data.wallets, categories: data.categories }
   const header = (
     <>
-      <PageHeader eyebrow="Finance" back="/">
+      <PageHeader eyebrow="Finance" tabs={<FinanceTabs />}>
         <PageTitle>Bills & Subscriptions</PageTitle>
       </PageHeader>
-      <FinanceNav current="/finance/subscriptions" />
+      <FinanceNav />
     </>
   )
   if (!data.wallets.length && !data.subs.length)
@@ -154,7 +154,7 @@ export default async function SubscriptionsPage() {
   return (
     <>
       {header}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[340px_minmax(0,1fr)] xl:items-start">
         <div className="flex flex-col gap-4">
           <section aria-label="Subscriptions per month" className="rounded-lg bg-inverse p-5 text-on-inverse dark:shadow-card">
             <p className="flex items-center gap-1.5 text-xs leading-4 font-semibold tracking-[.04em] uppercase">

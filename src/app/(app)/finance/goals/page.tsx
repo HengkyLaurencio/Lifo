@@ -10,7 +10,7 @@ import { goalSaved } from "@/lib/finance-db"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { FirstWallet } from "../wallets"
-import { FinanceNav } from "../parts"
+import { FinanceNav, FinanceTabs } from "../parts"
 import { GoalRow, NewGoalButton } from "./goals-client"
 
 // Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
@@ -43,11 +43,11 @@ export default async function GoalsPage() {
   const views = data.goals.map(({ archivedAt, ...g }) => ({ ...g, archived: !!archivedAt }))
   return (
     <>
-      <PageHeader eyebrow="Finance" back="/">
+      <PageHeader eyebrow="Finance" tabs={<FinanceTabs />}>
         <PageTitle>Goals</PageTitle>
       </PageHeader>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <FinanceNav current="/finance/goals" />
+        <FinanceNav />
         {data.wallets.length > 0 && <NewGoalButton wallets={data.wallets} />}
       </div>
       {!data.wallets.length ? (

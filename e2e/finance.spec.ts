@@ -27,29 +27,33 @@ test("the Finance menu reaches every section; the old Subscriptions URL redirect
   // the redirect runs after the layout streams, so a cold dev server compiles the target first
   await expect(page).toHaveURL(/\/finance\/subscriptions$/, { timeout: 30_000 })
   const nav = page.getByRole("navigation", { name: "Main navigation" }).filter({ visible: true })
-  if (info.project.name === "mobile") {
-    // phones: bottom tabs, Plan tabs, and the rest under More
-    await expect(nav.getByRole("link", { name: "Plan" })).toHaveAttribute("aria-current", "page")
-    await page.getByRole("button", { name: "Goals", exact: true }).click()
-    await expect(page).toHaveURL(/\/finance\/goals$/)
+  // Finance is a main page: its entry stays active on every section
+  await expect(nav.getByRole("link", { name: "Finance" })).toHaveAttribute("aria-current", "page")
+  const mobile = info.project.name === "mobile"
+  // a side menu on desktop, a scrolling tab row on phones
+  const menu = page.getByRole("navigation", { name: "Finance", exact: true }).filter({ visible: true })
+  await page.screenshot({ path: info.outputPath("finance-menu.png") })
+  const sections = ["Overview", "Transactions", "Budgets", mobile ? "Bills" : "Bills & Subscriptions", "Goals", "Accounts", "Debts", "Report", "Categories"]
+  await expect(menu.getByRole("link")).toHaveText(sections)
+  for (const [name, path] of [["Categories", "categories"], ["Goals", "goals"]]) {
+    await menu.getByRole("link", { name, exact: true }).click()
+    await expect(page).toHaveURL(new RegExp(`/finance/${path}$`))
+    const active = menu.getByRole("link", { name, exact: true })
+    await expect(active).toHaveAttribute("aria-current", "page")
+    await expect(active).toBeInViewport({ ratio: 1 })
+  }
+  // the main pages stay in reach
+  if (mobile) {
     await nav.getByRole("button", { name: "More" }).click()
-    await page.screenshot({ path: info.outputPath("finance-menu.png") })
-    for (const name of ["Accounts", "Debts", "Report", "Categories", "Back to Lifo"]) await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible()
-    await page.getByRole("menuitem", { name: "Debts", exact: true }).click()
-    await expect(page).toHaveURL(/\/finance\/debts$/)
+    await expect(page.getByRole("menuitem")).toHaveText(["Agenda", "Notes"])
+    await page.getByRole("menuitem", { name: "Notes" }).click()
+    await expect(page).toHaveURL(/\/notes$/)
+    await expect(nav.getByRole("button", { name: "More" })).toHaveAttribute("aria-current", "page")
   } else {
-    await page.screenshot({ path: info.outputPath("finance-menu.png") })
-    // desktop: a second row under the top nav; the main pages stay one click away
-    const menu = page.getByRole("navigation", { name: "Finance" })
-    for (const name of ["Overview", "Transactions", "Budgets", "Bills & Subscriptions", "Goals", "Accounts", "Debts", "Report", "Categories"])
-      await expect(menu.getByRole("link", { name, exact: true })).toBeVisible()
-    await menu.getByRole("link", { name: "Goals", exact: true }).click()
-    await expect(page).toHaveURL(/\/finance\/goals$/)
-    await expect(menu.getByRole("link", { name: "Goals", exact: true })).toHaveAttribute("aria-current", "page")
     await nav.getByRole("link", { name: "Today" }).click()
     await expect(page).toHaveURL(/\/$/)
-    await expect(menu).toHaveCount(0)
   }
+  await expect(menu).toHaveCount(0)
 })
 
 test("splits an expense with a payee and finds it by payee", async ({ page }, info) => {

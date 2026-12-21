@@ -9,7 +9,7 @@ import { todayIn } from "@/lib/dates"
 import { formatIDR } from "@/lib/finance"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
-import { FinanceNav } from "../parts"
+import { FinanceNav, FinanceTabs } from "../parts"
 import { DebtRow, type DebtView, NewDebtButton } from "./debts-client"
 
 // Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
@@ -51,11 +51,11 @@ export default async function DebtsPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Finance" back="/">
+      <PageHeader eyebrow="Finance" tabs={<FinanceTabs />}>
         <PageTitle>Debts</PageTitle>
       </PageHeader>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <FinanceNav current="/finance/debts" />
+        <FinanceNav />
         <NewDebtButton />
       </div>
       {views.length === 0 ? (
@@ -63,7 +63,7 @@ export default async function DebtsPage() {
           <EmptyState icon={HandCoinsIcon} title="No debts" text="Keep track of money you borrowed or lent, and get reminded when it is due." />
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2 xl:items-start">
           {sections.map(([dir, title, total]) => {
             const rows = open.filter((d) => d.direction === dir)
             return (
@@ -85,7 +85,7 @@ export default async function DebtsPage() {
             )
           })}
           {settled.length > 0 && (
-            <section aria-label="Settled" className="rounded-lg bg-surface px-5 pt-4 pb-1 shadow-card lg:col-span-2">
+            <section aria-label="Settled" className="rounded-lg bg-surface px-5 pt-4 pb-1 shadow-card xl:col-span-2">
               <h2 className="text-base leading-6 font-bold">Settled</h2>
               <ul>
                 {settled.map((d) => (

@@ -9,7 +9,7 @@ Today is the first screen after sign-in: one page that summarizes today's tasks,
 - Give a light nudge through this week's goal and a greeting that follows the time of day.
 - Surface what needs a decision now (overdue tasks, bills due, over-budget categories, debts due) with one-tap actions.
 
-> **Dec 11, 2026 (v1.3):** Today is redesigned. TY-02 (4 tiles) becomes a summary line; TY-04, TY-07 and TY-08 merge into the Money card (kept under TY-04); new TY-16 Needs attention and TY-17 Coming up. Finance has no main-nav entry, so the Money card is its main entry point.
+> **Dec 11, 2026 (v1.3):** Today is redesigned. TY-02 (4 tiles) becomes a summary line; TY-04, TY-07 and TY-08 merge into the Money card (kept under TY-04); new TY-16 Needs attention and TY-17 Coming up. The Money card also opens Finance (in the main nav since Dec 21, 2026).
 
 > **Dec 19, 2026 (Horizon):** New look. The greeting sits in a mountain landscape whose sky follows the time of day, and the sun's path is today's timeline (TY-18). The cards start at the foot of the mountains in up to three columns.
 
@@ -41,7 +41,7 @@ Today is the first screen after sign-in: one page that summarizes today's tasks,
 1. The user opens the app → Today loads the summary from cache, then refreshes from the server.
 2. The user checks a task in the Tasks card → the count, the summary line and this week's goal update, toast "Task marked done · Undo".
 3. A bill due today shows in Needs attention → Paid → a transaction is created, the row leaves, toast with Undo.
-4. The user taps "Open Finance" on the Money card → the Finance space opens on Overview.
+4. The user taps "Open Finance" on the Money card → Finance opens on Overview.
 5. The user taps an item on the Schedule, Tasks or Coming up → its detail view opens (CX-07).
 
 ## Business rules
@@ -63,7 +63,7 @@ Today is the first screen after sign-in: one page that summarizes today's tasks,
 - [ ] Every number matches the number in its source module.
 - [ ] A task due today with a time is on the Schedule and not in the Tasks card; an overdue task is in the Tasks card.
 - [ ] Needs attention shows at most 3 rows plus "Show all"; every row action and "Hide for today" has an Undo; with nothing to show it says "All clear".
-- [ ] The Money card's balance hides with the eye toggle, and "Open Finance" opens the Finance space.
+- [ ] The Money card's balance hides with the eye toggle, and "Open Finance" opens Finance.
 - [ ] Focus mode shows only Needs attention, Schedule and Tasks.
 - [ ] On phones the card order is fixed: Needs attention, Money, Tasks, Schedule, This week, Coming up.
 - [ ] The sky changes at 06:00, 17:00 and 20:00 in the Settings time zone without a flash on load.

@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, SearchIcon } from "lucide-react"
+import { SearchIcon } from "lucide-react"
 import Link from "next/link"
 import { Avatar } from "@/components/avatar"
 import { PaletteButton } from "@/components/shell/command-palette"
@@ -8,25 +8,21 @@ import { requireUnlocked } from "@/lib/session"
 
 /**
  * PageHeader: eyebrow + title. On phones it also carries search, notifications and the avatar (desktop: TopNav).
- * `back`: a phone-only back arrow before the title (the Finance space, whose tabs hide the main nav).
+ * `tabs`: a full-width row under the title that sticks with it (Finance's sections on phones).
  */
-export function PageHeader({ eyebrow, back, children }: { eyebrow: string; back?: string; children: React.ReactNode }) {
+export function PageHeader({ eyebrow, tabs, children }: { eyebrow: string; tabs?: React.ReactNode; children: React.ReactNode }) {
   return (
     // sticky on phones: search, notifications and the avatar stay in reach while the page scrolls
     <header
       style={{ viewTransitionName: "page-header" }}
-      className="sticky top-(--vv-top) z-30 -mx-4 -mt-4 flex items-center gap-2 bg-canvas px-4 pt-3 pb-2 md:static md:mx-0 md:mt-0 md:px-0 md:pt-4"
+      className="sticky top-(--vv-top) z-30 -mx-4 -mt-4 flex flex-wrap items-center gap-x-2 bg-canvas px-4 pt-3 pb-2 md:static md:mx-0 md:mt-0 md:px-0 md:pt-4"
     >
-      {back && (
-        <Link href={back} aria-label="Back to Lifo" className="press -ml-3 grid size-11 flex-none place-items-center rounded-full md:hidden">
-          <ArrowLeftIcon className="size-5" strokeWidth={1.75} />
-        </Link>
-      )}
       <div className="min-w-0 flex-1">
         <p className="text-xs leading-4 font-medium text-ink-muted md:text-[13px] md:leading-[18px]">{eyebrow}</p>
         {children}
       </div>
       <PhoneActions />
+      {tabs}
     </header>
   )
 }
