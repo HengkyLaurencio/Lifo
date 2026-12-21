@@ -1,6 +1,6 @@
 # Implementation plan: Lifo New Tab
 
-A browser extension that replaces the new tab page: Tabliss-style floating widgets over the Horizon sky, with Todo and Notes synced to Lifo. Status: planned, Dec 21, 2026.
+A browser extension that replaces the new tab page: Tabliss-style floating widgets over the Horizon sky, with Todo and Notes synced to Lifo. Status: phases 1 to 4 built, phase 5 up to the release, Dec 21, 2026. Current behavior: [modules/09-new-tab.md](../modules/09-new-tab.md).
 
 ## Decisions
 
@@ -48,7 +48,7 @@ One route, `src/app/api/newtab/route.ts`, `POST` only. The JSON body is a zod di
 | `sync` | `version`, `day`, `timezone` (from the last snapshot), `noteIds` (max 10), `force?` | Returns `{ unchanged: true }` or a snapshot |
 | `add-task` | `id`, `at`, `text` | The same parser and rules as quick add in Lifo |
 | `set-done` | `id`, `done` | `markTaskDone()`, including recurring tasks |
-| `save-note` | `id`, `base`, `title`, `body`, `copyId` | Saves, or keeps both on a conflict |
+| `save-note` | `id`, `base`, `title`, `body`, `copyId`, `sent?` (earlier texts whose answer never arrived) | Saves, or keeps both on a conflict |
 | `list-notes` | none | `{ id, title }` of the latest 200 notes, for the note picker |
 | `disconnect` | none | Deletes this connection |
 
@@ -89,6 +89,7 @@ type Snapshot = {
 | Server state | Result |
 | --- | --- |
 | Same as `base` | Saved |
+| Changed, but it holds one of the `sent` texts | Saved: that was this same edit |
 | Changed, but the text equals what is sent | Success, nothing written |
 | Changed, different text | The server note stays; the sent text becomes a new note, "{title} (new tab copy)" |
 | Deleted | The sent text becomes a new note, so nothing is lost |

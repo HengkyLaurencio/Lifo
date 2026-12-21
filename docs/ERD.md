@@ -32,11 +32,15 @@ Not yet in `src/db/schema/`; added when each feature is built. Details in "Plann
 
 - **New table:** `links` (Shared) — linked items between any two records (CX-09). Details in "Planned tables and columns".
 
+## Added Dec 21, 2026 — New tab extension
+
+- **New table:** `extension_tokens` (Account & Settings), one row per connected browser (XT-01).
+
 ## Summary and conventions
 
 | Group | Tables | Count |
 | --- | --- | --- |
-| Account & Settings | `users`, `sessions`, `accounts`, `verifications`, `passkeys`, `user_settings`, `push_devices`, `notifications` | 8 |
+| Account & Settings | `users`, `sessions`, `accounts`, `verifications`, `passkeys`, `user_settings`, `push_devices`, `notifications`, `extension_tokens` | 9 |
 | Shared | `labels` | 1 |
 | Todo | `task_lists`, `tasks`, `task_labels` | 3 |
 | Agenda | `calendars`, `events`, `event_exceptions`, `event_reminders` | 4 |
@@ -101,6 +105,17 @@ The columns `id`, `user_id`, `created_at`, `updated_at` exist on every data tabl
 | unlock\_challenge | text | null | WebAuthn challenge for unlocking, single use |
 
 Signing out, Forgot PIN, or 10 wrong PINs delete the session row.
+
+**extension\_tokens** — connection codes of the new tab extension; each opens `/api/newtab` (Todo and Notes) only. No RLS: read before the user is known.
+
+| Column | Type | Constraint | Notes |
+| --- | --- | --- | --- |
+| user\_id | uuid | FK users, on delete cascade | Indexed |
+| name | text | not null | The browser, named by the user |
+| token\_hash | text | UQ, not null | SHA-256 of the code; the code itself is never stored |
+| last\_used\_at | timestamptz | null | Written at most once a day |
+
+Revoking, Forgot PIN and deleting the account delete the row.
 
 **passkeys** — WebAuthn credentials for opening the app with fingerprint/face; one per device. Standard Better Auth passkey plugin columns.
 

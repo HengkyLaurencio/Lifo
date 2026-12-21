@@ -11,7 +11,8 @@ Markdown copy of the "Lifo — PRD & ERD" document (original source: https://cla
   - [06 Notes](modules/06-notes.md)
   - [07 Account & Settings](modules/07-account-settings.md)
   - [08 Assistant](modules/08-assistant.md) — AI chat
-- [plans/new-tab-extension.md](plans/new-tab-extension.md) — implementation plan for the Lifo New Tab browser extension (planned)
+  - [09 New tab extension](modules/09-new-tab.md) — browser extension: install, sync rules
+- [plans/new-tab-extension.md](plans/new-tab-extension.md) — implementation plan for the Lifo New Tab browser extension
 - [ERD.md](ERD.md) — PostgreSQL tables, indexes, integrity rules, scheduled jobs, planned tables
 
-Feature IDs: TY (Today), TD (Todo), AG (Agenda), FN (Finance), SB (Bills & Subscriptions, inside Finance), NT (Notes), AC (Account & Settings), AI (Assistant), CX (cross-module).
+Feature IDs: TY (Today), TD (Todo), AG (Agenda), FN (Finance), SB (Bills & Subscriptions, inside Finance), NT (Notes), AC (Account & Settings), AI (Assistant), XT (New tab extension), CX (cross-module).
