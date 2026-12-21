@@ -2,6 +2,7 @@
 import { z } from "zod"
 import { todayIn } from "./dates"
 
+export const MAX_SENT = 3
 const noteIds = z.array(z.uuid()).max(10)
 
 export const newTabRequest = z.discriminatedUnion("op", [
@@ -15,6 +16,8 @@ export const newTabRequest = z.discriminatedUnion("op", [
     copyId: z.uuid(),
     title: z.string(),
     body: z.string(),
+    /** texts sent before whose answer never arrived (the page was closed): if Lifo holds one of them, nobody else edited */
+    sent: z.array(z.object({ title: z.string(), body: z.string() })).max(MAX_SENT).optional(),
     noteIds,
   }),
   z.object({ op: z.literal("list-notes") }),

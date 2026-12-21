@@ -14,7 +14,9 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "ext:build": "vite build --config extension/vite.config.mts",
+    "ext:dev": "vite build --config extension/vite.config.mts --mode development --watch"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -41,8 +43,11 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@fontsource-variable/figtree": "^5.3.1",
     "@playwright/test": "^1.65.2",
     "@tailwindcss/turbopack": "4.3.5",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/chrome": "^0.3.10",
     "@types/node": "^22.20.7",
     "@types/react": "^19",
     "@types/react-dom": "^19",
@@ -54,6 +59,7 @@
     "shadcn": "^4.24.1",
     "tailwindcss": "4.3.5",
     "typescript": "^5",
+    "vite": "^8.4.1",
     "vitest": "5.1.2"
   },
   "packageManager": "pnpm@12.21.0"

@@ -1,0 +1,39 @@
+@import "../../src/app/globals.css";
+@import "@fontsource-variable/figtree";
+@source "../../src/components";
+
+:root {
+  --font-figtree: "Figtree Variable";
+}
+
+/* Chromium gives extension pages its own small system font */
+body {
+  font-family: var(--font-sans);
+  font-size: 1rem;
+}
+
+/* The shared parts (Markdown, labels) use the --ink tokens: over the sky and on the dark ground those are other colors.
+   Small text over the sky never uses --sky-ink-muted: it is too weak low on the dusk sky. */
+.over-sky {
+  --ink: var(--sky-ink);
+  --ink-muted: var(--sky-ink);
+  --action: var(--sky-button);
+  --on-action: var(--on-sky-button);
+  --focus: var(--sky-ink);
+  color: var(--ink);
+}
+.on-ground {
+  --ink: #ffffff;
+  --ink-muted: #ffffff;
+  --action: #ffffff;
+  --on-action: var(--ground);
+  --focus: #ffffff;
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

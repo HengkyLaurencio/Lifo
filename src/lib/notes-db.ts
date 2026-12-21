@@ -10,13 +10,14 @@ export const noteInput = z.object({
   body: z.string().max(MAX_BODY, "A note holds at most 100,000 characters"),
 })
 
-type SyncedNote = { id: string; base: string | null; copyId: string; title: string; body: string }
+type SyncedNote = { id: string; base: string | null; copyId: string; title: string; body: string; sent?: { title: string; body: string }[] }
 
 /**
  * XT-04: a note edited on the new tab. `base` is the version it started from (null: a new note).
+ * `sent`: earlier texts of this same edit that may have arrived already.
  * When the note changed or was deleted meanwhile, the server keeps its own and the sent text becomes a copy. Safe to replay.
  */
-export async function syncNote(tx: Tx, userId: string, { id, base, copyId, ...input }: SyncedNote): Promise<{ copied: boolean }> {
+export async function syncNote(tx: Tx, userId: string, { id, base, copyId, sent = [], ...input }: SyncedNote): Promise<{ copied: boolean }> {
   const title = input.title.trim() || null
   const body = input.body
   const empty = !title && !body.trim()
@@ -26,7 +27,8 @@ export async function syncNote(tx: Tx, userId: string, { id, base, copyId, ...in
     return { copied: false }
   }
   if (cur && cur.title === title && cur.body === body) return { copied: false }
-  if (cur && !cur.deletedAt && base && cur.updatedAt.getTime() === Date.parse(base)) {
+  const ours = cur && ((base && cur.updatedAt.getTime() === Date.parse(base)) || sent.some((s) => (s.title.trim() || null) === cur.title && s.body === cur.body))
+  if (cur && !cur.deletedAt && ours) {
     // emptied: to Trash with its old text, as in the app (NT-01)
     await tx.update(notes).set(empty ? { deletedAt: new Date() } : { title, body, updatedAt: new Date() }).where(eq(notes.id, id))
     return { copied: false }

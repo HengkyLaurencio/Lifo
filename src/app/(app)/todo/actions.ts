@@ -10,7 +10,6 @@ import { labelIds } from "@/lib/labels-db"
 import { addQuickTask, markTaskDone, nextPosition, ownList, syncReminder } from "@/lib/todo-db"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
-import { buildTaskRule } from "@/lib/todo"
 import { firstIssue } from "@/lib/result"
 
 type Result = { ok: true } | { ok: false; error: string; field?: string }

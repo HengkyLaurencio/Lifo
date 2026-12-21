@@ -141,6 +141,14 @@ describe("notes", () => {
     ])
   })
 
+  it("knows its own earlier text when that answer never arrived", async () => {
+    const id = uuid()
+    await call({ op: "save-note", id, base: null, copyId: uuid(), title: "List ", body: "eggs" })
+    const next = { op: "save-note", id, base: null, copyId: uuid(), title: "List", body: "eggs, milk", sent: [{ title: "List ", body: "eggs" }] }
+    expect((await call(next)).body.copied).toBe(false)
+    expect((await allNotes()).map((n) => n.body)).toEqual(["eggs, milk"])
+  })
+
   it("a replayed save changes nothing; a deleted note comes back as a copy", async () => {
     const n = await addNote(0, "one")
     const save = { op: "save-note", ...n, copyId: uuid(), title: "Ideas", body: "two" }

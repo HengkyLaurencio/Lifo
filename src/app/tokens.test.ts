@@ -37,6 +37,9 @@ test.each([["light", light], ["dark", dark], ["night", night]] as const)("%s the
 test.each(["day", "dusk", "night"])("text over the %s sky keeps AA contrast", (mood) => {
   const s = block(`[data-mood="${mood}"]`)
   for (const ink of ["sky-ink", "sky-ink-muted"]) for (const sky of ["sky-0", "sky-1"]) expect(contrast(s[ink], s[sky])).toBeGreaterThanOrEqual(4.5)
+  // the new tab puts its widgets lower, down to the ridges
+  expect(contrast(s["sky-ink"], s["sky-2"])).toBeGreaterThanOrEqual(4.5)
+  expect(contrast("#ffffff", s.ground)).toBeGreaterThanOrEqual(4.5)
   // labels low on the arc can sit over the farthest ridge
   expect(contrast(s["sky-ink"], s["ridge-0"])).toBeGreaterThanOrEqual(4.5)
   expect(contrast(s["on-sky-button"], s["sky-button"])).toBeGreaterThanOrEqual(4.5)
