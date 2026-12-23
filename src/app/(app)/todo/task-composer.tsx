@@ -128,6 +128,7 @@ export function TaskComposer({
   }
 
   const save = () =>
+    pending || // held-down Ctrl+Enter would save again
     start(async () => {
       const title = p.title
       if (!title) return setError({ message: "Add a title", field: "title" })

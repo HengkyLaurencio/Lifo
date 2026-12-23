@@ -234,6 +234,7 @@ export function EventSheet({
     })
 
   const save = (scope: Scope, another = false) =>
+    pending || // held-down Ctrl+Enter would save again
     run(() => (event ? updateEvent(event.eventId, f, scope, event.originalStart) : createEvent(f)), event ? "Event saved" : "Event added", another)
   const remove = (scope: Scope) => event && run(() => deleteEvent(event.eventId, scope, event.originalStart), "Event deleted")
 

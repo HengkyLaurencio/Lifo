@@ -281,6 +281,7 @@ export function TransactionSheet({
     })
 
   const save = (another = false) =>
+    pending || // held-down Ctrl+Enter would save again
     start(async () => {
       const input = {
         type: f.type,
