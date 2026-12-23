@@ -33,7 +33,7 @@ export function BulkTasks({ tasks, lists, today, children }: { tasks: TaskView[]
       if (!r.ok) return void toast.error(r.error)
       done()
       const n = r.changed ?? 0
-      toast.success(msg(n), undo && n ? { duration: 5000, action: { label: "Undo", onClick: () => undoAction(() => bulkUpdateTasks({ ids, op: undo })) } } : undefined)
+      toast.success(msg(n), undo && n ? { duration: 5000, action: { label: "Undo", onClick: () => undoAction(() => bulkUpdateTasks({ ids: r.ids ?? ids, op: undo })) } } : undefined)
     })
   const onPick = (e: React.ChangeEvent<HTMLSelectElement>, make: (v: string) => [Op, (n: number) => string]) => {
     const v = e.target.value

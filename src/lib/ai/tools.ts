@@ -21,7 +21,7 @@ import { displayTitle, MAX_BODY } from "../notes"
 import { requireUnlocked } from "../session"
 import { getSettings } from "../settings"
 import { cycleLabel } from "../subscriptions"
-import { markTaskDone, withTaskDetails } from "../todo-db"
+import { markTasksDone, withTaskDetails } from "../todo-db"
 import type { FunctionDeclaration } from "./gemini"
 import { moveEvent } from "./move-event"
 
@@ -70,13 +70,11 @@ async function each<T>(items: T[], fn: (x: T) => Promise<AiAffected[number]>) {
   }
   return done
 }
-/** All tasks or none, in one transaction. */
+/** In one transaction; returns the tasks that changed. */
 async function markTasks(list: string[], done: boolean) {
   const { userId } = await requireUnlocked()
   const { timezone } = await getSettings(userId)
-  await withUser(userId, async (tx) => {
-    for (const id of list) fail(await markTaskDone(tx, userId, timezone, id, done))
-  })
+  return withUser(userId, (tx) => markTasksDone(tx, userId, timezone, list, done))
 }
 const pick = <T extends { name: string }>(rows: T[], name: string | undefined, what: string) => {
   const n = name?.trim().toLowerCase()
@@ -545,10 +543,11 @@ export const TOOLS: Record<string, Tool> = {
       return { summary: `Complete ${rows.length} task${rows.length > 1 ? "s" : ""}`, lines: rows.map((t) => t.title), input: a }
     },
     execute: async (input: { taskIds: string[] }) => {
-      await markTasks(input.taskIds, true)
-      return input.taskIds.map((id) => ({ table: "tasks", id }))
+      const changed = await markTasks(input.taskIds, true)
+      if (!changed.length) throw new ToolError("Those tasks are already done")
+      return changed.map((id) => ({ table: "tasks", id }))
     },
-    undo: async (a) => markTasks(idsOf(a), false),
+    undo: async (a) => void (await markTasks(idsOf(a), false)),
   },
   delete_tasks: {
     kind: "write",

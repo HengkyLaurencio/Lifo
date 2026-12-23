@@ -211,7 +211,9 @@ export async function markTaskDone(tx: Tx, userId: string, tz: string, id: strin
   }
 }
 
-/** TD-20: many tasks at once. Only repeating ones need their own steps (the next occurrence). Returns how many were found. */
+const idsOf = (rows: { id: string }[]) => rows.map((r) => r.id)
+
+/** TD-20: many tasks at once. Only repeating ones need their own steps (the next occurrence). Returns the ones that changed, so Undo leaves the rest alone (AI-5). */
 export async function markTasksDone(tx: Tx, userId: string, tz: string, ids: string[], done: boolean) {
   const rows = await tx
     .select({ id: tasks.id, status: tasks.status, repeats: sql<boolean>`${tasks.recurrenceRule} is not null and ${tasks.dueDate} is not null` })
@@ -220,7 +222,8 @@ export async function markTasksDone(tx: Tx, userId: string, tz: string, ids: str
     .orderBy(asc(tasks.dueDate), asc(tasks.id))
     .for("update")
   const target = done ? "done" : "open"
-  const plain = rows.filter((r) => !r.repeats && r.status !== target).map((r) => r.id)
+  const changed = rows.filter((r) => r.status !== target)
+  const plain = idsOf(changed.filter((r) => !r.repeats))
   if (plain.length)
     await syncReminders(
       tx,
@@ -231,6 +234,6 @@ export async function markTasksDone(tx: Tx, userId: string, tz: string, ids: str
         .returning(),
       tz,
     )
-  for (const r of rows) if (r.repeats) await markTaskDone(tx, userId, tz, r.id, done)
-  return rows.length
+  for (const r of changed) if (r.repeats) await markTaskDone(tx, userId, tz, r.id, done)
+  return idsOf(changed)
 }

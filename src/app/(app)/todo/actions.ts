@@ -322,7 +322,7 @@ const bulkInput = z.object({
 })
 
 /** TD-20: one change for many tasks; done and delete follow the single-task rules (recurrence, reminders, Undo), in one transaction. */
-export async function bulkUpdateTasks(input: z.input<typeof bulkInput>): Promise<Result & { changed?: number }> {
+export async function bulkUpdateTasks(input: z.input<typeof bulkInput>): Promise<Result & { changed?: number; ids?: string[] }> {
   const v = bulkInput.safeParse(input)
   if (!v.success) return { ok: false, error: v.error.issues[0].message }
   const { ids, op } = v.data
@@ -331,7 +331,7 @@ export async function bulkUpdateTasks(input: z.input<typeof bulkInput>): Promise
     if (op.kind === "done") {
       const changed = await markTasksDone(tx, userId, tz, ids, op.done)
       refresh()
-      return { ok: true, changed }
+      return { ok: true, changed: changed.length, ids: changed }
     }
     if (op.kind === "delete") {
       const changed = await tx

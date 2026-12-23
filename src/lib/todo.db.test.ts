@@ -62,7 +62,8 @@ describe("finishing tasks", () => {
     const reminders = async () => (await withUser(u, (tx) => tx.select().from(notifications))).map((n) => n.title).sort()
     expect(await reminders()).toEqual(["A plain", "B weekly"])
 
-    expect(await withUser(u, (tx) => markTasksDone(tx, u, tz, ids, true))).toBe(2)
+    expect((await withUser(u, (tx) => markTasksDone(tx, u, tz, ids, true))).sort()).toEqual([...ids].sort())
+    expect(await withUser(u, (tx) => markTasksDone(tx, u, tz, ids, true))).toEqual([]) // already done: nothing for Undo to reopen
     expect((await open()).map((t) => [t.title, t.dueDate])).toEqual([["B weekly", addDays(soon, 7)]])
     expect(await reminders()).toEqual(["B weekly"]) // the next occurrence's
 
