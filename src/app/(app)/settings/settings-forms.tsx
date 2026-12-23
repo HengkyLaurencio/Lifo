@@ -363,7 +363,7 @@ export function TodayForm({ prefs, goals }: { prefs: TodayPrefs; goals: { id: st
           <p id="hide-balance-label" className="text-sm font-semibold">
             Hide balance
           </p>
-          <p className={hint}>The balance on Today stays masked until you tap the eye.</p>
+          <p className={hint}>Amounts on Today stay masked. Tap the eye on the Money card to show that card.</p>
         </div>
         <Switch
           aria-labelledby="hide-balance-label"

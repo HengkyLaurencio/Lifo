@@ -166,6 +166,8 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
     }
   })
 
+  // AC-17: the setting hides every amount here; the Money card has its own eye to show them
+  const idr = hideBalance ? () => "IDR ••••" : formatIDR
   const lists = d.lists.map((l) => ({ id: l.id, name: l.name, isInbox: l.isInbox, archived: !!l.archivedAt }))
   const openRows = d.taskRows.filter((t) => t.status === "open")
   const overdue = openRows.filter((t) => t.dueDate! < today || (t.dueDate === today && t.dueTime && t.dueTime.slice(0, 5) < nowTime.slice(0, 5)))
@@ -211,11 +213,11 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
     })),
     ...due
       .filter((s) => s.chip!.tone === "danger")
-      .map((s) => ({ key: `bill:${s.id}:${s.date}`, kind: "bill" as const, id: s.id, title: `${s.name}, ${formatIDR(s.amount)}`, name: s.name, meta: `Due ${s.chip!.label.toLowerCase()}`.replace("Due overdue", "Overdue"), href: "/finance/subscriptions", due: s.date })),
+      .map((s) => ({ key: `bill:${s.id}:${s.date}`, kind: "bill" as const, id: s.id, title: `${s.name}, ${idr(s.amount)}`, name: s.name, meta: `Due ${s.chip!.label.toLowerCase()}`.replace("Due overdue", "Overdue"), href: "/finance/subscriptions", due: s.date })),
     ...d.budgets.flatMap((b) => {
       const c = d.byCategory.find((x) => x.categoryId === b.categoryId)
       return c && c.amount > b.amount
-        ? [{ key: `budget:${b.categoryId}:${month}`, kind: "budget" as const, id: b.categoryId, title: `${c.name} is over budget`, meta: `${formatIDR(c.amount - b.amount)} over`, href: "/finance/budgets" }]
+        ? [{ key: `budget:${b.categoryId}:${month}`, kind: "budget" as const, id: b.categoryId, title: `${c.name} is over budget`, meta: `${idr(c.amount - b.amount)} over`, href: "/finance/budgets" }]
         : []
     }),
     ...openDebts.map((x) => ({
@@ -223,7 +225,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
       kind: "debt" as const,
       id: x.id,
       title: x.direction === "i_owe" ? `You owe ${x.person}` : `${x.person} owes you`,
-      meta: `${formatIDR(x.left)} · ${formatDue(x.dueDate!, null, today)}`,
+      meta: `${idr(x.left)} · ${formatDue(x.dueDate!, null, today)}`,
       href: "/finance/debts",
     })),
   ]
@@ -235,7 +237,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
   const schedule: (Line & { sort: string })[] = [
     ...due
       .filter((s) => s.date === today)
-      .map((s) => ({ key: `bill:${s.id}`, sort: "00:00", time: "Bill", title: s.name, meta: formatIDR(s.amount), href: "/finance/subscriptions", tone: "peach" as const })),
+      .map((s) => ({ key: `bill:${s.id}`, sort: "00:00", time: "Bill", title: s.name, meta: idr(s.amount), href: "/finance/subscriptions", tone: "peach" as const })),
     ...todays.map((o) => {
       const s = wallClock(o.start, tz)
       return {
@@ -272,8 +274,8 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
         .filter((o) => wallClock(o.start, tz).date === date)
         .map((o) => ({ key: `${o.eventId}:${o.start.toISOString()}`, title: o.title, meta: o.allDay ? "All day" : formatTime(wallClock(o.start, tz).time), href: `/agenda?date=${date}` })),
       ...openRows.filter((t) => t.dueDate === date).map((t) => ({ key: `task:${t.id}`, title: t.title, meta: t.dueTime ? formatTime(t.dueTime) : "Task", href: "/todo?view=upcoming" })),
-      ...due.filter((s) => s.date === date).map((s) => ({ key: `bill:${s.id}`, title: s.name, meta: formatIDR(s.amount), href: "/finance/subscriptions" })),
-      ...openDebts.filter((x) => x.dueDate === date).map((x) => ({ key: `debt:${x.id}`, title: `${x.person} (debt)`, meta: formatIDR(x.left), href: "/finance/debts" })),
+      ...due.filter((s) => s.date === date).map((s) => ({ key: `bill:${s.id}`, title: s.name, meta: idr(s.amount), href: "/finance/subscriptions" })),
+      ...openDebts.filter((x) => x.dueDate === date).map((x) => ({ key: `debt:${x.id}`, title: `${x.person} (debt)`, meta: idr(x.left), href: "/finance/debts" })),
     ].map((i) => ({ ...i, day }))
   })
 
@@ -281,9 +283,9 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
   const goalKind = weeklyGoalKind === "savings" && !d.savings ? "tasks" : weeklyGoalKind
   const goal =
     goalKind === "budget"
-      ? budgetGoal(budgeted, limit, name, formatIDR)
+      ? budgetGoal(budgeted, limit, name, idr)
       : goalKind === "savings" && d.savings
-        ? savingsGoal(d.savings.saved, d.savings.target, d.savings.name, name, formatIDR)
+        ? savingsGoal(d.savings.saved, d.savings.target, d.savings.name, name, idr)
         : weekGoal(d.weekTasks.done, d.weekTasks.total, name, weeklyTaskTarget)
   const goalLink = {
     tasks: { href: "/todo?view=upcoming", label: "View this week's tasks", bar: "Tasks done this week" },
@@ -474,7 +476,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
     ...(d.setup.done < d.setup.steps.length || sampleData
       ? [{ id: "start", label: "Getting started", span: 3 as const, dismissible: true, order: 0, node: <GettingStarted steps={d.setup.steps} sample={!!sampleData} /> }]
       : []),
-    ...(d.lastWeek ? [{ id: "weekly", label: "Last week", span: 3 as const, order: 7, node: <WeeklySummary {...d.lastWeek} /> }] : []),
+    ...(d.lastWeek ? [{ id: "weekly", label: "Last week", span: 3 as const, order: 7, node: <WeeklySummary idr={idr} {...d.lastWeek} /> }] : []),
   ]
 
   const date = fmt(today, { weekday: "long", month: "long", day: "numeric" })
@@ -576,10 +578,10 @@ function Timeline({ lines, label }: { lines: Line[]; label: string }) {
 }
 
 /** TY-12: last week's finished tasks and spending, each against the week before. */
-function WeeklySummary({ done, donePrev, spent, spentPrev }: { done: number; donePrev: number; spent: number; spentPrev: number }) {
+function WeeklySummary({ idr, done, donePrev, spent, spentPrev }: { idr: (n: number) => string; done: number; donePrev: number; spent: number; spentPrev: number }) {
   const rows = [
     { label: "Tasks finished", value: String(done), change: weekChange(done, donePrev), good: (n: number) => n >= 0 },
-    { label: "Spent", value: formatIDR(spent), change: weekChange(spent, spentPrev), good: (n: number) => n <= 0 },
+    { label: "Spent", value: idr(spent), change: weekChange(spent, spentPrev), good: (n: number) => n <= 0 },
   ]
   return (
     <section aria-labelledby="weekly-title" className={card}>

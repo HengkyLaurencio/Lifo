@@ -30,7 +30,7 @@ The base module every other module uses: user identity, preferences (theme, time
 | AC-14 | Data export | Download all data as JSON + CSV per module, with photos as files (asks for the PIN) | P0 |
 | AC-15 | Delete account | Confirm with the PIN + a fresh Google sign-in; data is permanently deleted within 30 days | P0 |
 | AC-16 | Weekly goal | Percent goal of tasks done (default 80%) for the Today card | P1 |
-| AC-17 | Hide balance | The balance is masked by default until tapped | P1 |
+| AC-17 | Hide balance | Amounts on Today are masked by default; the Money card shows its own when its eye is tapped | P1 |
 | AC-19 | Command palette | `Ctrl/⌘+K` or the search button: groups Create / Search / Jump to — create items, search across modules, jump to any page including the Finance sections ("Go to Budgets"), run actions ("Move today's tasks to tomorrow") and "Ask AI" with the typed text | P1 |
 | AC-20 | Keyboard shortcuts | `N`, `T`, `E`, `W`, `/`, `Ctrl/⌘+K`, `?` (see the PRD); `?` opens the shortcut list | P1 |
 | AC-21 | PWA app shortcuts & share target | Long-press the app icon → Add task / Log transaction / Add event; share text, links or photos from other apps into Lifo (note, or receipt for a new transaction) | P1 |
