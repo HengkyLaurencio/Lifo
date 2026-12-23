@@ -57,7 +57,7 @@ The old `/subscriptions` route redirects to `/finance/subscriptions`.
 | FN-14 | Calculator keypad | The amount field accepts `25000+12000`, `25k`, `1.5m`, `1.5jt`; the result is shown before saving | P1 |
 | FN-15 | Templates | Save a transaction as a template ("Lunch · 25,000 · Food · Cash"); one tap logs it with today's date | P1 |
 | FN-16 | Smart defaults | The form remembers the last account; the 5 most-used categories are on top | P1 |
-| FN-17 | Payees | Optional payee/merchant per transaction with autocomplete; picking a payee suggests its last category | P1 |
+| FN-17 | Payees | Optional payee/merchant per transaction with autocomplete; picking a payee suggests its last category. The Categories page lists them to rename (a name that exists merges the two) or delete | P1 |
 | FN-18 | Credit card accounts | Credit card type with statement day and due day; "Statement balance" and a reminder before the due day | P1 |
 | FN-19 | Calendar view | Month grid of Transactions with the daily total in/out; tap a day → that day's transactions | P1 |
 | FN-20 | Statistics per period | Report for week, month, year or a custom range: income vs spending, by category, by payee, by account | P1 |
@@ -115,7 +115,7 @@ Every recurring money movement: bills (Spotify, Netflix, rent, internet), recurr
 - [ ] Budget progress changes after a transaction is saved, without reloading.
 - [ ] The 6-month chart shows the same numbers as the report.
 - [ ] Every Finance section is reachable from the side menu on desktop and from the tab row on phones; the main nav stays the same on every page; `/subscriptions` redirects.
-- [ ] Finance has no entry in the main nav; it opens from the Money card on Today and from `Ctrl/⌘+K`.
+- [ ] Finance is in the main nav (top on desktop, bottom on phones), and also opens from the Money card on Today and from `Ctrl/⌘+K`.
 - [ ] The monthly total is correct for a mix of weekly, monthly and yearly cycles.
 - [ ] Confirming creates exactly one transaction and moves the date forward exactly one cycle.
 - [ ] Reminders 1 day before and on the day are sent for every active recurring item.
@@ -126,4 +126,4 @@ Every recurring money movement: bills (Spotify, Netflix, rent, internet), recurr
 
 ## Data
 
-Tables `wallets`, `categories`, `transactions`, `budgets`, `subscriptions`, `subscription_charges`, and planned `payees`, `transaction_splits`, `transaction_templates`, `goals`, `debts` (see the ERD).
+Tables `wallets`, `categories`, `transactions`, `budgets`, `subscriptions`, `subscription_charges`, `payees`, `transaction_splits`, `transaction_templates`, `goals` and `debts` (see the ERD).

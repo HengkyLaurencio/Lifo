@@ -278,8 +278,26 @@ export async function deleteTemplate(id: string): Promise<Result> {
   return { ok: true }
 }
 
+/** FN-17: a new name; when another payee has it already, the two become one. */
+export async function renamePayee(id: string, name: string): Promise<Result> {
+  const { userId } = await requireUnlocked()
+  const v = z.object({ id: z.uuid(), name: z.string().trim().min(1, "Add a name").max(80, "At most 80 characters") }).safeParse({ id, name })
+  if (!v.success) return firstIssue(v.error)
+  return withUser(userId, async (tx) => {
+    const [other] = await tx.select({ id: payees.id }).from(payees).where(and(sql`lower(${payees.name}) = lower(${v.data.name})`, ne(payees.id, id)))
+    if (other) {
+      await tx.update(transactions).set({ payeeId: other.id }).where(eq(transactions.payeeId, id))
+      await tx.update(transactionTemplates).set({ payeeId: other.id }).where(eq(transactionTemplates.payeeId, id))
+      await tx.delete(payees).where(eq(payees.id, id))
+    } else await tx.update(payees).set({ name: v.data.name }).where(eq(payees.id, id))
+    refresh()
+    return { ok: true }
+  })
+}
+
 export async function deletePayee(id: string): Promise<Result> {
   const { userId } = await requireUnlocked()
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Payee not found" }
   await withUser(userId, (tx) => tx.delete(payees).where(eq(payees.id, id)))
   refresh()
   return { ok: true }
