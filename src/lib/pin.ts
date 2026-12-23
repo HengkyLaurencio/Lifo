@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { IDLE_LOCK_MS } from "./lock"
 
 /** 6 digits, not all the same (111111), not a straight run up or down (123456, 987654). */
 export const pinSchema = z
@@ -15,8 +16,6 @@ function isSequence(p: string, step: 1 | -1) {
 export const PIN_LOCK_AFTER = 5
 export const PIN_LOCK_MINUTES = 5
 export const PIN_SIGNOUT_AFTER = 10
-/** The session locks again after this long without activity (backgrounded or closed). */
-export const IDLE_LOCK_MS = 60_000
 /** Biometrics are refused when the PIN was last typed longer ago than this. */
 export const PIN_REQUIRED_EVERY_MS = 7 * 24 * 60 * 60_000
 

@@ -1,6 +1,6 @@
 // Jobs on a throwaway user: types turned off are never sent, quiet hours hold pushes, bills create
 // pending charges, and purge removes a deleted account with all its data. `pnpm test:db`.
-import { eq } from "drizzle-orm"
+import { eq, inArray } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { sendNotification } from "web-push"
 import { db, withUser } from "@/db"
@@ -142,6 +142,20 @@ describe("bills job", () => {
     expect(await remind()).toHaveLength(1)
   })
 
+  it("reminds about a credit card's balance once, and not when it is paid off", async () => {
+    const [card, clear] = await withUser(u, (tx) =>
+      tx
+        .insert(wallets)
+        .values(["Visa", "Paid card"].map((name, i) => ({ userId: u, name, type: "credit" as const, openingBalance: i ? 0 : -750_000, dueDay: 10 })))
+        .returning(),
+    )
+    await runBills(noon, [u])
+    await runBills(noon, [u])
+    const r = (await rows()).filter((n) => n.sourceType === "wallets")
+    expect(r.map((n) => n.sourceId)).toEqual([card.id])
+    expect(r[0].body).toContain("IDR 750,000 is due")
+    await withUser(u, (tx) => tx.delete(wallets).where(inArray(wallets.id, [card.id, clear.id])))
+  })
   it("moving the bill drops the unpaid charge on its old date, and only that one (FIN-06)", async () => {
     const left = await withUser(u, async (tx) => {
       const [s] = await tx.select().from(subscriptions)
