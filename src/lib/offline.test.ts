@@ -45,11 +45,29 @@ describe("offline queue", () => {
       if (q.kind === "task" && q.text === "c") throw new TypeError("Failed to fetch")
       return { ok: true as const }
     }
-    expect(await drainQueue(run)).toEqual({ synced: 1, failed: ["bad"], left: 1 })
+    expect(await drainQueue(run)).toEqual({ synced: 1, failed: ["bad"], left: 1, stuck: 0 })
     expect(seen).toEqual(["a", "b", "c"])
     expect(readQueue()).toMatchObject([{ text: "c" }])
-    expect(await drainQueue(async () => ({ ok: true }))).toEqual({ synced: 1, failed: [], left: 0 })
+    expect(await drainQueue(async () => ({ ok: true }))).toEqual({ synced: 1, failed: [], left: 0, stuck: 0 })
     expect(store.has("lifo:queue")).toBe(false)
+  })
+
+  it("keeps an item the server failed on, and still sends the rest (OFF-01)", async () => {
+    await orQueue(task("a"), offline)
+    await orQueue(task("b"), offline)
+    const run = async (q: Queued) => (q.kind === "task" && q.text === "a" ? Promise.reject(new Error("500")) : { ok: true as const })
+    expect(await drainQueue(run)).toEqual({ synced: 1, failed: [], left: 1, stuck: 1 })
+    expect(readQueue()).toMatchObject([{ text: "a" }])
+    expect(await drainQueue(async () => ({ ok: true }))).toMatchObject({ synced: 1, left: 0 })
+  })
+
+  it("stops, keeping everything, when the app is locked (the action redirects)", async () => {
+    await orQueue(task("a"), offline)
+    await orQueue(task("b"), offline)
+    const seen: unknown[] = []
+    const run = (q: Queued) => (seen.push(q), Promise.reject(Object.assign(new Error("NEXT_REDIRECT"), { digest: "NEXT_REDIRECT;replace;/unlock;307;" })))
+    expect(await drainQueue(run)).toEqual({ synced: 0, failed: [], left: 2, stuck: 0 })
+    expect(seen).toHaveLength(1)
   })
 
   it("keeps an item added while a sync is running (OFF-02)", async () => {

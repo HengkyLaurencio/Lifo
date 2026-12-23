@@ -27,6 +27,9 @@ const writeQueue = (q: Queued[]) => (q.length ? localStorage.setItem(KEY, JSON.s
 /** The request never reached the server (as opposed to the server answering with an error). */
 export const isNetworkError = (e: unknown) => globalThis.navigator?.onLine === false || e instanceof TypeError
 
+/** The server action redirected instead of answering: the app is locked or signed out. */
+export const isRedirect = (e: unknown) => String((e as { digest?: unknown } | null)?.digest).startsWith("NEXT_REDIRECT")
+
 type Result = { ok: true } | { ok: false; error: string }
 
 /** Run `call` with a fresh client id; if the network is down, queue the item instead. */
@@ -42,28 +45,31 @@ export async function orQueue(item: QueuedInput, call: (id: string, at: number) 
 }
 
 /**
- * Replay in order. "keep" (still offline) stops the run so the order holds; an item the server
- * refuses is dropped and reported, so one bad item can't block the rest forever.
+ * Replay in order. Still offline or locked stops the run. An item the server refuses is dropped and reported;
+ * one it failed on (a 5xx, a page older than the last deploy) stays for the next run (`stuck`), so nothing is lost.
  */
 export async function drainQueue(run: (q: Queued) => Promise<Result>) {
   let synced = 0
   const failed: string[] = []
+  const stuck = new Set<string>()
   // read again each time: items can be added while one is on its way
-  for (let item = readQueue()[0]; item; item = readQueue()[0]) {
+  const next = () => readQueue().find((x) => !stuck.has(x.id))
+  for (let item = next(); item; item = next()) {
     const { id } = item
     let r: Result
     try {
       r = await run(item)
     } catch (e) {
-      if (isNetworkError(e)) break
-      r = { ok: false, error: "Could not be saved" }
+      if (isNetworkError(e) || isRedirect(e)) break
+      stuck.add(id)
+      continue
     }
-    if (!r) break // the server redirected (e.g. locked): try again after unlocking
+    if (!r) break
     if (r.ok) synced++
     else failed.push(r.error)
     writeQueue(readQueue().filter((x) => x.id !== id))
   }
-  return { synced, failed, left: readQueue().length }
+  return { synced, failed, left: readQueue().length, stuck: stuck.size }
 }
 
 export function tellServiceWorker(type: "alive" | "locked" | "signed-out" | "warm") {

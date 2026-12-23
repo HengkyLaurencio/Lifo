@@ -56,6 +56,7 @@ export function OfflineSync() {
         const n = q.synced + notes
         if (n) toast.success(`Synced ${n} offline ${n === 1 ? "change" : "changes"}`)
         for (const error of q.failed) toast.error(`An offline change wasn't saved: ${error}`)
+        if (q.stuck) toast.error(`${q.stuck} offline ${q.stuck === 1 ? "change is" : "changes are"} still waiting. Reload Lifo to try again.`)
         if (n || q.failed.length) router.refresh()
       } finally {
         running = false
