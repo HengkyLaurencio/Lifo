@@ -43,7 +43,23 @@ test("keyboard shortcuts open forms and the shortcut list", async ({ page }) => 
   await expect(page.getByRole("textbox", { name: "New task" })).toBeVisible()
 })
 
-test("the floating Assistant button opens the chat in a panel, not a new page", async ({ page }) => {
+test("phones open the Assistant from the + sheet, with no button over the page (UX-01)", async ({ page }) => {
+  test.skip(test.info().project.name !== "mobile", "the top nav has the button on larger screens")
+  await page.goto("/finance")
+  const ask = page.getByRole("button", { name: "Ask AI" })
+  await expect(async () => {
+    if (!(await ask.isVisible())) await page.getByRole("button", { name: "Add", exact: true }).filter({ visible: true }).click()
+    await expect(ask).toBeVisible({ timeout: 2000 })
+  }).toPass({ timeout: 20_000 })
+  await ask.click()
+  await expect(page.getByRole("dialog", { name: "Ask AI" })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("dialog")).toBeHidden()
+  await expect(page.getByRole("button", { name: "Open Assistant" })).toBeHidden()
+})
+
+test("the Assistant button in the top nav opens the chat in a panel, not a new page", async ({ page }) => {
+  test.skip(test.info().project.name === "mobile", "phones have Ask AI in the + sheet")
   await page.goto("/todo")
   await expect(async () => {
     await page.getByRole("button", { name: "Open Assistant" }).click()

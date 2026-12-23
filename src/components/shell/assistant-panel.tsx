@@ -1,0 +1,59 @@
+"use client"
+
+import { KeyRoundIcon, SparklesIcon } from "lucide-react"
+import Link from "next/link"
+import { usePathname } from "next/navigation"
+import { useEffect, useState } from "react"
+import { EmptyState } from "@/components/empty-state"
+import { buttonVariants } from "@/components/ui/button"
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
+import { AssistantChat, preloadForms } from "./lazy-forms"
+
+/** `window.dispatchEvent(new Event(OPEN_ASSISTANT))` opens the panel (top nav, command palette "Ask AI"). */
+export const OPEN_ASSISTANT = "lifo:assistant-open"
+
+/**
+ * AI-01: the Assistant in a right-hand panel, not a new page. The top nav and the command palette open it; phones
+ * have Ask AI in the + sheet, because a floating button there covered amounts (UX-01).
+ */
+export function AssistantPanel({ enabled }: { enabled: boolean }) {
+  const [open, setOpen] = useState(false)
+  const pathname = usePathname()
+
+  useEffect(preloadForms, []) // for the + sheet too; this panel is on every page once
+  useEffect(() => {
+    const onOpen = () => setOpen(true)
+    window.addEventListener(OPEN_ASSISTANT, onOpen)
+    return () => window.removeEventListener(OPEN_ASSISTANT, onOpen)
+  }, [])
+
+  // the full page already shows the chat (same sessionStorage history)
+  if (pathname.startsWith("/assistant")) return null
+
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetContent side="right" className="gap-3 p-4 pt-5 data-[side=right]:w-full data-[side=right]:sm:max-w-[440px]">
+        <SheetTitle className="flex items-center gap-2 pr-8 text-[17px] font-bold text-ink">
+          <SparklesIcon className="size-5 text-ink-muted" aria-hidden="true" />
+          Assistant
+        </SheetTitle>
+        <SheetDescription className="sr-only">Chat with your tasks, calendar and money</SheetDescription>
+        {open &&
+          (enabled ? (
+            <AssistantChat />
+          ) : (
+            <EmptyState
+              icon={KeyRoundIcon}
+              title="Add your Gemini API key"
+              text="The Assistant uses your own Gemini API key. Turn it on in Settings to chat with your tasks, calendar and money."
+              action={
+                <Link href="/settings#assistant" onClick={() => setOpen(false)} className={buttonVariants({ variant: "soft" })}>
+                  Open Settings
+                </Link>
+              }
+            />
+          ))}
+      </SheetContent>
+    </Sheet>
+  )
+}

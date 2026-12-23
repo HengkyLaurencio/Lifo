@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { Suspense } from "react"
 import { Avatar } from "@/components/avatar"
-import { AssistantFab } from "@/components/shell/assistant-fab"
+import { AssistantPanel } from "@/components/shell/assistant-panel"
 import { BottomNav } from "@/components/shell/bottom-nav"
 import { CommandPalette } from "@/components/shell/command-palette"
 import { Landscape } from "@/components/shell/landscape"
@@ -24,7 +24,7 @@ async function Gate({ children }: { children: React.ReactNode }) {
       <LockGuard />
       <OfflineSync userId={userId} sessionId={sessionId} />
       <CommandPalette />
-      <AssistantFab enabled={settings.aiEnabled} />
+      <AssistantPanel enabled={settings.aiEnabled} />
       <ThemeSync theme={settings.theme} timezone={settings.timezone} />
     </>
   )
