@@ -35,6 +35,16 @@ export function heldUntil(scheduledFor: Date, tz: string, start: string, end: st
   return inQuietHours(timeIn(tz, scheduledFor), start, end) ? quietEndsAt(scheduledFor, tz, start, end) : scheduledFor
 }
 
+/** 8:00 AM `daysBefore` the due date; when that has passed, the next 8:00 AM up to the due day. null: too late. */
+export function reminderAt(due: string, daysBefore: number, now: Date, tz: string) {
+  for (let i = daysBefore; i >= 0; i--) {
+    const day = addDays(due, -i)
+    const at = zonedToUtc(day, "08:00", tz)
+    if (at > now) return { day, at }
+  }
+  return null
+}
+
 /** Lock screens never show money: "Spotify Premium IDR 54,990 is billed tomorrow" → "Spotify Premium is billed tomorrow". */
 export function stripMoney(text: string) {
   return text

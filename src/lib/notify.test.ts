@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { inQuietHours, notificationHref, quietEndsAt, stripMoney, summaryText } from "./notify"
+import { heldUntil, inQuietHours, notificationHref, quietEndsAt, reminderAt, stripMoney, summaryText } from "./notify"
 
 describe("quiet hours", () => {
   it("wraps past midnight", () => {
@@ -47,4 +47,26 @@ describe("summaryText (TY-11)", () => {
   it("loses the amount on a lock screen", () => {
     expect(stripMoney(summaryText(3, 120_000)!)).toBe("3 tasks still open · spent today")
   })
+})
+
+describe("heldUntil (NTF-01)", () => {
+  it("is the end of quiet hours for a reminder that fell inside them", () => {
+    // 22:30 and 03:00 in Jakarta wait for 06:00 (23:00Z); noon doesn't wait
+    expect(heldUntil(new Date("2026-12-08T15:30:00Z"), "Asia/Jakarta", "22:00", "06:00").toISOString()).toBe("2026-12-08T23:00:00.000Z")
+    expect(heldUntil(new Date("2026-12-08T20:00:00Z"), "Asia/Jakarta", "22:00", "06:00").toISOString()).toBe("2026-12-08T23:00:00.000Z")
+    expect(heldUntil(new Date("2026-12-08T05:00:00Z"), "Asia/Jakarta", "22:00", "06:00").toISOString()).toBe("2026-12-08T05:00:00.000Z")
+  })
+})
+
+describe("reminderAt (NTF-03)", () => {
+  const at = (due: string, days: number, now: string) => {
+    const r = reminderAt(due, days, new Date(now), "Asia/Jakarta")
+    return r && [r.day, r.at.toISOString()]
+  }
+  it("is 8:00 AM the planned number of days before", () => expect(at("2026-12-11", 3, "2026-12-07T17:05:00Z")).toEqual(["2026-12-08", "2026-12-08T01:00:00.000Z"]))
+  it("is the next 8:00 AM when that has passed", () => {
+    expect(at("2026-12-11", 3, "2026-12-08T17:05:00Z")).toEqual(["2026-12-09", "2026-12-09T01:00:00.000Z"])
+    expect(at("2026-12-09", 1, "2026-12-08T17:05:00Z")).toEqual(["2026-12-09", "2026-12-09T01:00:00.000Z"])
+  })
+  it("is nothing after 8:00 AM on the due day", () => expect(at("2026-12-09", 1, "2026-12-09T02:00:00Z")).toBeNull())
 })
