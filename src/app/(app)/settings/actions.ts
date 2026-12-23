@@ -8,6 +8,7 @@ import { extensionTokens, labels, passkeys, sessions, userSettings, users } from
 import { createCode } from "@/lib/newtab-db"
 import { checkPin, type PinResult } from "@/lib/pin-check"
 import { THEMES } from "@/lib/mood"
+import { rescheduleReminders } from "@/lib/reminders-db"
 import { requireUnlocked } from "@/lib/session"
 
 type Result = { ok: true } | { ok: false; error: string }
@@ -42,7 +43,11 @@ export async function saveRegional(timezone: string, weekStart: number): Promise
     })
     .safeParse({ timezone, weekStart })
   if (!v.success) return { ok: false, error: v.error.issues[0].message }
-  await withUser(userId, (tx) => tx.update(userSettings).set(v.data).where(eq(userSettings.userId, userId)))
+  await withUser(userId, async (tx) => {
+    const [old] = await tx.select({ timezone: userSettings.timezone }).from(userSettings).where(eq(userSettings.userId, userId))
+    await tx.update(userSettings).set(v.data).where(eq(userSettings.userId, userId))
+    if (old?.timezone !== v.data.timezone) await rescheduleReminders(tx, v.data.timezone)
+  })
   refresh()
   return { ok: true }
 }
