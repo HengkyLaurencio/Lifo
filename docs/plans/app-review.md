@@ -8,7 +8,25 @@ Reviewed December 23, 2026, on `main` at `4efcd24`. Line numbers refer to that c
 |---|---|---|
 | P0 | FIN-01 | |
 | P1 | FIN-02, FIN-05, FIN-06, NTF-01, NTF-02, NTF-03, OFF-01, OFF-02, OFF-03, OFF-04, OFF-05, SEC-01, SEC-02, SEC-03, SEC-06, QLT-02, QLT-04 | FIN-03 (migration), FIN-04 (which debts count), QLT-01 (service or own log) |
-| P2 | OFF-06, TDO-01 | |
+| P2 | FIN-07, FIN-08, FIN-09, FIN-10, FIN-11, FIN-12, FIN-13, FIN-14, FIN-16, NTF-04, NTF-05, NTF-06, NTF-07, OFF-06, OFF-08, SEC-04, SEC-05, TDO-01, TDO-02, TDO-03, TDO-04, AGD-03, AGD-04, AGD-05, AGD-06, NOT-02, SRC-01, AI-1, AI-2, AI-3, AI-4, PRF-01, PRF-02, PRF-03, PRF-04, PRF-05, PRF-07, QLT-03 | AGD-01 (migration), FIN-15 (which charge comes next), UX-01 (remove the button on phones) |
+
+**Suspected findings that were checked**
+
+- OFF-08, second part: true. A restarted service worker fetched all 8 offline pages again (16 requests instead of 8 in the test).
+- PRF-07: the size part is fixed. The Vercel limit itself was not reproduced; the export is now streamed, so it no longer depends on it.
+
+**Performance, before and after**
+
+| Item | Before | After | How |
+|---|---|---|---|
+| PRF-01, JavaScript per page (gzip) | Today 316 KB, Todo 310 KB, Finance 305 KB, Notes 303 KB | 288 KB, 281 KB, 286 KB, 271 KB | Measured from the build output |
+| PRF-02, queries for setup, last week and bills on Today | 11 | 4 | Counted in the code, not timed |
+| PRF-03, text loaded for the Notes list, worst case | 200 × 100,000 characters | 200 × 2,000 | Calculated |
+| PRF-04, statements to finish 200 tasks | about 1,200 | about 6 | Counted in the code, not timed |
+| PRF-05, forms mounted in a list of 300 transactions | 300 | 0, or 1 while open | Counted in the code |
+| PRF-07, export with 3,000 transactions and 30 photos | 12.7 MB | 4.7 MB | Measured with generated data |
+
+The database tests written with these fixes have not been run yet.
 
 **How to read the evidence**
 
