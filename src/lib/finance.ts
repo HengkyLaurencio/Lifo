@@ -209,3 +209,17 @@ export function settlementChange(before: { amount: number; paid: number }, after
   if (after.paid >= after.amount) return true
   return before.paid >= before.amount ? false : null
 }
+
+export type SpendingLine = { type: string; categoryId: string | null; occurredOn: string; splits?: { categoryId: string }[] | null }
+
+/** FN-11: the budgets (category + month) these transactions can push over a limit, each once; a split counts in every part's category. */
+export function budgetLines(lines: SpendingLine[]) {
+  const seen = new Map<string, { categoryId: string; month: string }>()
+  for (const l of lines) {
+    if (l.type !== "expense") continue
+    const month = monthOf(l.occurredOn)
+    for (const categoryId of l.splits?.length ? l.splits.map((s) => s.categoryId) : [l.categoryId])
+      if (categoryId) seen.set(`${categoryId}|${month}`, { categoryId, month })
+  }
+  return [...seen.values()]
+}

@@ -5,7 +5,7 @@ import { refresh } from "next/cache"
 import { z } from "zod"
 import { type Tx, withUser } from "@/db"
 import { categories, debts, notifications, transactions } from "@/db/schema"
-import { ownWallet, unsentDebtReminders, withDebtSettlement } from "@/lib/finance-db"
+import { ownWallet, unsentDebtReminders, withBudgetAlert, withDebtSettlement } from "@/lib/finance-db"
 import { firstIssue } from "@/lib/result"
 import { requireUnlocked } from "@/lib/session"
 
@@ -87,18 +87,17 @@ export async function recordRepayment(debtId: string, input: z.input<typeof payI
     if (!(await ownWallet(tx, v.data.walletId))) return { ok: false, error: "Account not found", field: "walletId" }
     const type = d.direction === "i_owe" ? ("expense" as const) : ("income" as const)
     const categoryId = await debtCategory(tx, userId, type)
-    await withDebtSettlement(tx, [debtId], () =>
-      tx.insert(transactions).values({
-        userId,
-        type,
-        amount: v.data.amount,
-        walletId: v.data.walletId,
-        categoryId,
-        occurredOn: v.data.occurredOn,
-        note: d.direction === "i_owe" ? `Paid back ${d.person}` : `${d.person} paid back`,
-        debtId,
-      }),
-    )
+    const row = {
+      userId,
+      type,
+      amount: v.data.amount,
+      walletId: v.data.walletId,
+      categoryId,
+      occurredOn: v.data.occurredOn,
+      note: d.direction === "i_owe" ? `Paid back ${d.person}` : `${d.person} paid back`,
+      debtId,
+    }
+    await withDebtSettlement(tx, [debtId], () => withBudgetAlert(tx, userId, [row], () => tx.insert(transactions).values(row)))
     refresh()
     return { ok: true }
   })

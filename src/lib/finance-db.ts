@@ -2,7 +2,7 @@ import { and, asc, desc, eq, getTableColumns, gte, inArray, isNotNull, isNull, l
 import { alias } from "drizzle-orm/pg-core"
 import type { Tx } from "@/db"
 import { budgets, categories, debts, notifications, payees, subscriptions, transactionSplits, transactionTemplates, transactions, wallets } from "@/db/schema"
-import { addMonths, crossedThreshold, formatMonth, monthEnd, monthOf, settlementChange } from "./finance"
+import { addMonths, budgetLines, crossedThreshold, formatMonth, monthEnd, settlementChange, type SpendingLine } from "./finance"
 
 // "wallets"."id" is written out: drizzle renders ${wallets.id} unqualified, which the subquery would bind to t.id
 /** FN-04: opening balance + income − expenses − transfers out + transfers in (deleted transactions excluded). */
@@ -138,7 +138,7 @@ export function monthTotals(tx: Tx, month: string) {
 
 /** FN-05/24: transactions of a category, also those with only a split part in it. */
 export const inCategory = (id: string) =>
-  or(eq(transactions.categoryId, id), sql`exists (select 1 from transaction_splits s where s.transaction_id = ${transactions.id} and s.category_id = ${id})`)
+  or(eq(transactions.categoryId, id), sql`exists (select 1 from transaction_splits s where s.transaction_id = "transactions"."id" and s.category_id = ${id})`)
 
 const toWallet = alias(wallets, "to_wallet")
 
@@ -276,20 +276,30 @@ export async function withRepaymentCheck<T>(tx: Tx, transactionIds: string[], wr
 /** Reminders still to be sent; the reminder job queues them again while the debt is open. */
 export const unsentDebtReminders = (id: string) => and(eq(notifications.sourceType, "debts"), eq(notifications.sourceId, id), isNull(notifications.sentAt))
 
-/** FN-11: run `write`; if it pushed an expense category past 80 % or 100 % of its budget, notify once. */
-export async function withBudgetAlert<T>(tx: Tx, userId: string, v: { type: string; categoryId: string | null; occurredOn: string }, write: () => Promise<T>) {
-  if (v.type !== "expense" || !v.categoryId) return write()
-  const month = monthOf(v.occurredOn)
-  const [b] = await tx
-    .select({ id: budgets.id, amount: budgets.amount, name: categories.name })
+/**
+ * FN-11: run `write`, which saves these transactions; notify once for every budget it pushed past 80 % or 100 %.
+ * Every write that adds spending goes through here.
+ */
+export async function withBudgetAlert<T>(tx: Tx, userId: string, lines: SpendingLine[], write: () => Promise<T>) {
+  const at = budgetLines(lines)
+  if (!at.length) return write()
+  const set = await tx
+    .select({ id: budgets.id, amount: budgets.amount, name: categories.name, categoryId: budgets.categoryId, month: budgets.month })
     .from(budgets)
     .innerJoin(categories, eq(categories.id, budgets.categoryId))
-    .where(and(eq(budgets.categoryId, v.categoryId), eq(budgets.month, month)))
-  if (!b) return write()
-  const before = await spentInCategory(tx, v.categoryId, month)
+    .where(or(...at.map((l) => and(eq(budgets.categoryId, l.categoryId), eq(budgets.month, l.month)))))
+  const spentNow = async () => {
+    const totals: number[] = []
+    for (const b of set) totals.push(await spentInCategory(tx, b.categoryId, b.month))
+    return totals
+  }
+  const before = await spentNow()
   const result = await write()
-  const t = crossedThreshold(before, await spentInCategory(tx, v.categoryId, month), b.amount)
-  if (t)
+  const after = await spentNow()
+  for (const [i, b] of set.entries()) {
+    const t = crossedThreshold(before[i], after[i], b.amount)
+    if (!t) continue
+    const month = formatMonth(b.month)
     await tx
       .insert(notifications)
       .values({
@@ -298,9 +308,10 @@ export async function withBudgetAlert<T>(tx: Tx, userId: string, v: { type: stri
         sourceType: "budgets",
         sourceId: b.id,
         title: `${b.name} budget`,
-        body: t === 100 ? `${b.name} has used all of its ${formatMonth(month)} budget` : `${b.name} has used 80% of its ${formatMonth(month)} budget`,
+        body: t === 100 ? `${b.name} has used all of its ${month} budget` : `${b.name} has used 80% of its ${month} budget`,
         scheduledFor: new Date(),
       })
       .onConflictDoNothing()
+  }
   return result
 }

@@ -110,7 +110,7 @@ describe("FN-11 budget alert with splits", () => {
   const splitExpense = (amount: number, parts: { categoryId: string; amount: number }[]) =>
     withUser(u, (tx) => {
       const row = { userId: u, walletId: ids.cash, type: "expense" as const, amount, categoryId: parts[0].categoryId, occurredOn: "2027-01-15" }
-      return withBudgetAlert(tx, u, row, async () => {
+      return withBudgetAlert(tx, u, [{ ...row, splits: parts }], async () => {
         const [t] = await tx.insert(transactions).values(row).returning({ id: transactions.id })
         await tx.insert(transactionSplits).values(parts.map((p) => ({ userId: u, transactionId: t.id, ...p })))
       })
@@ -135,6 +135,12 @@ describe("FN-11 budget alert with splits", () => {
     const sent = await alerts(b.id)
     expect(sent).toHaveLength(1)
     expect(sent[0].body).toMatch(/80%/)
+    // FIN-11: a part that isn't the first counts too: Food 5,000 more is 100 %
+    await splitExpense(6_000, [
+      { categoryId: transport.id, amount: 1_000 },
+      { categoryId: ids.food, amount: 5_000 },
+    ])
+    expect(await alerts(b.id)).toHaveLength(2)
   })
 })
 

@@ -118,9 +118,8 @@ export async function createTransaction(input: TransactionInput, clientId?: stri
   return withUser(userId, async (tx) => {
     const bad = await checkRefs(tx, v.data)
     if (bad) return { ok: false, error: bad }
-    // shortcut: the budget alert looks at the first split part only; check every part if splits get common
     // split parts are saved inside `write`, so the alert measures the spending after them
-    await withBudgetAlert(tx, userId, v.data.row, async () => {
+    await withBudgetAlert(tx, userId, [{ ...v.data.row, splits: v.data.splits }], async () => {
       const [t] = await tx
         .insert(transactions)
         .values({ id, userId, ...v.data.row })
@@ -142,7 +141,7 @@ export async function updateTransaction(id: string, input: TransactionInput): Pr
     const bad = await checkRefs(tx, v.data)
     if (bad) return { ok: false, error: bad }
     const t = await withRepaymentCheck(tx, [id], () =>
-      withBudgetAlert(tx, userId, v.data.row, async () => {
+      withBudgetAlert(tx, userId, [{ ...v.data.row, splits: v.data.splits }], async () => {
         const [r] = await tx
           .update(transactions)
           .set(v.data.row)
@@ -192,18 +191,16 @@ export async function bulkSetCategory(list: string[], categoryId: string): Promi
   return withUser(userId, async (tx) => {
     const kind = await ownCategory(tx, categoryId)
     if (!kind) return { ok: false, error: "Category not found" }
-    const done = await tx
-      .update(transactions)
-      .set({ categoryId })
-      .where(
-        and(
-          inArray(transactions.id, v.data),
-          eq(transactions.type, kind),
-          isNull(transactions.deletedAt),
-          sql`not exists (select 1 from transaction_splits s where s.transaction_id = ${transactions.id})`,
-        ),
-      )
-      .returning({ id: transactions.id })
+    const where = and(
+      inArray(transactions.id, v.data),
+      eq(transactions.type, kind),
+      isNull(transactions.deletedAt),
+      sql`not exists (select 1 from transaction_splits s where s.transaction_id = "transactions"."id")`,
+    )
+    const rows = await tx.select({ type: transactions.type, occurredOn: transactions.occurredOn }).from(transactions).where(where)
+    const done = await withBudgetAlert(tx, userId, rows.map((r) => ({ ...r, categoryId })), () =>
+      tx.update(transactions).set({ categoryId }).where(where).returning({ id: transactions.id }),
+    )
     refresh()
     return { ok: true, changed: done.length }
   })
@@ -385,18 +382,16 @@ export async function importStatement(input: z.input<typeof importInput>): Promi
       .from(transactions)
       .where(and(eq(transactions.walletId, walletId), isNull(transactions.deletedAt), sql`${transactions.occurredOn} between ${dates[0]} and ${dates.at(-1)}`))
     const fresh = unseenRows(existing, rows)
-    if (fresh.length)
-      await tx.insert(transactions).values(
-        fresh.map((r) => ({
-          userId,
-          walletId,
-          type: r.type,
-          amount: r.amount,
-          categoryId: r.type === "expense" ? expenseCategoryId : incomeCategoryId,
-          occurredOn: r.occurredOn,
-          note: r.note || null,
-        })),
-      )
+    const values = fresh.map((r) => ({
+      userId,
+      walletId,
+      type: r.type,
+      amount: r.amount,
+      categoryId: r.type === "expense" ? expenseCategoryId : incomeCategoryId,
+      occurredOn: r.occurredOn,
+      note: r.note || null,
+    }))
+    if (values.length) await withBudgetAlert(tx, userId, values, () => tx.insert(transactions).values(values))
     refresh()
     return { ok: true, added: fresh.length, duplicates: rows.length - fresh.length }
   })

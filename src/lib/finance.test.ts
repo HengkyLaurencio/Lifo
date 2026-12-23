@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { addMonths, amountValue, goalAccountLocked, reportLines, settlementChange, typeAmount, budgetProgress, crossedThreshold, donutSegments, formatIDR, formatIDRCompact, evalAmount, groupDigits, monthEnd, monthOf, parseAmount } from "./finance"
+import { addMonths, amountValue, budgetLines, goalAccountLocked, reportLines, settlementChange, typeAmount, budgetProgress, crossedThreshold, donutSegments, formatIDR, formatIDRCompact, evalAmount, groupDigits, monthEnd, monthOf, parseAmount } from "./finance"
 
 describe("money", () => {
   it("formats rupiah", () => {
@@ -176,4 +176,19 @@ describe("settlementChange (FIN-08)", () => {
     expect(settlementChange(d(100, 40), d(100, 20))).toBeNull() // settled by hand with part of it paid
     expect(settlementChange(d(100, 100), d(100, 100))).toBeNull() // reopened by hand
   })
+})
+
+describe("budgetLines (FIN-11)", () => {
+  const line = { type: "expense", categoryId: "food", occurredOn: "2026-12-05" }
+  it("is each expense category and month once", () => {
+    expect(budgetLines([line, { ...line, occurredOn: "2026-12-31" }, { ...line, occurredOn: "2027-01-01" }, { ...line, categoryId: "home" }])).toEqual([
+      { categoryId: "food", month: "2026-12-01" },
+      { categoryId: "food", month: "2027-01-01" },
+      { categoryId: "home", month: "2026-12-01" },
+    ])
+  })
+  it("leaves out income and transfers", () =>
+    expect(budgetLines([{ ...line, type: "income" }, { ...line, type: "transfer", categoryId: null }])).toEqual([]))
+  it("takes every part of a split, not only the first", () =>
+    expect(budgetLines([{ ...line, splits: [{ categoryId: "food" }, { categoryId: "home" }] }]).map((l) => l.categoryId)).toEqual(["food", "home"]))
 })

@@ -51,7 +51,7 @@ The old `/subscriptions` route redirects to `/finance/subscriptions`.
 | FN-08 | Transfers between accounts | One transfer transaction with source and destination accounts; not counted as spending | P1 |
 | FN-09 | Receipt photo | Attach 1 photo per transaction | P1 |
 | FN-10 | Monthly report | Summary of income, spending, difference, biggest categories; CSV export | P1 |
-| FN-11 | Budget alerts | Notification when a category reaches 80% and 100% | P1 |
+| FN-11 | Budget alerts | Notification when a category reaches 80% and 100%, whatever added the spending (form, split part, bill, import, debt repayment, bulk change) | P1 |
 | FN-12 | Statement import | Import a bank statement CSV with column mapping; rows the account already has are skipped, equal rows are counted | P2 |
 | FN-13 | Finance menu | Finance's sections in a side menu on desktop and a scrolling tab row on phones; month switcher + "New transaction" on the page (see Navigation). Replaces the section dropdown (v1.2) | P0 |
 | FN-14 | Calculator keypad | The amount field accepts `25000+12000`, `25k`, `1.5m`, `1.5jt`; the result is shown before saving | P1 |
