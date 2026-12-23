@@ -61,7 +61,7 @@ The old `/subscriptions` route redirects to `/finance/subscriptions`.
 | FN-18 | Credit card accounts | Credit card type with statement day and due day; "Statement balance" and a reminder before the due day | P1 |
 | FN-19 | Calendar view | Month grid of Transactions with the daily total in/out; tap a day → that day's transactions | P1 |
 | FN-20 | Statistics per period | Report for week, month, year or a custom range: income vs spending, by category, by payee, by account | P1 |
-| FN-21 | Net worth | Total of all accounts minus open debts, with a monthly trend | P1 |
+| FN-21 | Net worth | Total of all accounts minus what is left of the debts you owe, with a monthly trend. Money owed to you is shown next to it but not counted | P1 |
 | FN-22 | Savings goals | Name, target amount, optional target date, linked account; progress from transfers/contributions to the goal | P1 |
 | FN-23 | Debts & loans | "I owe" / "Owed to me": person, amount, due date; partial or full repayments are transactions linked to the debt | P1 |
 | FN-24 | Split transaction | One transaction split across several categories (e.g. a supermarket receipt); budgets count each part | P2 |

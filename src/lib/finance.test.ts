@@ -223,4 +223,5 @@ describe("statementPeriod (FN-18)", () => {
 describe("netWorth (FN-21)", () => {
   it("is what you have minus what you owe over all accounts", () =>
     expect(netWorth([{ balance: 500 }, { balance: -200 }, { balance: 0 }])).toEqual({ assets: 500, owed: 200, net: 300 }))
+  it("counts open debts as money you owe (FIN-04)", () => expect(netWorth([{ balance: 500 }, { balance: -200 }], 150)).toEqual({ assets: 500, owed: 350, net: 150 }))
 })

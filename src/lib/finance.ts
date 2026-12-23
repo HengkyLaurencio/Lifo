@@ -242,9 +242,12 @@ export function statementPeriod(today: string, day: number) {
   return { from: addDays(closing(addMonths(monthOf(to), -1)), 1), to }
 }
 
-/** FN-21: net worth now, from every account's balance (archived ones included); Overview and Accounts both show this. */
-export function netWorth(wallets: { balance: number }[]) {
+/**
+ * FN-21: net worth now, from every account's balance (archived ones included) and what is left of the debts you owe.
+ * Money others owe you may never come back, so it doesn't count (FIN-04). Overview and Accounts both show this.
+ */
+export function netWorth(wallets: { balance: number }[], debtsOwed = 0) {
   const sum = (sign: 1 | -1) => wallets.reduce((n, w) => n + Math.max(sign * w.balance, 0), 0)
-  const [assets, owed] = [sum(1), sum(-1)]
+  const [assets, owed] = [sum(1), sum(-1) + debtsOwed]
   return { assets, owed, net: assets - owed }
 }

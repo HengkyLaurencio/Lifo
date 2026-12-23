@@ -2,6 +2,7 @@ import { and, asc, desc, eq, getTableColumns, gte, inArray, isNotNull, isNull, l
 import { alias } from "drizzle-orm/pg-core"
 import type { Tx } from "@/db"
 import { budgets, categories, debts, notifications, payees, subscriptions, transactionSplits, transactionTemplates, transactions, wallets } from "@/db/schema"
+import { todayIn } from "./dates"
 import { addMonths, budgetLines, crossedThreshold, formatMonth, monthEnd, settlementChange, type SpendingLine } from "./finance"
 
 // "wallets"."id" is written out: drizzle renders ${wallets.id} unqualified, which the subquery would bind to t.id
@@ -105,8 +106,8 @@ export async function dailyTotals(tx: Tx, month: string) {
   return days
 }
 
-/** FN-21: net worth (all accounts, archived included) at the end of each of the `count` months ending with `month`. */
-export async function netWorthTrend(tx: Tx, month: string, count: number) {
+/** FN-21: net worth (all accounts, archived included, minus the debts you owe) at the end of each of the `count` months ending with `month`. */
+export async function netWorthTrend(tx: Tx, month: string, count: number, tz: string) {
   const first = addMonths(month, 1 - count)
   const ends = Array.from({ length: count }, (_, i) => monthEnd(addMonths(first, i)))
   const [o] = await tx.select({ n: sql<number>`coalesce(sum(${wallets.openingBalance}), 0)`.mapWith(Number) }).from(wallets)
@@ -115,9 +116,22 @@ export async function netWorthTrend(tx: Tx, month: string, count: number) {
     .from(transactions)
     .where(and(isNull(transactions.deletedAt), lte(transactions.occurredOn, ends.at(-1)!), sql`${transactions.type} <> 'transfer'`))
     .groupBy(transactions.occurredOn, transactions.type)
+  const owed = await tx
+    .select({ id: debts.id, amount: debts.amount, createdAt: debts.createdAt, settledAt: debts.settledAt })
+    .from(debts)
+    .where(eq(debts.direction, "i_owe"))
+  const paid = await tx
+    .select({ debtId: transactions.debtId, day: transactions.occurredOn, amount: transactions.amount })
+    .from(transactions)
+    .innerJoin(debts, eq(debts.id, transactions.debtId))
+    .where(and(isNull(transactions.deletedAt), eq(debts.direction, "i_owe")))
+  const owedAt = (end: string) =>
+    owed
+      .filter((d) => todayIn(tz, d.createdAt) <= end && !(d.settledAt && todayIn(tz, d.settledAt) <= end))
+      .reduce((n, d) => n + Math.max(0, paid.filter((p) => p.debtId === d.id && p.day <= end).reduce((left, p) => left - p.amount, d.amount)), 0)
   return ends.map((end, i) => ({
     month: addMonths(first, i),
-    amount: flows.filter((f) => f.day <= end).reduce((n, f) => n + (f.type === "income" ? f.amount : -f.amount), o.n),
+    amount: flows.filter((f) => f.day <= end).reduce((n, f) => n + (f.type === "income" ? f.amount : -f.amount), o.n) - owedAt(end),
   }))
 }
 
@@ -258,6 +272,17 @@ export const goalSaved = sql<number>`coalesce((
 
 /** FN-23: what has been paid back on a debt; the rest is what is still open. */
 export const debtPaid = sql<number>`coalesce((select sum(t.amount) from transactions t where t.debt_id = "debts"."id" and t.deleted_at is null), 0)`.mapWith(Number)
+
+/** FN-23: what is left of the open debts, in both directions. */
+export async function openDebts(tx: Tx) {
+  const rows = await tx
+    .select({ direction: debts.direction, left: sql<number>`sum(greatest(${debts.amount} - ${debtPaid}, 0))`.mapWith(Number) })
+    .from(debts)
+    .where(isNull(debts.settledAt))
+    .groupBy(debts.direction)
+  const of = (d: "i_owe" | "owed_to_me") => rows.find((r) => r.direction === d)?.left ?? 0
+  return { iOwe: of("i_owe"), owedToMe: of("owed_to_me") }
+}
 
 /** FN-23: run `write`, then settle or reopen the debts whose amount or repayments it changed. */
 export async function withDebtSettlement<T>(tx: Tx, debtIds: string[], write: () => Promise<T>) {
