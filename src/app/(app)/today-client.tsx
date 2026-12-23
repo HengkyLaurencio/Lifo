@@ -3,6 +3,7 @@
 import {
   ArrowRightIcon,
   CheckCircle2Icon,
+  CheckIcon,
   CircleIcon,
   EllipsisVerticalIcon,
   EyeIcon,
@@ -11,7 +12,7 @@ import {
   SkipForwardIcon,
 } from "lucide-react"
 import Link from "next/link"
-import { useState, useSyncExternalStore } from "react"
+import { useOptimistic, useState, useSyncExternalStore } from "react"
 import { toast } from "sonner"
 import { undoAction, useActionTransition } from "@/components/use-action-transition"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -261,6 +262,31 @@ export function NeedsAttention({ items, today }: { items: AttentionItem[]; today
 }
 
 /** TY-05: "Add a task for today" right on the Tasks card. */
+/** A timed task on the schedule's line: its dot is a checkbox (TDO-04). */
+export function ScheduleCheck({ id, title, done: saved }: { id: string; title: string; done: boolean }) {
+  const [done, setDone] = useOptimistic(saved)
+  const [, start] = useActionTransition()
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={done}
+      aria-label={`Done: ${title}`}
+      onClick={() =>
+        start(async () => {
+          setDone(!done)
+          const r = await setTaskDone(id, !done)
+          if (!r.ok) return void toast.error(r.error)
+          if (!done) toast("Task marked done", { duration: 5000, action: { label: "Undo", onClick: () => undoAction(() => setTaskDone(id, false)) } })
+        })
+      }
+      className="press relative z-10 -mx-1 grid size-5 place-items-center rounded-full border-2 border-line-strong bg-surface text-transparent after:absolute after:-inset-3 aria-checked:border-action aria-checked:bg-action aria-checked:text-on-action"
+    >
+      <CheckIcon className="size-3" strokeWidth={2.5} />
+    </button>
+  )
+}
+
 export function TodayTaskAdd() {
   const [text, setText] = useState("")
   const [pending, start] = useActionTransition()

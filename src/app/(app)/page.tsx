@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils"
 import { TaskRow } from "./todo/todo-client"
 import { ShowMore } from "./show-more"
 import { type TodayCard, TodayCards } from "./today-cards"
-import { type AttentionItem, GettingStarted, MoneyCard, NeedsAttention, TodayTaskAdd } from "./today-client"
+import { type AttentionItem, GettingStarted, MoneyCard, NeedsAttention, ScheduleCheck, TodayTaskAdd } from "./today-client"
 import { TodayScene } from "./today-scene"
 import { card, cardGrid, cardHead, cardMeta, cardTitle, onGround } from "./today-styles"
 import { setupProgress } from "@/lib/today-db"
@@ -41,7 +41,7 @@ const sum = (expr: ReturnType<typeof sql>) => sql<number>`coalesce(sum(${expr}),
 const linkCls = "tap relative text-sm leading-5 text-ink-muted hover:text-ink hover:underline"
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`
 
-type Line = { key: string; time: string; title: string; meta: string; href: string; tone: "brand" | "peach"; isNow?: boolean; done?: boolean }
+type Line = { key: string; time: string; title: string; meta: string; href: string; tone: "brand" | "peach"; isNow?: boolean; done?: boolean; taskId?: string }
 
 /** Read-only summary of every module (TY-01…17); writes happen in the source modules or through their actions. */
 export default async function TodayPage({ searchParams }: PageProps<"/">) {
@@ -256,6 +256,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
         href: "/todo",
         tone: "brand" as const,
         done: t.status === "done",
+        taskId: t.id,
       })),
   ].sort((a, b) => a.sort.localeCompare(b.sort))
 
@@ -544,21 +545,26 @@ function Timeline({ lines, label }: { lines: Line[]; label: string }) {
           key={ev.key}
           className="relative pb-4 last:pb-0 [&:not(:last-child)]:before:absolute [&:not(:last-child)]:before:top-[18px] [&:not(:last-child)]:before:bottom-0.5 [&:not(:last-child)]:before:left-[81px] [&:not(:last-child)]:before:w-0.5 [&:not(:last-child)]:before:rounded-full [&:not(:last-child)]:before:bg-line"
         >
-          <Link href={ev.href} className="grid grid-cols-[64px_12px_1fr] gap-x-3 rounded-sm" aria-label={`${ev.title}, ${ev.time}${ev.isNow ? ", happening now" : ""}`}>
+          <div className="relative grid grid-cols-[64px_12px_1fr] gap-x-3">
             <span className="text-[13px] leading-5 font-semibold text-ink-muted tabular-nums">{ev.time}</span>
-            <span
-              aria-hidden="true"
-              className={cn(
-                "mt-1 size-3 rounded-full border-[3px]",
-                ev.tone === "peach" ? "border-peach-ink" : "border-brand-ink",
-                ev.isNow && (ev.tone === "peach" ? "bg-peach-ink" : "bg-brand-ink"),
-              )}
-            />
-            <span className="min-w-0">
+            {ev.taskId ? (
+              <ScheduleCheck id={ev.taskId} title={ev.title} done={!!ev.done} />
+            ) : (
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "mt-1 size-3 rounded-full border-[3px]",
+                  ev.tone === "peach" ? "border-peach-ink" : "border-brand-ink",
+                  ev.isNow && (ev.tone === "peach" ? "bg-peach-ink" : "bg-brand-ink"),
+                )}
+              />
+            )}
+            {/* the whole line is the link; a task's checkbox sits above it */}
+            <Link href={ev.href} className="min-w-0 rounded-sm after:absolute after:inset-0" aria-label={`${ev.title}, ${ev.time}${ev.isNow ? ", happening now" : ""}`}>
               <span className={cn("block truncate text-[15px] leading-5 font-semibold", ev.done && "text-ink-muted line-through")}>{ev.title}</span>
               {ev.meta && <span className="block truncate text-[13px] leading-[18px] text-ink-muted">{ev.meta}</span>}
-            </span>
-          </Link>
+            </Link>
+          </div>
         </li>
       ))}
     </ul>
