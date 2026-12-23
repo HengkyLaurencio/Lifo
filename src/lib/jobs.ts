@@ -151,7 +151,7 @@ export async function runSend(now = new Date(), only?: string[]) {
       const payload = JSON.stringify({
         title: n.title,
         body: stripMoney(n.body),
-        url: notificationHref(n.sourceType),
+        url: notificationHref(n),
         tag: n.id,
         ...(ref ? { ref, actions: pushActions(n.sourceType, !!note) } : {}),
         ...(note ? { notesUrl: `/notes/${note.id}` } : {}),

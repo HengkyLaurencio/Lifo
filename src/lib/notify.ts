@@ -58,10 +58,29 @@ export function stripMoney(text: string) {
     .trim()
 }
 
+/** A page with one item open: `?open=<id>`. An event also says from when, so that a repeating one opens the right day. */
+export function itemHref(kind: "tasks" | "events" | "subscriptions" | "debts" | "wallets", id: string, from?: Date) {
+  const page = { tasks: "/todo", events: "/agenda", subscriptions: "/finance/subscriptions", debts: "/finance/debts", wallets: "/finance/accounts" }[kind]
+  return `${page}?open=${id}${from ? `&from=${from.toISOString()}` : ""}`
+}
+
 /** Where tapping a notification goes (AC-09). */
-export function notificationHref(sourceType: string | null) {
-  const to: Record<string, string> = { tasks: "/todo", events: "/agenda", subscriptions: "/finance/subscriptions", subscription_charges: "/finance/subscriptions", wallets: "/finance/accounts", debts: "/finance/debts", budgets: "/finance/budgets", summary: "/todo" }
-  return (sourceType && to[sourceType]) || "/"
+export function notificationHref(n: { sourceType: string | null; sourceId: string | null; scheduledFor: Date }) {
+  switch (n.sourceType) {
+    case "tasks":
+    case "events":
+    case "subscriptions":
+    case "debts":
+    case "wallets":
+      if (n.sourceId) return itemHref(n.sourceType, n.sourceId, n.sourceType === "events" ? n.scheduledFor : undefined)
+      return itemHref(n.sourceType, "").split("?")[0]
+    case "budgets":
+      return "/finance/budgets"
+    case "summary":
+      return "/todo"
+    default:
+      return "/"
+  }
 }
 
 /** TY-11: "3 tasks still open · IDR 120,000 spent today"; null when there is nothing to say. */

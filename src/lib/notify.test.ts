@@ -30,10 +30,20 @@ describe("lock-screen text", () => {
 })
 
 describe("notificationHref", () => {
-  it("maps sources to modules", () => {
-    expect(notificationHref("tasks")).toBe("/todo")
-    expect(notificationHref("subscriptions")).toBe("/finance/subscriptions")
-    expect(notificationHref(null)).toBe("/")
+  const n = (sourceType: string | null, sourceId: string | null = "42") => notificationHref({ sourceType, sourceId, scheduledFor: new Date("2026-12-08T01:00:00Z") })
+  it("opens the item itself (NTF-06)", () => {
+    expect(n("tasks")).toBe("/todo?open=42")
+    expect(n("subscriptions")).toBe("/finance/subscriptions?open=42")
+    expect(n("debts")).toBe("/finance/debts?open=42")
+    expect(n("wallets")).toBe("/finance/accounts?open=42")
+    // a repeating event: the occurrence the reminder was about
+    expect(n("events")).toBe("/agenda?open=42&from=2026-12-08T01:00:00.000Z")
+  })
+  it("opens the page when there is no single item", () => {
+    expect(n("budgets")).toBe("/finance/budgets")
+    expect(n("summary")).toBe("/todo")
+    expect(n("tasks", null)).toBe("/todo")
+    expect(n(null)).toBe("/")
   })
 })
 

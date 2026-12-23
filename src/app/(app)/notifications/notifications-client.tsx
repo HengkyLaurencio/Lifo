@@ -1,18 +1,28 @@
 "use client"
 
-import { CalendarDaysIcon, ListChecksIcon, RepeatIcon } from "lucide-react"
+import { BellIcon, CalendarDaysIcon, HandCoinsIcon, LandmarkIcon, ListChecksIcon, MoonIcon, PiggyBankIcon, RepeatIcon } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useActionTransition } from "@/components/use-action-transition"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { markAllRead, markNotificationRead } from "./actions"
 
-const ICONS = { task: ListChecksIcon, event: CalendarDaysIcon, subscription: RepeatIcon } as Record<string, typeof ListChecksIcon>
+const ICONS: Record<string, typeof BellIcon> = {
+  task: ListChecksIcon,
+  event: CalendarDaysIcon,
+  subscription: RepeatIcon,
+  credit_card: LandmarkIcon,
+  debt: HandCoinsIcon,
+  budget: PiggyBankIcon,
+  summary: MoonIcon,
+}
+/** Money types share Finance's tone, as bills already do. */
+const MONEY = ["subscription", "credit_card", "debt", "budget"]
 
 export function NotificationRow(n: { id: string; type: string; title: string; body: string; when: string; href: string; unread: boolean }) {
   const router = useRouter()
   const [, start] = useActionTransition()
-  const Icon = ICONS[n.type] ?? ListChecksIcon
+  const Icon = ICONS[n.type] ?? BellIcon
   return (
     <li className="[&+&]:border-t [&+&]:border-line">
       <button
@@ -29,7 +39,7 @@ export function NotificationRow(n: { id: string; type: string; title: string; bo
           aria-hidden="true"
           className={cn(
             "grid size-10 flex-none place-items-center rounded-md",
-            n.type === "subscription" ? "bg-peach-soft text-peach-ink" : "bg-brand-soft text-brand-ink",
+            MONEY.includes(n.type) ? "bg-peach-soft text-peach-ink" : "bg-brand-soft text-brand-ink",
           )}
         >
           <Icon className="size-5" strokeWidth={1.75} />

@@ -47,7 +47,7 @@ export default async function NotificationsPage() {
                   title={n.title}
                   body={n.body}
                   when={formatDateTime(n.scheduledFor, timezone)}
-                  href={notificationHref(n.sourceType)}
+                  href={notificationHref(n)}
                   unread={!n.readAt}
                 />
               ))}
