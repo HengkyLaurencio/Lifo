@@ -254,7 +254,7 @@ function TaskSheet({
         priority: f.priority,
         listId: f.listId,
         reminderMinutes: hasTime && f.reminder !== "" ? Number(f.reminder) : null,
-        recurrenceRule: f.dueDate ? buildTaskRule(f, f.dueDate) : null,
+        recurrenceRule: f.dueDate ? buildTaskRule(f, f.dueDate, { rule: task.recurrenceRule, dueDate: task.dueDate }) : null,
         labels: f.labels,
       })
       if (!r.ok) return setError(r.error)

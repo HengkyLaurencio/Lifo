@@ -2,14 +2,16 @@
 // "FREQ=WEEKLY;BYDAY=MO,WE", "FREQ=MONTHLY;BYMONTHDAY=31".
 import { WEEKDAYS, type Weekday } from "./agenda"
 import { addDays, weekday } from "./dates"
-import { nextBillingDate } from "./subscriptions"
+import { anchorDay, nextBillingDate } from "./subscriptions"
 
 export const REPEATS = ["none", "daily", "weekly", "monthly", "days"] as const
 export type Repeat = (typeof REPEATS)[number]
 export type RepeatFields = { repeat: Repeat; days: Weekday[]; interval: number }
 
-/** UI fields → rule. Weekly without days repeats on the due date's weekday; monthly keeps its day of month. */
-export function buildTaskRule(f: RepeatFields, dueDate: string): string | null {
+const monthDay = (rule: string | null) => Number(rule?.match(/BYMONTHDAY=(\d+)/)?.[1] ?? 0) || null
+
+/** UI fields → rule. Weekly without days repeats on the due date's weekday; monthly keeps its day of month (`prev`: the task before this edit). */
+export function buildTaskRule(f: RepeatFields, dueDate: string, prev?: { rule: string | null; dueDate: string | null }): string | null {
   const own = WEEKDAYS[weekday(dueDate)]
   switch (f.repeat) {
     case "none":
@@ -21,7 +23,7 @@ export function buildTaskRule(f: RepeatFields, dueDate: string): string | null {
     case "weekly":
       return `FREQ=WEEKLY;BYDAY=${WEEKDAYS.filter((d) => (f.days.length ? f.days : [own]).includes(d)).join(",")}`
     case "monthly":
-      return `FREQ=MONTHLY;BYMONTHDAY=${Number(dueDate.slice(8))}`
+      return `FREQ=MONTHLY;BYMONTHDAY=${anchorDay(dueDate, prev && { date: prev.dueDate, day: monthDay(prev.rule) })}`
   }
 }
 
@@ -43,8 +45,7 @@ export function nextDue(rule: string, dueDate: string): string {
     for (let i = 1; i <= 7; i++) if (days.includes(WEEKDAYS[weekday(addDays(dueDate, i))])) return addDays(dueDate, i)
   }
   if (repeat === "monthly") {
-    const anchor = Number(rule.match(/BYMONTHDAY=(\d+)/)?.[1] ?? dueDate.slice(8))
-    return nextBillingDate(dueDate, "month", 1, anchor)
+    return nextBillingDate(dueDate, "month", 1, monthDay(rule) ?? Number(dueDate.slice(8)))
   }
   return addDays(dueDate, repeat === "days" ? interval : 1)
 }

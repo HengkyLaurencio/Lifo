@@ -117,3 +117,13 @@ describe("recurring tasks (TD-11)", () => {
     expect(moveItem(["a", "b", "c"], 2, 0)).toEqual(["c", "a", "b"])
   })
 })
+
+describe("editing a monthly task (TDO-01)", () => {
+  const f = parseTaskRule("FREQ=MONTHLY;BYMONTHDAY=31", "2027-02-28")
+  const prev = { rule: "FREQ=MONTHLY;BYMONTHDAY=31", dueDate: "2027-02-28" }
+  it("keeps its day while the date stays", () => {
+    expect(buildTaskRule(f, "2027-02-28", prev)).toBe("FREQ=MONTHLY;BYMONTHDAY=31")
+    expect(buildTaskRule(f, "2027-03-10", prev)).toBe("FREQ=MONTHLY;BYMONTHDAY=10")
+    expect(buildTaskRule(f, "2027-02-28", { rule: "FREQ=DAILY", dueDate: "2027-02-28" })).toBe("FREQ=MONTHLY;BYMONTHDAY=28")
+  })
+})
