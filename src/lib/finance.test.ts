@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { addMonths, amountValue, budgetLines, goalAccountLocked, reportLines, settlementChange, typeAmount, budgetProgress, crossedThreshold, donutSegments, formatIDR, formatIDRCompact, evalAmount, groupDigits, monthEnd, monthOf, parseAmount } from "./finance"
+import { addMonths, amountValue, budgetLines, goalAccountLocked, reportLines, settlementChange, statementPeriod, typeAmount, budgetProgress, crossedThreshold, donutSegments, formatIDR, formatIDRCompact, evalAmount, groupDigits, monthEnd, monthOf, parseAmount } from "./finance"
 
 describe("money", () => {
   it("formats rupiah", () => {
@@ -191,4 +191,14 @@ describe("budgetLines (FIN-11)", () => {
     expect(budgetLines([{ ...line, type: "income" }, { ...line, type: "transfer", categoryId: null }])).toEqual([]))
   it("takes every part of a split, not only the first", () =>
     expect(budgetLines([{ ...line, splits: [{ categoryId: "food" }, { categoryId: "home" }] }]).map((l) => l.categoryId)).toEqual(["food", "home"]))
+})
+
+describe("statementPeriod (FN-18)", () => {
+  it.each([
+    ["2026-12-23", 20, "2026-11-21", "2026-12-20"],
+    ["2026-12-20", 20, "2026-11-21", "2026-12-20"], // the statement day itself closes the period
+    ["2026-12-19", 20, "2026-10-21", "2026-11-20"],
+    ["2027-01-05", 25, "2026-11-26", "2026-12-25"],
+    ["2027-03-01", 31, "2027-02-01", "2027-02-28"], // a short month closes on its last day
+  ])("on %s with day %i", (today, day, from, to) => expect(statementPeriod(today, day)).toEqual({ from, to }))
 })

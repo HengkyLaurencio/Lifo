@@ -8,14 +8,22 @@ import { select } from "@/components/form"
 import { Button } from "@/components/ui/button"
 import { formatDue } from "@/lib/dates"
 import { formatIDR } from "@/lib/finance"
-import { bulkSetCategory, bulkSetTransactionsDeleted } from "../actions"
+import { bulkSetAccount, bulkSetCategory, bulkSetDate, bulkSetTransactionsDeleted } from "../actions"
 import { type Options, TransactionRow, type TxView, useTransactionSheet } from "../finance-client"
 
-/** FN-05 list grouped by date, with FN-25 select mode: change category or delete many at once. */
+/** What select mode can change: its action, and why some transactions are skipped. */
+const CHANGES = {
+  category: { action: bulkSetCategory, skips: "other type or split" },
+  account: { action: bulkSetAccount, skips: "transfers" },
+  date: { action: bulkSetDate, skips: "already deleted" },
+}
+
+/** FN-05 list grouped by date, with FN-25 select mode: change category, account or date, or delete many at once. */
 export function TransactionList({ groups, options, today }: { groups: [string, TxView[]][]; options: Options; today: string }) {
   const [selecting, setSelecting] = useState(false)
   const [picked, setPicked] = useState<Set<string>>(new Set())
-  const [category, setCategory] = useState("")
+  const [field, setField] = useState<keyof typeof CHANGES>("category")
+  const [value, setValue] = useState("")
   const [pending, start] = useActionTransition()
   const all = groups.flatMap(([, rows]) => rows)
   const [sheet, openSheet] = useTransactionSheet(all, options, today)
@@ -31,13 +39,13 @@ export function TransactionList({ groups, options, today }: { groups: [string, T
       done()
       toast(`${ids.length} deleted`, { duration: 5000, action: { label: "Undo", onClick: () => undoAction(() => bulkSetTransactionsDeleted(ids, false)) } })
     })
-  const recategorize = () =>
+  const change = () =>
     start(async () => {
-      const r = await bulkSetCategory(ids, category)
+      const r = await CHANGES[field].action(ids, value)
       if (!r.ok) return void toast.error(r.error)
       const skipped = ids.length - (r.changed ?? 0)
       done()
-      toast.success(`${r.changed} moved${skipped ? ` · ${skipped} skipped (other type or split)` : ""}`)
+      toast.success(`${r.changed} moved${skipped ? ` · ${skipped} skipped (${CHANGES[field].skips})` : ""}`)
     })
 
   return (
@@ -51,15 +59,35 @@ export function TransactionList({ groups, options, today }: { groups: [string, T
             <Button variant="ghost" size="sm" onClick={() => setPicked(picked.size === all.length ? new Set() : new Set(all.map((t) => t.id)))}>
               {picked.size === all.length ? "Select none" : "Select all"}
             </Button>
-            <select aria-label="Move to category" className={`${select} w-auto`} value={category} onChange={(e) => setCategory(e.target.value)}>
-              <option value="">Move to category…</option>
-              {options.categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} ({c.kind})
-                </option>
-              ))}
+            <select
+              aria-label="What to change"
+              className={`${select} w-auto`}
+              value={field}
+              onChange={(e) => (setField(e.target.value as keyof typeof CHANGES), setValue(""))}
+            >
+              <option value="category">Category</option>
+              <option value="account">Account</option>
+              <option value="date">Date</option>
             </select>
-            <Button size="sm" variant="soft" disabled={pending || !picked.size || !category} onClick={recategorize}>
+            {field === "date" ? (
+              <input type="date" aria-label="Move to date" className={`${select} w-auto`} value={value} onChange={(e) => setValue(e.target.value)} />
+            ) : (
+              <select aria-label={`Move to ${field}`} className={`${select} w-auto`} value={value} onChange={(e) => setValue(e.target.value)}>
+                <option value="">Move to {field}…</option>
+                {field === "category"
+                  ? options.categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({c.kind})
+                      </option>
+                    ))
+                  : options.wallets.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                      </option>
+                    ))}
+              </select>
+            )}
+            <Button size="sm" variant="soft" disabled={pending || !picked.size || !value} onClick={change}>
               Move
             </Button>
             <Button size="sm" variant="ghost" disabled={pending || !picked.size} onClick={remove}>

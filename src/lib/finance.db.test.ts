@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { db, withUser } from "@/db"
 import { budgets, categories, debts, notifications, subscriptions, transactionSplits, transactions, users, wallets } from "@/db/schema"
-import { categoryInUse, inCategory, netWorthTrend, spendingByCategory, spendingByMonth, spentInCategory, transactionRows, walletsWithBalance, withBudgetAlert, withRepaymentCheck } from "./finance-db"
+import { categoryInUse, inCategory, netWorthTrend, spendingByCategory, spendingByMonth, spentInCategory, statementBalance, transactionRows, walletsWithBalance, withBudgetAlert, withRepaymentCheck } from "./finance-db"
 
 let u = ""
 const ids = { cash: "", bank: "", food: "", salary: "" }
@@ -200,6 +200,21 @@ describe("debt settlement (FIN-08)", () => {
       expect(await settled()).toBe(false)
       await setDeleted(null)
       expect(await settled()).toBe(true)
+    })
+  })
+})
+
+describe("FN-18 statement balance (FIN-13)", () => {
+  it("is spending minus payments inside the period", async () => {
+    await withUser(u, async (tx) => {
+      const [card] = await tx.insert(wallets).values({ userId: u, name: "Card", type: "credit", statementDay: 20, position: 2 }).returning({ id: wallets.id })
+      const spend = { userId: u, walletId: card.id, type: "expense" as const, categoryId: ids.food }
+      await tx.insert(transactions).values([
+        { ...spend, amount: 300_000, occurredOn: "2027-05-10" },
+        { ...spend, amount: 90_000, occurredOn: "2027-05-21" }, // the next statement
+        { userId: u, walletId: ids.cash, toWalletId: card.id, type: "transfer", amount: 100_000, occurredOn: "2027-05-15" },
+      ])
+      expect(await statementBalance(tx, card.id, "2027-04-21", "2027-05-20")).toBe(200_000)
     })
   })
 })

@@ -1,6 +1,6 @@
 "use server"
 
-import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm"
+import { and, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm"
 import { refresh } from "next/cache"
 import { z } from "zod"
 import { type Tx, withUser } from "@/db"
@@ -201,6 +201,42 @@ export async function bulkSetCategory(list: string[], categoryId: string): Promi
     const done = await withBudgetAlert(tx, userId, rows.map((r) => ({ ...r, categoryId })), () =>
       tx.update(transactions).set({ categoryId }).where(where).returning({ id: transactions.id }),
     )
+    refresh()
+    return { ok: true, changed: done.length }
+  })
+}
+
+/** FN-25: move many to one account. Transfers stay: they have two accounts, and one of them may be a goal's. */
+export async function bulkSetAccount(list: string[], walletId: string): Promise<Result & { changed?: number }> {
+  const { userId } = await requireUnlocked()
+  const v = ids.safeParse(list)
+  if (!v.success || !z.uuid().safeParse(walletId).success) return { ok: false, error: "Select transactions and an account" }
+  return withUser(userId, async (tx) => {
+    if (!(await ownWallet(tx, walletId))) return { ok: false, error: "Account not found" }
+    const done = await tx
+      .update(transactions)
+      .set({ walletId })
+      .where(and(inArray(transactions.id, v.data), ne(transactions.type, "transfer"), isNull(transactions.deletedAt)))
+      .returning({ id: transactions.id })
+    refresh()
+    return { ok: true, changed: done.length }
+  })
+}
+
+/** FN-25: move many to one date. */
+export async function bulkSetDate(list: string[], occurredOn: string): Promise<Result & { changed?: number }> {
+  const { userId } = await requireUnlocked()
+  const v = ids.safeParse(list)
+  if (!v.success || !z.iso.date().safeParse(occurredOn).success) return { ok: false, error: "Select transactions and a date" }
+  return withUser(userId, async (tx) => {
+    const where = and(inArray(transactions.id, v.data), isNull(transactions.deletedAt))
+    const rows = await tx.select({ id: transactions.id, type: transactions.type, categoryId: transactions.categoryId }).from(transactions).where(where)
+    const parts = await tx
+      .select({ transactionId: transactionSplits.transactionId, categoryId: transactionSplits.categoryId })
+      .from(transactionSplits)
+      .where(inArray(transactionSplits.transactionId, v.data))
+    const lines = rows.map((r) => ({ ...r, occurredOn, splits: parts.filter((p) => p.transactionId === r.id) }))
+    const done = await withBudgetAlert(tx, userId, lines, () => tx.update(transactions).set({ occurredOn }).where(where).returning({ id: transactions.id }))
     refresh()
     return { ok: true, changed: done.length }
   })

@@ -19,6 +19,17 @@ export function walletsWithBalance(tx: Tx) {
     .orderBy(sql`${wallets.archivedAt} is not null`, asc(wallets.position), asc(wallets.createdAt))
 }
 
+/** FN-18: spending on a card minus payments to it between two dates; negative = paid more than spent. */
+export async function statementBalance(tx: Tx, walletId: string, from: string, to: string) {
+  const [r] = await rowsOf(
+    tx,
+    sql`select coalesce(sum(case when t.type = 'expense' or (t.type = 'transfer' and t.wallet_id = ${walletId}) then t.amount else -t.amount end), 0) as n
+        from transactions t
+        where t.deleted_at is null and (t.wallet_id = ${walletId} or t.to_wallet_id = ${walletId}) and t.occurred_on between ${from} and ${to}`,
+  )
+  return Number(r.n)
+}
+
 const spent = sql<number>`coalesce(sum(${transactions.amount}), 0)`.mapWith(Number)
 const expenseIn = (from: string, to: string) =>
   and(eq(transactions.type, "expense"), isNull(transactions.deletedAt), gte(transactions.occurredOn, from), lte(transactions.occurredOn, to))

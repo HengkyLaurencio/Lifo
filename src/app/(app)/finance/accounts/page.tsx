@@ -3,8 +3,8 @@ import type { Metadata } from "next"
 import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { withUser } from "@/db"
 import { formatDue, todayIn } from "@/lib/dates"
-import { formatIDR, monthOf, nextDayOfMonth } from "@/lib/finance"
-import { netWorthTrend, walletsWithBalance } from "@/lib/finance-db"
+import { formatIDR, monthOf, nextDayOfMonth, statementPeriod } from "@/lib/finance"
+import { netWorthTrend, statementBalance, walletsWithBalance } from "@/lib/finance-db"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { cn } from "@/lib/utils"
@@ -22,10 +22,16 @@ export default async function AccountsPage() {
   const { userId } = await requireUnlocked()
   const { timezone } = await getSettings(userId)
   const today = todayIn(timezone)
-  const data = await withUser(userId, async (tx) => ({
-    wallets: await walletsWithBalance(tx),
-    trend: await netWorthTrend(tx, monthOf(today), 12),
-  }))
+  const data = await withUser(userId, async (tx) => {
+    const wallets = await walletsWithBalance(tx)
+    const cards = []
+    for (const w of wallets) {
+      if (w.type !== "credit" || w.archivedAt) continue
+      const period = w.statementDay ? statementPeriod(today, w.statementDay) : null
+      cards.push({ ...w, statement: period && { ...period, balance: await statementBalance(tx, w.id, period.from, period.to) } })
+    }
+    return { wallets, cards, trend: await netWorthTrend(tx, monthOf(today), 12) }
+  })
   const header = (
     <>
       <PageHeader eyebrow="Finance" tabs={<FinanceTabs />}>
@@ -43,7 +49,6 @@ export default async function AccountsPage() {
     )
   const assets = data.wallets.filter((w) => w.balance > 0).reduce((n, w) => n + w.balance, 0)
   const owed = data.wallets.filter((w) => w.balance < 0).reduce((n, w) => n - w.balance, 0)
-  const cards = data.wallets.filter((w) => w.type === "credit" && !w.archivedAt)
   const wallets = data.wallets.map((w) => ({
     id: w.id,
     name: w.name,
@@ -85,13 +90,13 @@ export default async function AccountsPage() {
             </h2>
             <Bars months={data.trend} label="Net worth at the end of each month" />
           </section>
-          {cards.length > 0 && (
+          {data.cards.length > 0 && (
             <section aria-labelledby="cards-title" className="rounded-lg bg-surface px-5 pt-4 pb-1 shadow-card">
               <h2 id="cards-title" className="text-base leading-6 font-bold">
                 Credit cards
               </h2>
               <ul>
-                {cards.map((c) => {
+                {data.cards.map((c) => {
                   const due = c.dueDay ? nextDayOfMonth(today, c.dueDay) : null
                   return (
                     <li key={c.id} className="flex min-h-16 items-center gap-3 border-b border-line py-2 last:border-0">
@@ -104,6 +109,11 @@ export default async function AccountsPage() {
                           {c.statementDay ? `Statement on day ${c.statementDay}` : "No statement day"}
                           {due ? ` · pay by ${formatDue(due, null, today)}` : ""}
                         </span>
+                        {c.statement && (
+                          <span className="block text-[13px] leading-[18px] text-ink-muted tabular-nums">
+                            Statement balance {formatIDR(c.statement.balance)} ({formatDue(c.statement.from, null, today)} – {formatDue(c.statement.to, null, today)})
+                          </span>
+                        )}
                       </span>
                       <span className="flex flex-col items-end">
                         <span className={cn("text-[15px] font-bold tabular-nums", c.balance < 0 && "text-negative")}>{formatIDR(Math.abs(c.balance))}</span>

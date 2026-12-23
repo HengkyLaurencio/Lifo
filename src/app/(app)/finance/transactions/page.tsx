@@ -31,7 +31,7 @@ const date = (v: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(str(v)) && !Number.isNa
 const field =
   "h-11 w-full rounded-sm border border-line-strong bg-surface px-3 text-[15px] text-ink focus:border-ring focus:outline-2 focus:outline-offset-1 focus:outline-ring"
 
-/** FN-05: history grouped by date, filtered by account, category, type, date range and text. */
+/** FN-05: history grouped by date, filtered by account, category, payee, type, date range and text. */
 export default async function TransactionsPage({ searchParams }: PageProps<"/finance/transactions">) {
   const { userId } = await requireUnlocked()
   const { timezone, weekStart } = await getSettings(userId)
@@ -41,6 +41,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
     q: str(sp.q).slice(0, 100),
     wallet: uuid(sp.wallet),
     category: uuid(sp.category),
+    payee: uuid(sp.payee),
     type: (["expense", "income", "transfer"] as const).find((t) => t === sp.type),
     from: date(sp.from),
     to: date(sp.to),
@@ -51,6 +52,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
   const where: SQL | undefined = and(
     f.wallet ? or(eq(transactions.walletId, f.wallet), eq(transactions.toWalletId, f.wallet)) : undefined,
     f.category ? inCategory(f.category) : undefined,
+    f.payee ? eq(transactions.payeeId, f.payee) : undefined,
     f.type ? eq(transactions.type, f.type) : undefined,
     f.from ? gte(transactions.occurredOn, f.from) : undefined,
     f.to ? lte(transactions.occurredOn, f.to) : undefined,
@@ -108,7 +110,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
       <form
         action="/finance/transactions"
         aria-label="Filter transactions"
-        className="grid grid-cols-2 gap-3 rounded-lg bg-surface p-4 shadow-card lg:grid-cols-3 2xl:grid-cols-[2fr_1fr_1fr_1fr_1fr_1fr_auto]"
+        className="grid grid-cols-2 gap-3 rounded-lg bg-surface p-4 shadow-card lg:grid-cols-3 2xl:grid-cols-[2fr_1fr_1fr_1fr_1fr_1fr_1fr_auto]"
       >
         <label className="col-span-2 lg:col-span-3 2xl:col-span-1">
           <span className="sr-only">Search notes and categories</span>
@@ -132,6 +134,17 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
             {data.allCategories.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name} ({c.kind})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span className="sr-only">Payee</span>
+          <select name="payee" defaultValue={f.payee} className={field}>
+            <option value="">All payees</option>
+            {data.options.payees.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
               </option>
             ))}
           </select>

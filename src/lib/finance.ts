@@ -1,4 +1,5 @@
 // Money is whole rupiah (Postgres bigint, mode "number"); months are "YYYY-MM-01" strings.
+import { addDays } from "./dates"
 
 export const WALLET_TYPES = ["cash", "bank", "ewallet", "credit", "other"] as const
 export type WalletType = (typeof WALLET_TYPES)[number]
@@ -222,4 +223,16 @@ export function budgetLines(lines: SpendingLine[]) {
       if (categoryId) seen.set(`${categoryId}|${month}`, { categoryId, month })
   }
   return [...seen.values()]
+}
+
+/** FN-18: the last closed statement: the day after one statement day up to and including the next; a short month closes on its last day. */
+export function statementPeriod(today: string, day: number) {
+  const closing = (month: string) => {
+    const last = monthEnd(month)
+    const on = `${month.slice(0, 8)}${String(day).padStart(2, "0")}`
+    return on < last ? on : last
+  }
+  const month = monthOf(today)
+  const to = closing(month) <= today ? closing(month) : closing(addMonths(month, -1))
+  return { from: addDays(closing(addMonths(monthOf(to), -1)), 1), to }
 }

@@ -65,7 +65,7 @@ The old `/subscriptions` route redirects to `/finance/subscriptions`.
 | FN-22 | Savings goals | Name, target amount, optional target date, linked account; progress from transfers/contributions to the goal | P1 |
 | FN-23 | Debts & loans | "I owe" / "Owed to me": person, amount, due date; partial or full repayments are transactions linked to the debt | P1 |
 | FN-24 | Split transaction | One transaction split across several categories (e.g. a supermarket receipt); budgets count each part | P2 |
-| FN-25 | Bulk actions | Select several transactions → change category, account or date, or delete (with Undo) | P2 |
+| FN-25 | Bulk actions | Select several transactions → change category (not split ones), account (not transfers) or date, or delete (with Undo) | P2 |
 | FN-26 | Receipt scan (AI) | From a receipt photo, the assistant fills amount, date and payee; the user reviews before saving (see 08 Assistant) | P2 |
 
 ### Bills & Subscriptions (recurring)
@@ -102,7 +102,7 @@ Every recurring money movement: bills (Spotify, Netflix, rent, internet), recurr
 - Budgets are computed from `expense` transactions (or split parts) with the same category in the same calendar month; transfers are not counted.
 - A category that has been used (by a transaction, split part, budget or recurring item) cannot be deleted, only archived.
 - An account balance may be negative (e.g. a credit card), shown in red.
-- Credit card: the statement balance = expenses − payments between the last two statement days; paying the card is a transfer from another account.
+- Credit card: the statement balance = expenses − payments between the last two statement days (the statement day closes its period); paying the card is a transfer from another account.
 - Recurring items: each date becomes one `subscription_charges` row with status `pending`, created when it enters the reminder window. The next date is computed from the charge date, not the confirmation date; a charge on the 31st falls on the last day of shorter months. A `pending` charge more than 3 days past is "Overdue" (red chip) and can still be confirmed. Paused or cancelled items are not in the total and create no new charges. A transaction from a charge is linked to it; deleting the transaction returns the charge to `pending`.
 - Goals: progress = sum of contributions (transfers linked to the goal) − withdrawals; reaching the target shows "Goal reached" but does not close the goal automatically. The account of a goal with contributions cannot be changed.
 - Debts: remaining = amount − linked repayments. A debt settles when it is fully repaid and reopens when a repayment is deleted or edited, or its amount changes, so that it no longer is; one marked settled by hand with money still open stays settled; net worth subtracts open "I owe" debts and adds open "Owed to me" debts.
