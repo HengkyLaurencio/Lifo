@@ -1,6 +1,14 @@
 # Lifo: full app review and development plan
 
-Reviewed December 23, 2026, on `main` at `4efcd24`. No code was changed.
+Reviewed December 23, 2026, on `main` at `4efcd24`. Line numbers refer to that commit.
+
+**Fix progress** is on branch `fix/app-review`, one commit per item, with the item's ID in the commit message.
+
+| Level | Done | Waiting for a decision |
+|---|---|---|
+| P0 | FIN-01 | |
+| P1 | FIN-02, FIN-05, FIN-06, NTF-01, NTF-02, NTF-03, OFF-01, OFF-02, OFF-03, OFF-04, OFF-05, SEC-01, SEC-02, SEC-03, SEC-06, QLT-02, QLT-04 | FIN-03 (migration), FIN-04 (which debts count), QLT-01 (service or own log) |
+| P2 | OFF-06, TDO-01 | |
 
 **How to read the evidence**
 
