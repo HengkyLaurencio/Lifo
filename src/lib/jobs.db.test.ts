@@ -4,7 +4,7 @@ import { eq, inArray } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { sendNotification } from "web-push"
 import { db, withUser } from "@/db"
-import { categories, debts, notifications, pushDevices, subscriptionCharges, subscriptions, transactions, users, userSettings, wallets } from "@/db/schema"
+import { categories, debts, notifications, pushDevices, subscriptionCharges, subscriptions, taskLists, tasks, transactions, users, userSettings, wallets } from "@/db/schema"
 import { dropMovedCharge } from "./subscriptions-db"
 import { purgeUser, runBills, runPurge, runSend } from "./jobs"
 
@@ -169,7 +169,11 @@ describe("bills job", () => {
 })
 
 describe("purge job", () => {
-  it("permanently deletes an account 30 days after deletion", async () => {
+  it("permanently deletes an account 30 days after deletion, tasks included", async () => {
+    await withUser(u, async (tx) => {
+      const [list] = await tx.insert(taskLists).values({ userId: u, name: "Inbox", isInbox: true, position: 0 }).returning()
+      await tx.insert(tasks).values({ userId: u, listId: list.id, title: "Call mom", position: 0 })
+    })
     await db.update(users).set({ deletedAt: new Date(noon.getTime() - 31 * 86_400_000) }).where(eq(users.id, u))
     expect(await runPurge(noon, [u])).toEqual({ users: 1 })
     expect(await db.select().from(users).where(eq(users.id, u))).toEqual([])
