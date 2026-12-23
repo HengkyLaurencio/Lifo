@@ -31,6 +31,13 @@ export async function enablePush(): Promise<"ok" | "denied" | "unsupported" | "e
   }
 }
 
+/**
+ * Signed out: this browser stops receiving pushes right away. The server drops the device when its next push is refused (410).
+ */
+export async function releasePush() {
+  await (await pushSubscription())?.unsubscribe()
+}
+
 export async function disablePush() {
   const sub = await pushSubscription()
   if (!sub) return

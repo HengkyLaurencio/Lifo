@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation"
 import { useEffect } from "react"
 import { tellServiceWorker } from "@/lib/offline"
+import { releasePush } from "@/lib/push-client"
 import { unlockHref } from "@/lib/return-path"
 
 const IDLE_LOCK_MS = 60_000 // as in lib/pin.ts and public/sw.js; importing it from there would pull zod into every page
@@ -37,7 +38,10 @@ export function LockGuard() {
       tellServiceWorker(state === "signed-out" ? "signed-out" : "locked")
       sessionStorage.removeItem(CHAT_KEY) // AI: the chat lives only while the app is unlocked
       if (state === "locked") router.replace(unlockHref(location.pathname + location.search))
-      else if (state === "signed-out") router.replace("/sign-in")
+      else if (state === "signed-out") {
+        void releasePush().catch(() => {}) // also after "Sign out" from another device
+        router.replace("/sign-in")
+      }
       else if (state === "no-pin") router.replace("/create-pin")
     }
     void beat()

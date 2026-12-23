@@ -17,6 +17,7 @@ import { clearDeviceData, unsyncedCount } from "@/lib/device-data"
 import { formatDateTime } from "@/lib/format"
 import { tellServiceWorker } from "@/lib/offline"
 import { pinSchema } from "@/lib/pin"
+import { releasePush } from "@/lib/push-client"
 import { cn } from "@/lib/utils"
 import { changePin } from "../../(auth)/actions"
 import { deleteLabel, disableBiometric, renameLabel, revokeSession, saveRegional, saveTheme, saveTodayPrefs, setUsageEvents, updateNickname } from "./actions"
@@ -256,6 +257,7 @@ export function SignOutButton() {
     start(async () => {
       const { error } = await authClient.signOut()
       if (error) return void toast.error("Couldn't sign out. Check your connection and try again.")
+      await releasePush().catch(() => {})
       clearDeviceData()
       tellServiceWorker("signed-out") // drop the pages kept for offline reading
       router.replace("/sign-in")
