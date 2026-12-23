@@ -27,6 +27,7 @@ import { syncEventReminders } from "./agenda-db"
 import { addDays, daysBetween, formatDue, timeIn, todayIn, zonedToUtc } from "./dates"
 import { formatIDR, nextDayOfMonth } from "./finance"
 import { debtPaid, walletsWithBalance } from "./finance-db"
+import { logError, purgeErrors } from "./error-log"
 import { syncIcsCalendar } from "./ics-sync"
 import { actionRef, pushActions } from "./notify-action"
 import { addDueCharges } from "./subscriptions-db"
@@ -184,6 +185,7 @@ export async function runSend(now = new Date(), only?: string[]) {
               else {
                 temporary ||= transient(code)
                 console.error("push failed", { device: d.id, code, error: (e as Error).message })
+                await logError("job", "push", e)
               }
             }
           }),
@@ -258,7 +260,10 @@ export async function runBills(now = new Date(), only?: string[]) {
       return { tz, ids: (await tx.select({ id: calendars.id }).from(calendars).where(isNotNull(calendars.icsUrl))).map((c) => c.id) }
     })
     // AG-11: imported Google calendars, outside the transaction (network); a failing one keeps its old events
-    for (const id of imported.ids) await syncIcsCalendar(u.id, id, imported.tz).catch((e) => console.error("ics sync", id, e))
+    for (const id of imported.ids) await syncIcsCalendar(u.id, id, imported.tz).catch((e) => {
+        console.error("ics sync", id, e)
+        return logError("job", "calendar sync", e)
+      })
   }
   return { charges }
 }
@@ -350,7 +355,10 @@ export async function runPurge(now = new Date(), only?: string[]) {
     .from(users)
     .where(and(lt(users.deletedAt, cutoff), only ? inArray(users.id, only) : undefined))
   for (const u of gone) await purgeUser(u.id)
-  if (!only) await db.delete(sessions).where(lt(sessions.expiresAt, now))
+  if (!only) {
+    await db.delete(sessions).where(lt(sessions.expiresAt, now))
+    await purgeErrors(new Date(now.getTime() - 90 * DAY))
+  }
   return { users: gone.length }
 }
 

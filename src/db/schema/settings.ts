@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm"
-import { boolean, char, check, index, jsonb, pgTable, smallint, text, time, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core"
+import { boolean, char, check, date, index, integer, jsonb, pgTable, smallint, text, time, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core"
 import { id, ownerPolicy, timestamps } from "./_common"
 import { sessions, users } from "./auth"
 
@@ -74,6 +74,27 @@ export const userSettings = pgTable(
     check("user_settings_goal_kind_ck", sql`${t.weeklyGoalKind} in ('tasks', 'budget', 'savings')`),
     ownerPolicy("user_settings"),
   ],
+)
+
+/**
+ * QLT-01: server errors, one row per day, place and kind. No user and no content (the message is left out),
+ * so like sessions it has no row-level security. Purged after 90 days.
+ */
+export const errorLog = pgTable(
+  "error_log",
+  {
+    id: id(),
+    day: date().notNull(),
+    kind: text().notNull(),
+    route: text().notNull(),
+    name: text().notNull(),
+    code: text().notNull(),
+    // Next.js prints the same one next to the full error in the server log
+    digest: text().notNull(),
+    count: integer().notNull().default(1),
+    lastAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("error_log_uq").on(t.day, t.kind, t.route, t.name, t.code)],
 )
 
 export const pushDevices = pgTable(
