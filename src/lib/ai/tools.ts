@@ -37,15 +37,18 @@ export async function names(tx: Tx) {
       .where(isNull(categories.archivedAt))
       .orderBy(asc(categories.name)),
     lists: await tx.select({ id: taskLists.id, name: taskLists.name, isInbox: taskLists.isInbox }).from(taskLists).where(isNull(taskLists.archivedAt)),
-    calendars: await tx.select({ id: calendars.id, name: calendars.name }).from(calendars),
+    calendars: await tx.select({ id: calendars.id, name: calendars.name }).from(calendars).orderBy(desc(calendars.isDefault), asc(calendars.createdAt)),
   }
 }
 
 export class ToolError extends Error {}
-const pick = <T extends { name: string }>(rows: T[], name: string, what: string) => {
-  const n = name.trim().toLowerCase()
+const pick = <T extends { name: string }>(rows: T[], name: string | undefined, what: string) => {
+  const n = name?.trim().toLowerCase()
+  const options = `Options: ${rows.map((r) => r.name).join(", ") || "none"}`
+  // every name contains "", so an empty one would match the first row
+  if (!n) throw new ToolError(`Which ${what}? Ask the user, don't guess. ${options}`)
   const hit = rows.find((r) => r.name.toLowerCase() === n) ?? rows.find((r) => r.name.toLowerCase().includes(n))
-  if (!hit) throw new ToolError(`No ${what} called "${name}". Options: ${rows.map((r) => r.name).join(", ") || "none"}`)
+  if (!hit) throw new ToolError(`No ${what} called "${name}". ${options}`)
   return hit
 }
 const fail = (r: { ok: boolean; error?: string }) => {
@@ -253,7 +256,7 @@ export const TOOLS: Record<string, Tool> = {
       labels: z.array(z.string().max(30)).max(10).optional(),
     }),
     propose: async (_tx, a: { title: string; dueDate?: string; dueTime?: string; priority?: number; notes?: string; list?: string; labels?: string[] }, _c, n) => {
-      const list = a.list ? pick(n.lists, a.list, "list") : null
+      const list = a.list !== undefined ? pick(n.lists, a.list, "list") : null
       const input = {
         title: a.title,
         notes: a.notes ?? null,
@@ -344,10 +347,10 @@ export const TOOLS: Record<string, Tool> = {
       startTime: time.optional(),
       endTime: time.optional(),
       location: z.string().max(500).optional(),
-      calendar: z.string().optional(),
+      calendar: z.string().optional().describe("Calendar name; default: the user's default calendar"),
     }),
     propose: async (_tx, a: { title: string; date: string; startTime?: string; endTime?: string; location?: string; calendar?: string }, _c, n) => {
-      const cal = a.calendar ? pick(n.calendars, a.calendar, "calendar") : n.calendars[0]
+      const cal = a.calendar !== undefined ? pick(n.calendars, a.calendar, "calendar") : n.calendars[0]
       if (!cal) throw new ToolError("There is no calendar yet")
       const allDay = !a.startTime
       const start = a.startTime ?? "09:00"
@@ -387,17 +390,17 @@ export const TOOLS: Record<string, Tool> = {
     args: z.object({
       type: z.enum(["expense", "income", "transfer"]),
       amount,
-      account: z.string().describe("Account name (from for transfers)"),
+      account: z.string().optional().describe("Account name (from for transfers); leave out if the user didn't say which"),
       toAccount: z.string().optional().describe("Transfers only"),
       category: z.string().optional().describe("Required for expense and income"),
       date: date.optional(),
       note: z.string().max(500).optional(),
       payee: z.string().max(80).optional(),
     }),
-    propose: async (_tx, a: { type: "expense" | "income" | "transfer"; amount: number; account: string; toAccount?: string; category?: string; date?: string; note?: string; payee?: string }, { today }, n) => {
+    propose: async (_tx, a: { type: "expense" | "income" | "transfer"; amount: number; account?: string; toAccount?: string; category?: string; date?: string; note?: string; payee?: string }, { today }, n) => {
       const w = pick(n.accounts, a.account, "account")
-      const to = a.type === "transfer" ? pick(n.accounts, a.toAccount ?? "", "account") : null
-      const c = a.type === "transfer" ? null : pick(n.categories.filter((x) => x.kind === a.type), a.category ?? "", `${a.type} category`)
+      const to = a.type === "transfer" ? pick(n.accounts, a.toAccount, "account") : null
+      const c = a.type === "transfer" ? null : pick(n.categories.filter((x) => x.kind === a.type), a.category, `${a.type} category`)
       const input = {
         type: a.type,
         amount: a.amount,
@@ -485,13 +488,13 @@ export const TOOLS: Record<string, Tool> = {
       every: z.enum(["week", "month", "year"]),
       count: z.number().int().min(1).max(52).default(1),
       nextDate: date,
-      account: z.string(),
-      toAccount: z.string().optional(),
-      category: z.string().optional(),
+      account: z.string().optional().describe("Account name; leave out if the user didn't say which"),
+      toAccount: z.string().optional().describe("Transfers only"),
+      category: z.string().optional().describe("Default: Subscriptions for expenses, Salary for income"),
     }),
-    propose: async (_tx, a: { kind: "expense" | "income" | "transfer"; name: string; amount: number; every: "week" | "month" | "year"; count: number; nextDate: string; account: string; toAccount?: string; category?: string }, _c, n) => {
+    propose: async (_tx, a: { kind: "expense" | "income" | "transfer"; name: string; amount: number; every: "week" | "month" | "year"; count: number; nextDate: string; account?: string; toAccount?: string; category?: string }, _c, n) => {
       const w = pick(n.accounts, a.account, "account")
-      const to = a.kind === "transfer" ? pick(n.accounts, a.toAccount ?? "", "account") : null
+      const to = a.kind === "transfer" ? pick(n.accounts, a.toAccount, "account") : null
       const c = a.kind === "transfer" ? null : pick(n.categories.filter((x) => x.kind === a.kind), a.category ?? (a.kind === "expense" ? "Subscriptions" : "Salary"), `${a.kind} category`)
       const input = {
         kind: a.kind,
@@ -523,8 +526,8 @@ export const TOOLS: Record<string, Tool> = {
   create_goal: {
     kind: "write",
     description: "Propose a savings goal kept in one account.",
-    args: z.object({ name: z.string().min(1).max(60), targetAmount: amount, account: z.string(), targetDate: date.optional() }),
-    propose: async (_tx, a: { name: string; targetAmount: number; account: string; targetDate?: string }, _c, n) => {
+    args: z.object({ name: z.string().min(1).max(60), targetAmount: amount, account: z.string().optional().describe("Account name; leave out if the user didn't say which"), targetDate: date.optional() }),
+    propose: async (_tx, a: { name: string; targetAmount: number; account?: string; targetDate?: string }, _c, n) => {
       const w = pick(n.accounts, a.account, "account")
       return {
         summary: `New goal “${a.name}” · ${idr(a.targetAmount)}`,
