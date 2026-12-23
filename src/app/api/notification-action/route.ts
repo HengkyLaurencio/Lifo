@@ -5,7 +5,7 @@ import { todayIn } from "@/lib/dates"
 import { remindsAbout } from "@/lib/notify"
 import { readActionRef } from "@/lib/notify-action"
 import { markActive } from "@/lib/send-gate"
-import { openDue, settleCharge } from "@/lib/subscriptions-db"
+import { openDates, settleCharge } from "@/lib/subscriptions-db"
 import { markTaskDone } from "@/lib/todo-db"
 
 const WEEK = 7 * 86_400_000
@@ -39,8 +39,9 @@ export async function POST(req: Request) {
     }
     if (n.sourceType === "subscriptions" && action === "skip") {
       const [sub] = await tx.select().from(subscriptions).where(eq(subscriptions.id, n.sourceId))
-      const due = sub && (await openDue(tx, sub))
-      if (sub && remindsAbout({ day: todayIn(tz, n.scheduledFor), body: n.body }, due, sub.reminderDaysBefore)) done = await settleCharge(tx, ref.userId, tz, sub.id, due, false)
+      const about = { day: todayIn(tz, n.scheduledFor), body: n.body }
+      const due = sub && (await openDates(tx, sub)).find((d) => remindsAbout(about, d, sub.reminderDaysBefore))
+      if (due) done = await settleCharge(tx, ref.userId, tz, sub.id, due, false)
     }
     if (done.ok) await tx.update(notifications).set({ readAt: new Date() }).where(eq(notifications.id, n.id))
     return { ok: done.ok, status: done.ok ? 200 : 409 }

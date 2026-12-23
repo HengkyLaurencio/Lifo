@@ -3,8 +3,8 @@ import { eq } from "drizzle-orm"
 import { afterAll, beforeEach, describe, expect, it } from "vitest"
 import { db, withUser } from "@/db"
 import { categories, subscriptionCharges, subscriptions, transactions, users, userSettings, wallets } from "@/db/schema"
-import { purgeUser } from "./jobs"
-import { settleCharge } from "./subscriptions-db"
+import { purgeUser, runBills } from "./jobs"
+import { resumeFrom, settleCharge } from "./subscriptions-db"
 
 const tz = "Asia/Jakarta"
 let u = ""
@@ -70,5 +70,36 @@ describe("FIN-03: the transaction of a paid bill", () => {
     await setDeleted(paid.id, new Date())
     await withUser(u, (tx) => tx.delete(transactions).where(eq(transactions.id, paid.id)))
     expect((await charges())[1]).toEqual(["2026-11-05", "pending"])
+  })
+})
+
+describe("FIN-15: one unpaid bill doesn't hold back the next ones", () => {
+  const bills = (day: string) => runBills(new Date(`${day}T05:00:00Z`), [u])
+  const next = async () => (await withUser(u, (tx) => tx.select().from(subscriptions)))[0].nextBillingDate
+
+  it("adds every bill that came due, and the next one in its reminder window", async () => {
+    await bills("2026-10-05")
+    expect([await charges(), await next()]).toEqual([[["2026-10-05", "pending"]], "2026-10-05"]) // still due today
+    await bills("2026-12-04")
+    await bills("2026-12-04")
+    expect(await charges()).toEqual([["2026-10-05", "pending"], ["2026-11-05", "pending"], ["2026-12-05", "pending"]])
+    expect(await next()).toBe("2026-12-05")
+  })
+
+  it("lets each one be paid or skipped on its own, without moving the next date again", async () => {
+    await bills("2026-12-04")
+    expect(await pay("2026-11-05", false)).toMatchObject({ ok: true })
+    expect(await pay("2026-10-05")).toMatchObject({ ok: true })
+    expect(await pay("2026-10-05")).toMatchObject({ ok: false })
+    expect(await charges()).toEqual([["2026-10-05", "paid"], ["2026-11-05", "skipped"], ["2026-12-05", "pending"]])
+    expect(await next()).toBe("2026-12-05")
+  })
+
+  it("doesn't bill the time a subscription was paused", async () => {
+    await withUser(u, (tx) => tx.update(subscriptions).set({ status: "paused" }))
+    await bills("2026-12-04")
+    expect(await charges()).toEqual([])
+    await withUser(u, async (tx) => resumeFrom(tx, (await tx.select().from(subscriptions))[0], "2026-12-04", tz))
+    expect(await next()).toBe("2026-12-05")
   })
 })

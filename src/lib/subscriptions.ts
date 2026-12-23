@@ -14,6 +14,17 @@ export function nextBillingDate(date: string, unit: CycleUnit, count: number, an
   return `${year}-${String(month).padStart(2, "0")}-${String(Math.min(anchorDay, last)).padStart(2, "0")}`
 }
 
+/** The billing dates before `today`, and the first one that isn't. */
+export function passedDates(s: { nextBillingDate: string; cycleUnit: CycleUnit; cycleCount: number; billingAnchorDay: number }, today: string) {
+  const passed: string[] = []
+  let next = s.nextBillingDate
+  while (next < today) {
+    passed.push(next)
+    next = nextBillingDate(next, s.cycleUnit, s.cycleCount, s.billingAnchorDay)
+  }
+  return { passed, next }
+}
+
 /**
  * The day of month a monthly item repeats on. An edit that keeps the date keeps the day too:
  * a bill for the 31st that is now due on Feb 28 goes back to the 31st in March.
@@ -35,7 +46,7 @@ export function cycleLabel(unit: CycleUnit, count: number) {
   return `Every ${count} ${unit}s`
 }
 
-/** The bill to show: an older pending charge (its transaction was deleted in Finance) comes before the next date. */
+/** The bill to show: the oldest unpaid one comes before the next date. */
 export function dueOf(nextBillingDate: string, pendingDates: string[]) {
   return pendingDates.filter((d) => d < nextBillingDate).sort()[0] ?? nextBillingDate
 }

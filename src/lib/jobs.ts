@@ -29,6 +29,7 @@ import { formatIDR, nextDayOfMonth } from "./finance"
 import { debtPaid, walletsWithBalance } from "./finance-db"
 import { syncIcsCalendar } from "./ics-sync"
 import { actionRef, pushActions } from "./notify-action"
+import { addDueCharges } from "./subscriptions-db"
 import { recordUsage } from "./usage"
 import { heldUntil, inQuietHours, notificationHref, quietEndsAt, reminderAt, stripMoney, summaryText } from "./notify"
 
@@ -238,11 +239,9 @@ export async function runBills(now = new Date(), only?: string[]) {
       const s = await settingsOf(tx, u.id)
       const tz = s?.timezone ?? "Asia/Jakarta"
       const today = todayIn(tz, now)
-      const subs = await tx.select().from(subscriptions).where(eq(subscriptions.status, "active"))
-      const rows = subs
-        .filter((x) => daysBetween(today, x.nextBillingDate) <= x.reminderDaysBefore)
-        .map((x) => ({ userId: u.id, subscriptionId: x.id, dueDate: x.nextBillingDate, amount: x.amount }))
-      if (rows.length) charges += (await tx.insert(subscriptionCharges).values(rows).onConflictDoNothing().returning({ id: subscriptionCharges.id })).length
+      // locked: "Paid" on another device moves the same dates
+      const subs = await tx.select().from(subscriptions).where(eq(subscriptions.status, "active")).for("update")
+      for (const x of subs) charges += await addDueCharges(tx, x, today, tz)
       await queueMoneyReminders(tx, u.id, today, tz, now)
       // AC-24: a bill still unpaid the day after it was due counts as missed (once: the job runs daily)
       const missed = await tx

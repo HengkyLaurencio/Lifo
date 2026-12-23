@@ -407,13 +407,13 @@ The balance is not stored; it is computed = `opening_balance` + Σ income − Σ
 - Delete a task list → the app moves its tasks to Inbox before the list is deleted.
 - Delete a calendar → its events, exceptions and reminders are deleted; linked notes and tasks remain (`set null`).
 - Wallets or categories already used by transactions are not deleted, only archived (`on delete restrict`).
-- Delete a transaction created from a charge → `subscription_charges.transaction_id` becomes null and the status goes back to `pending` (trigger).
+- Delete a transaction created from a charge → the charge goes back to `pending` (trigger). In Trash the transaction keeps its place on the charge, so restoring it makes the charge `paid` again; deleted for good, `transaction_id` becomes null.
 - Transfers: `to_wallet_id` is required and `category_id` is empty; the reverse for everything else (check constraint).
 
 **Scheduled jobs**
 
 1. **Every minute:** send `notifications` whose `scheduled_for` ≤ now and not yet sent, respecting quiet hours. A gate in Upstash Redis (`src/lib/send-gate.ts`) skips the database while nothing is due and nobody used the app since the last check, so Neon can scale to zero; without Redis the job always runs.
-2. **Every day at 12:05 AM per time zone:** create `subscription_charges` for bills entering the reminder window, schedule their notifications; mark overdue charges.
+2. **Every day at 12:05 AM per time zone:** create `subscription_charges` for bills entering the reminder window and for every one that passed unpaid, move `next_billing_date` past today, schedule their notifications; mark overdue charges.
 3. **Every day at 3:00 AM:** permanently delete data in Trash > 30 days and accounts whose deletion was requested > 30 days ago.
 
 **Implementation notes**

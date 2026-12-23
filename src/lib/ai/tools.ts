@@ -404,11 +404,11 @@ export const TOOLS: Record<string, Tool> = {
   },
   list_recurring: {
     kind: "read",
-    description: "Bills, subscriptions, regular income and regular transfers with their next date.",
+    description: "Bills, subscriptions, regular income and regular transfers with their next date, and the dates of bills still unpaid.",
     args: z.object({}),
     run: async (tx) =>
       tx
-        .select({ id: subscriptions.id, name: subscriptions.name, kind: subscriptions.kind, amount: subscriptions.amount, every: subscriptions.cycleUnit, count: subscriptions.cycleCount, nextDate: subscriptions.nextBillingDate, status: subscriptions.status })
+        .select({ id: subscriptions.id, name: subscriptions.name, kind: subscriptions.kind, amount: subscriptions.amount, every: subscriptions.cycleUnit, count: subscriptions.cycleCount, nextDate: subscriptions.nextBillingDate, status: subscriptions.status, unpaid: sql<string[]>`array(select c.due_date::text from subscription_charges c where c.subscription_id = "subscriptions"."id" and c.status = 'pending' order by 1)` })
         .from(subscriptions)
         .orderBy(asc(subscriptions.nextBillingDate)),
   },
