@@ -27,7 +27,7 @@ The base module every other module uses: user identity, preferences (theme, time
 | AC-11 | PWA push | Register the device for web push | P0 |
 | AC-12 | Devices & sessions | List of signed-in devices and registered biometrics; sign out a device or revoke biometrics remotely | P0 |
 | AC-13 | Global search | A search button in the top nav (phones: in the header) on every page opens the command palette (AC-19); search across modules, results grouped by module | P0 |
-| AC-14 | Data export | Download all data as JSON + CSV per module (asks for the PIN) | P0 |
+| AC-14 | Data export | Download all data as JSON + CSV per module, with photos as files (asks for the PIN) | P0 |
 | AC-15 | Delete account | Confirm with the PIN + a fresh Google sign-in; data is permanently deleted within 30 days | P0 |
 | AC-16 | Weekly goal | Percent goal of tasks done (default 80%) for the Today card | P1 |
 | AC-17 | Hide balance | The balance is masked by default until tapped | P1 |
