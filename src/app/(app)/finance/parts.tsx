@@ -63,7 +63,7 @@ export function Donut({ rows, label }: { rows: { name: string; amount: number }[
                 cy="50"
                 r={R}
                 fill="none"
-                stroke={s.name === "Other" && segments.length === 4 ? DONUT_COLORS[3] : DONUT_COLORS[i]}
+                stroke={DONUT_COLORS[i]}
                 strokeWidth="14"
                 strokeDasharray={`${Math.max(len - gap, 0.1)} ${C}`}
                 strokeDashoffset={-starts[i]}
@@ -81,7 +81,7 @@ export function Donut({ rows, label }: { rows: { name: string; amount: number }[
           <li key={s.name} className="flex items-center gap-2">
             <i
               className="size-2.5 flex-none rounded-[3px]"
-              style={{ background: s.name === "Other" && segments.length === 4 ? DONUT_COLORS[3] : DONUT_COLORS[i] }}
+              style={{ background: DONUT_COLORS[i] }}
             />
             <span className="truncate">{s.name}</span>
             <b className="ml-auto font-bold tabular-nums">{s.pct}%</b>

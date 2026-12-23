@@ -5,7 +5,7 @@ import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { buttonVariants } from "@/components/ui/button"
 import { withUser } from "@/db"
 import { addDays, todayIn, weekday } from "@/lib/dates"
-import { addMonths, formatIDR, formatMonth, monthEnd, monthOf } from "@/lib/finance"
+import { addMonths, formatIDR, formatMonth, monthEnd, monthOf, monthParam } from "@/lib/finance"
 import { periodTotals, spendingBetween, spendingBy } from "@/lib/finance-db"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
@@ -35,7 +35,7 @@ export default async function ReportPage({ searchParams }: PageProps<"/finance/r
   const sp = await searchParams
   const today = todayIn(timezone)
   const period: Period = PERIODS.find(([p]) => p === sp.period)?.[0] ?? "month"
-  const month = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) ? `${sp.month}-01` : monthOf(today)
+  const month = monthParam(sp.month, monthOf(today))
   const key = (m: string) => m.slice(0, 7)
   // [from, to, title, previous link, next link]
   let from: string, to: string, title: string, prev: string | null, next: string | null

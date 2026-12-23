@@ -68,6 +68,7 @@ export default async function FinancePage({ searchParams }: PageProps<"/finance"
   const target = data.goals.reduce((n, g) => n + g.target, 0)
   const saved = data.goals.reduce((n, g) => n + Math.min(Math.max(g.saved, 0), g.target), 0) // money past one target doesn't fill another
   const active = data.wallets.filter((w) => !w.archivedAt).length
+  const archived = data.wallets.length - active
   const wallets = data.wallets.map((w) => ({
     id: w.id,
     name: w.name,
@@ -101,6 +102,7 @@ export default async function FinancePage({ searchParams }: PageProps<"/finance"
             </p>
             <p className="text-[13px] leading-[18px] text-on-inverse-muted">
               Across {active} {active === 1 ? "account" : "accounts"}
+              {archived > 0 && ` and ${archived} archived`}
             </p>
           </section>
           <section aria-label="Summary" className="grid grid-cols-2 gap-4 lg:grid-cols-3">

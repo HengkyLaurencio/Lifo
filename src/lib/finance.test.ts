@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { addMonths, amountValue, budgetLines, goalAccountLocked, reportLines, settlementChange, statementPeriod, typeAmount, budgetProgress, crossedThreshold, donutSegments, formatIDR, formatIDRCompact, evalAmount, groupDigits, netWorth, monthEnd, monthOf, parseAmount } from "./finance"
+import { addMonths, amountValue, budgetLines, goalAccountLocked, reportLines, settlementChange, statementPeriod, typeAmount, budgetProgress, crossedThreshold, donutSegments, formatIDR, formatIDRCompact, evalAmount, groupDigits, netWorth, monthEnd, monthOf, monthParam, parseAmount } from "./finance"
 
 describe("money", () => {
   it("formats rupiah", () => {
@@ -53,7 +53,24 @@ describe("donutSegments", () => {
     ])
     expect(segments.reduce((s, x) => s + x.pct, 0)).toBe(100)
   })
+  it("has one Other, also when a category has that name (FIN-17)", () => {
+    const { segments } = donutSegments([
+      { name: "Other", amount: 500 },
+      { name: "Food", amount: 300 },
+      { name: "Bills", amount: 100 },
+      { name: "Fun", amount: 60 },
+      { name: "Pets", amount: 40 },
+    ])
+    expect(segments.map((s) => [s.name, s.amount])).toEqual([["Food", 300], ["Bills", 100], ["Fun", 60], ["Other", 540]])
+  })
   it("is empty without spending", () => expect(donutSegments([]).segments).toEqual([]))
+})
+
+describe("monthParam (FIN-17)", () => {
+  it("falls back for a month that doesn't exist", () => {
+    expect(monthParam("2026-12", "2026-01-01")).toBe("2026-12-01")
+    for (const v of ["2026-13", "2026-00", "2026-1", undefined, ["2026-12"]]) expect(monthParam(v, "2026-01-01")).toBe("2026-01-01")
+  })
 })
 
 describe("budgetProgress", () => {

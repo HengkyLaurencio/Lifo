@@ -624,7 +624,7 @@ export function TransactionRow({ tx, today, onOpen }: { tx: TxView; today: strin
   const swipe = useSwipe()
   const fresh = useJustAdded(tx.id)
   const transfer = tx.type === "transfer"
-  const title = tx.note || (transfer ? "Transfer" : tx.categoryName)
+  const title = txTitle(tx)
   const meta = transfer ? `${tx.walletName} → ${tx.toWalletName}` : `${tx.splits?.map((p) => p.name).join(", ") ?? tx.categoryName} · ${tx.walletName}`
   const duplicate = () =>
     run(

@@ -112,6 +112,9 @@ export function amountValue(text: string): number | null {
   return s.replace(/[.,]\d{1,2}$/, "").replace(/\D/g, "").length >= 4 ? evalAmount(s) : null
 }
 
+/** `?month=YYYY-MM` as the first day of that month; `fallback` when it isn't a real month. */
+export const monthParam = (v: unknown, fallback: string) => (typeof v === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? `${v}-01` : fallback)
+
 export function monthOf(date: string) {
   return date.slice(0, 7) + "-01"
 }
@@ -139,7 +142,9 @@ export function donutSegments(rows: { name: string; amount: number }[]) {
   const sorted = rows.filter((r) => r.amount > 0).sort((a, b) => b.amount - a.amount)
   const total = sorted.reduce((s, r) => s + r.amount, 0)
   if (!total) return { total: 0, segments: [] }
-  const top = sorted.length > 4 ? [...sorted.slice(0, 3), { name: "Other", amount: sorted.slice(3).reduce((s, r) => s + r.amount, 0) }] : sorted
+  // the user's own "Other" category joins the rest, so the name shows once
+  const named = sorted.filter((r) => r.name !== "Other").slice(0, 3)
+  const top = sorted.length > 4 ? [...named, { name: "Other", amount: total - named.reduce((s, r) => s + r.amount, 0) }] : sorted
   const pcts = top.map((r) => Math.round((r.amount / total) * 100))
   pcts[0] += 100 - pcts.reduce((s, p) => s + p, 0) // rounding remainder goes to the largest
   return { total, segments: top.map((r, i) => ({ ...r, pct: pcts[i] })) }

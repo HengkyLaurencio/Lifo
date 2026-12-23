@@ -9,7 +9,7 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { withUser } from "@/db"
 import { categories, payees, transactions, wallets } from "@/db/schema"
 import { addDays, todayIn, weekday } from "@/lib/dates"
-import { formatIDRCompact, formatMonth, monthEnd, monthOf } from "@/lib/finance"
+import { formatIDRCompact, formatMonth, monthEnd, monthOf, monthParam } from "@/lib/finance"
 import { dailyTotals, formOptions, inCategory, transactionRows } from "@/lib/finance-db"
 import { cn } from "@/lib/utils"
 import { requireUnlocked } from "@/lib/session"
@@ -25,7 +25,8 @@ export const instant = false
 
 export const metadata: Metadata = { title: "Transactions · Lifo" }
 
-const LIMIT = 300
+const PAGE = 300
+const MOST = 6000 // shortcut: older ones need a filter; add real paging when a list gets this long
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "")
 const uuid = (v: unknown) => (/^[0-9a-f-]{36}$/i.test(str(v)) ? str(v) : "")
 const date = (v: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(str(v)) && !Number.isNaN(Date.parse(str(v))) ? str(v) : "")
@@ -48,7 +49,8 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
     to: date(sp.to),
   }
   const calendar = sp.view === "calendar"
-  const month = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) ? `${sp.month}-01` : monthOf(today)
+  const limit = Math.min(Math.max(PAGE, Math.trunc(Number(sp.show)) || 0), MOST)
+  const month = monthParam(sp.month, monthOf(today))
   const like = `%${f.q.replace(/[\\%_]/g, (c) => "\\" + c)}%`
   const where: SQL | undefined = and(
     f.wallet ? or(eq(transactions.walletId, f.wallet), eq(transactions.toWalletId, f.wallet)) : undefined,
@@ -66,7 +68,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
     if (t) redirect(`/finance/transactions?from=${t.day}&to=${t.day}&open=${item}`)
   }
   const data = await withUser(userId, async (tx) => ({
-    rows: calendar ? [] : await transactionRows(tx, where, LIMIT),
+    rows: calendar ? [] : await transactionRows(tx, where, limit),
     days: calendar ? await dailyTotals(tx, month) : {},
     options: await formOptions(tx),
     allWallets: await tx.select({ id: wallets.id, name: wallets.name }).from(wallets).orderBy(asc(wallets.position)),
@@ -81,6 +83,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
     return g
   }, [])
   const filtered = Object.values(f).some(Boolean)
+  const older = `/finance/transactions?${new URLSearchParams([...Object.entries(f).flatMap(([k, v]) => (v ? [[k, v]] : [])), ["show", String(limit + PAGE)]])}`
 
   return (
     <>
@@ -195,10 +198,14 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
       ) : (
         <div className="flex flex-col gap-4">
           <TransactionList groups={groups} options={data.options} today={today} />
-          {data.rows.length === LIMIT && (
-            // shortcut: shows the newest 300 only; add paging when someone needs older history without filters
-            <p className="text-center text-[13px] text-ink-muted">Showing the latest {LIMIT}. Narrow the dates to see older ones.</p>
-          )}
+          {data.rows.length === limit &&
+            (limit < MOST ? (
+              <Link href={older} scroll={false} className={cn(buttonVariants({ variant: "ghost" }), "self-center")}>
+                Show older
+              </Link>
+            ) : (
+              <p className="text-center text-[13px] text-ink-muted">Showing the latest {limit}. Narrow the dates to see older ones.</p>
+            ))}
         </div>
       )}
       </>
