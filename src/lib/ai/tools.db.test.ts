@@ -2,7 +2,7 @@
 import { count, eq } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { db, withUser } from "@/db"
-import { aiActions, categories, notes, transactions, users, wallets } from "@/db/schema"
+import { aiActions, categories, notes, subscriptionCharges, subscriptions, transactions, users, wallets } from "@/db/schema"
 
 vi.mock("server-only", () => ({}))
 const { declarations, names, runTool, TOOLS } = await import("./tools")
@@ -42,6 +42,22 @@ describe("runTool", () => {
     expect(r).toMatchObject({ proposal: { summary: "Expense · IDR 25,000", lines: ["Food · GoPay", "2026-12-09"] } })
     const [n] = await withUser(u, (tx) => tx.select({ n: count() }).from(transactions))
     expect(n.n).toBe(0)
+  })
+
+  it("lists recurring items with their unpaid dates", async () => {
+    const r = await withUser(u, async (tx) => {
+      const [w] = await tx.select().from(wallets)
+      const [c] = await tx.select().from(categories)
+      const [s] = await tx
+        .insert(subscriptions)
+        .values({ userId: u, name: "Rent", amount: 900_000, cycleUnit: "month", nextBillingDate: "2027-01-05", billingAnchorDay: 5, walletId: w.id, categoryId: c.id })
+        .returning()
+      await tx.insert(subscriptionCharges).values(["2026-12-05", "2026-11-05"].map((dueDate) => ({ userId: u, subscriptionId: s.id, dueDate, amount: s.amount })))
+      const r = await runTool(tx, "list_recurring", {}, ctx(), await names(tx))
+      await tx.delete(subscriptions)
+      return r
+    })
+    expect(JSON.parse(JSON.stringify(r))).toMatchObject({ result: [{ name: "Rent", nextDate: "2027-01-05", unpaid: ["2026-11-05", "2026-12-05"] }] })
   })
 
   it("reports unknown names and bad arguments back to the model", async () => {
