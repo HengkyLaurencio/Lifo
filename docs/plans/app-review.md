@@ -9,10 +9,15 @@ Reviewed December 23, 2026, on `main` at `4efcd24`. Line numbers refer to that c
 | P0 | FIN-01 | |
 | P1 | FIN-02, FIN-05, FIN-06, NTF-01, NTF-02, NTF-03, OFF-01, OFF-02, OFF-03, OFF-04, OFF-05, SEC-01, SEC-02, SEC-03, SEC-06, QLT-02, QLT-04 | FIN-03 (migration), FIN-04 (which debts count), QLT-01 (service or own log) |
 | P2 | FIN-07, FIN-08, FIN-09, FIN-10, FIN-11, FIN-12, FIN-13, FIN-14, FIN-16, NTF-04, NTF-05, NTF-06, NTF-07, OFF-06, OFF-08, SEC-04, SEC-05, TDO-01, TDO-02, TDO-03, TDO-04, AGD-03, AGD-04, AGD-05, AGD-06, NOT-02, SRC-01, AI-1, AI-2, AI-3, AI-4, PRF-01, PRF-02, PRF-03, PRF-04, PRF-05, PRF-07, QLT-03 | AGD-01 (migration), FIN-15 (which charge comes next), UX-01 (remove the button on phones) |
+| P3 | FIN-17, NTF-08, OFF-07, SEC-07, TDO-05, AGD-02, NOT-01, SRC-02, AI-5, PRF-06, UX-02, UX-03, UX-04, QLT-05, QLT-06 except the screenshots | QLT-06 screenshots (need a signed-in app) |
+
+SEC-03 has one part left: tying push devices to sessions needs a migration.
 
 **Suspected findings that were checked**
 
 - OFF-08, second part: true. A restarted service worker fetched all 8 offline pages again (16 requests instead of 8 in the test).
+- Erasing an account that has tasks: a real bug by reading the schema. `tasks.list_id` is `on delete restrict`, so the cascade from `users` stops at the task lists. Tasks are now deleted first. The database test for it is written but not run.
+- Saving twice with Ctrl+Enter: the handler had no guard, so holding the keys could save again. A save in progress now blocks the next one. Not reproduced in a browser.
 - PRF-07: the size part is fixed. The Vercel limit itself was not reproduced; the export is now streamed, so it no longer depends on it.
 
 **Performance, before and after**
@@ -279,8 +284,8 @@ Correct money, no lost data, no privacy gaps.
 | Push on real phones, biometrics, installing the PWA, iOS keyboard behavior | They need real devices. | A short manual test after Phase 1. |
 | Real Gemini replies, Google sign-in and a real calendar import | They need personal accounts and keys. | Manual tests. |
 | Production settings on Vercel, Neon, Upstash and cron-job.org | They are outside the repository. | Access, or a checklist to go through together. |
-| Deleting an account that has tasks and lists | The purge test user has no tasks: `src/lib/jobs.db.test.ts:122-128`. It probably works. | Add tasks to that test. |
-| Saving twice with Ctrl+Enter | Suspected from reading, not reproduced: `finance/finance-client.tsx:365-371`. | A browser test. |
+| Deleting an account that has tasks and lists | The purge test user has no tasks: `src/lib/jobs.db.test.ts:122-128`. Fixed from reading the schema, see Fix progress. | Run the database tests. |
+| Saving twice with Ctrl+Enter | Guarded now, not reproduced: `finance/finance-client.tsx:365-371`. | A browser test. |
 
 ---
 
