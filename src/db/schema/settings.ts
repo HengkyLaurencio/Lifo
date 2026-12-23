@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm"
 import { boolean, char, check, index, jsonb, pgTable, smallint, text, time, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core"
 import { id, ownerPolicy, timestamps } from "./_common"
-import { users } from "./auth"
+import { sessions, users } from "./auth"
 
 const userId = () =>
   uuid()
@@ -81,6 +81,8 @@ export const pushDevices = pgTable(
   {
     id: id(),
     userId: userId(),
+    // SEC-03: signing the device out, here or from another one, ends its push. Null: registered before this column
+    sessionId: uuid().references(() => sessions.id, { onDelete: "cascade" }),
     endpoint: text().notNull().unique(),
     p256dh: text().notNull(),
     authKey: text().notNull(),
