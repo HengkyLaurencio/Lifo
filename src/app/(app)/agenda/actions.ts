@@ -81,14 +81,16 @@ function parse(input: EventInput) {
 }
 
 /** AG-01/05/07 */
-export async function createEvent(input: EventInput): Promise<Result & { id?: string }> {
+export async function createEvent(input: EventInput, clientId?: string): Promise<Result & { id?: string }> {
   const { userId, tz } = await context()
   const v = parse(input)
   if (!v.data) return v
   const row = toRow(v.data, tz)
+  const id = z.uuid().safeParse(clientId).data
   return withUser(userId, async (tx) => {
     if (!(await ownCalendar(tx, row.calendarId))) return { ok: false, error: "Calendar not found" }
-    const [e] = await tx.insert(events).values({ userId, ...row }).returning({ id: events.id })
+    const [e] = await tx.insert(events).values({ id, userId, ...row }).onConflictDoNothing().returning({ id: events.id })
+    if (!e) return { ok: true, id } // sent twice
     await setReminders(tx, userId, e.id, v.data.reminders)
     await syncEventReminders(tx, e.id, tz)
     refresh()

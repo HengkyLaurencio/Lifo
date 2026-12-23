@@ -18,7 +18,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from 
 import type { AiParse } from "@/lib/ai/parse"
 import { addDays, formatDue, formatTime } from "@/lib/dates"
 import { formatIDR } from "@/lib/finance"
-import { NOTE_DRAFT } from "@/lib/offline"
+import { NOTE_DRAFT, OFFLINE_SAVED, orQueue } from "@/lib/offline"
 import { type Detected, detectKind, type Kind, pickAccount, pickCategory, withAi } from "@/lib/universal-input"
 import { cn } from "@/lib/utils"
 import { AssistantChat, EventSheet, TransactionSheet } from "./lazy-forms"
@@ -204,31 +204,33 @@ export function QuickAdd({ variant }: { variant: "nav" | "bar" }) {
     start(async () => {
       try {
         const dd = data ?? (await quickAddData())
-        let done: { ok: boolean; error?: string; message: string; undo: () => Promise<unknown> }
+        let done: { ok: boolean; error?: string; queued?: true; message: string; undo: () => Promise<unknown> }
         if (d.kind === "task") {
-          const id = crypto.randomUUID()
+          let id = ""
+          const input = { title: d.title.slice(0, 500), notes: null, dueDate: d.date, dueTime: d.time, priority: 0, listId: null, reminderMinutes: null, recurrenceRule: null, labels: [], subtasks: [] }
           const r = d.parsed
-            ? await createTask({ title: d.title.slice(0, 500), notes: null, dueDate: d.date, dueTime: d.time, priority: 0, listId: null, reminderMinutes: null, recurrenceRule: null, labels: [], subtasks: [] }, id)
-            : await quickAddTask(d.rest, null, "today", { id, at: Date.now() })
+            ? await orQueue({ kind: "task-full", input }, (i) => createTask(input, (id = i)))
+            : await orQueue({ kind: "task", text: d.rest, listId: null, day: "today" }, (i, at) => quickAddTask(d.rest, null, "today", { id: (id = i), at }))
           done = { ...r, message: `Task added for ${dayWord(d.date ?? dd.today, dd.today)}`, undo: () => setTaskDeleted(id, true) }
         } else if (d.kind === "transaction") {
           const { wallet, category } = txTarget(d, dd)
           if (!wallet || !category) return openForm("transaction", line)
-          const id = crypto.randomUUID()
-          const type = d.income ? "income" : "expense"
-          const r = await createTransaction(
-            { type, amount: d.amount!, walletId: wallet.id, toWalletId: null, categoryId: category.id, occurredOn: d.date ?? dd.today, note: d.rest.slice(0, 500) },
-            id,
-          )
+          let id = ""
+          const type = d.income ? ("income" as const) : ("expense" as const)
+          const input = { type, amount: d.amount!, walletId: wallet.id, toWalletId: null, categoryId: category.id, occurredOn: d.date ?? dd.today, note: d.rest.slice(0, 500) }
+          const r = await orQueue({ kind: "transaction", input }, (i) => createTransaction(input, (id = i)))
           done = { ...r, message: `${d.income ? "Income" : "Expense"} logged · ${formatIDR(d.amount!)}`, undo: () => setTransactionDeleted(id, true) }
         } else {
           const last = lastUsed("calendar")
           const calendarId = dd.calendars.find((c) => c.id === last)?.id ?? dd.event.calendarId
-          const r = await createEvent({ ...dd.event, calendarId, title: d.title.slice(0, 500), startDate: d.date!, startTime: d.time!, ...endOf(d.date!, d.time!) })
-          done = { ...r, message: `Event added · ${eventWhen(d.date!, d.time!)}`, undo: async () => r.id && deleteEvent(r.id, "all", null) }
+          const id = crypto.randomUUID()
+          const send = () => createEvent({ ...dd.event, calendarId, title: d.title.slice(0, 500), startDate: d.date!, startTime: d.time!, ...endOf(d.date!, d.time!) }, id)
+          const r = await send().catch(send) // events aren't queued; once more with the same id finds one whose answer got lost
+          done = { ...r, message: `Event added · ${eventWhen(d.date!, d.time!)}`, undo: () => deleteEvent(id, "all", null) }
         }
         if (!done.ok) return void toast.error(done.error ?? "Something went wrong")
-        toast.success(done.message, { duration: 5000, action: { label: "Undo", onClick: () => undoAction(done.undo) } })
+        if (done.queued) toast(OFFLINE_SAVED)
+        else toast.success(done.message, { duration: 5000, action: { label: "Undo", onClick: () => undoAction(done.undo) } })
         saved(d.kind)
         close()
       } catch {
