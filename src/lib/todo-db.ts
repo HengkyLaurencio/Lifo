@@ -40,27 +40,34 @@ export async function labelNames(tx: Tx) {
   return (await tx.select({ name: labels.name }).from(labels).orderBy(sql`lower(${labels.name})`)).map((l) => l.name)
 }
 
-/** TD-08: one pending reminder per task, rescheduled whenever the task changes. */
-export async function syncReminder(tx: Tx, t: Task, tz: string) {
-  await tx
-    .delete(notifications)
-    .where(and(eq(notifications.sourceType, "tasks"), eq(notifications.sourceId, t.id), isNull(notifications.sentAt)))
-  if (t.status !== "open" || t.deletedAt || !t.dueDate || !t.dueTime || t.reminderMinutes == null) return
-  const at = new Date(zonedToUtc(t.dueDate, t.dueTime, tz).getTime() - t.reminderMinutes * 60_000)
-  if (at.getTime() <= Date.now()) return
-  await tx
-    .insert(notifications)
-    .values({
+/** TD-08: one pending reminder per task, rescheduled whenever the task changes. Two statements for any number of tasks. */
+export async function syncReminders(tx: Tx, changed: Task[], tz: string) {
+  if (!changed.length) return
+  await tx.delete(notifications).where(
+    and(
+      eq(notifications.sourceType, "tasks"),
+      inArray(notifications.sourceId, changed.map((t) => t.id)),
+      isNull(notifications.sentAt),
+    ),
+  )
+  const rows = changed.flatMap((t) => {
+    if (t.status !== "open" || t.deletedAt || !t.dueDate || !t.dueTime || t.reminderMinutes == null) return []
+    const at = new Date(zonedToUtc(t.dueDate, t.dueTime, tz).getTime() - t.reminderMinutes * 60_000)
+    if (at.getTime() <= Date.now()) return []
+    return {
       userId: t.userId,
-      type: "task",
+      type: "task" as const,
       sourceType: "tasks",
       sourceId: t.id,
       title: t.title,
       body: `Due ${formatDue(t.dueDate, t.dueTime, todayIn(tz, at))}`,
       scheduledFor: at,
-    })
-    .onConflictDoNothing()
+    }
+  })
+  if (rows.length) await tx.insert(notifications).values(rows).onConflictDoNothing()
 }
+
+export const syncReminder = (tx: Tx, t: Task, tz: string) => syncReminders(tx, [t], tz)
 
 export async function nextPosition(tx: Tx, listId: string) {
   const [r] = await tx
@@ -204,3 +211,26 @@ export async function markTaskDone(tx: Tx, userId: string, tz: string, id: strin
   }
 }
 
+/** TD-20: many tasks at once. Only repeating ones need their own steps (the next occurrence). Returns how many were found. */
+export async function markTasksDone(tx: Tx, userId: string, tz: string, ids: string[], done: boolean) {
+  const rows = await tx
+    .select({ id: tasks.id, status: tasks.status, repeats: sql<boolean>`${tasks.recurrenceRule} is not null and ${tasks.dueDate} is not null` })
+    .from(tasks)
+    .where(and(inArray(tasks.id, ids), isNull(tasks.deletedAt)))
+    .orderBy(asc(tasks.dueDate), asc(tasks.id))
+    .for("update")
+  const target = done ? "done" : "open"
+  const plain = rows.filter((r) => !r.repeats && r.status !== target).map((r) => r.id)
+  if (plain.length)
+    await syncReminders(
+      tx,
+      await tx
+        .update(tasks)
+        .set({ status: target, completedAt: done ? sql`now()` : null })
+        .where(inArray(tasks.id, plain))
+        .returning(),
+      tz,
+    )
+  for (const r of rows) if (r.repeats) await markTaskDone(tx, userId, tz, r.id, done)
+  return rows.length
+}
