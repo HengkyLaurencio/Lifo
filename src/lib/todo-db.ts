@@ -6,7 +6,7 @@ import { labels, notifications, taskLabels, taskLists, tasks } from "@/db/schema
 import { addDays, formatDue, todayIn, zonedToUtc } from "./dates"
 import { labelIds } from "./labels-db"
 import { parseQuickAdd } from "./quick-add"
-import { buildTaskRule, nextDue } from "./todo"
+import { buildTaskRule, copySubtasks, nextDue } from "./todo"
 
 type Task = typeof tasks.$inferSelect
 
@@ -180,9 +180,16 @@ export async function markTaskDone(tx: Tx, userId: string, tz: string, id: strin
             .returning()
           const own = await tx.select({ labelId: taskLabels.labelId }).from(taskLabels).where(eq(taskLabels.taskId, t.id))
           if (own.length) await tx.insert(taskLabels).values(own.map((l) => ({ taskId: n.id, labelId: l.labelId })))
+          const subtasks = await tx
+            .select({ title: tasks.title, notes: tasks.notes, priority: tasks.priority })
+            .from(tasks)
+            .where(and(eq(tasks.parentTaskId, t.id), isNull(tasks.deletedAt)))
+            .orderBy(asc(tasks.position))
+          if (subtasks.length) await tx.insert(tasks).values(copySubtasks(subtasks, n))
           await syncReminder(tx, n, tz)
         }
       } else {
+        // its copied subtasks go with it (parent_task_id cascades)
         const gone = await tx
           .delete(tasks)
           .where(and(next, gte(tasks.createdAt, finished)))

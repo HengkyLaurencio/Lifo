@@ -59,6 +59,22 @@ export function nextDue(rule: string, dueDate: string, finished = dueDate): stri
   return addDays(dueDate, (Math.floor(daysBetween(dueDate, after) / step) + 1) * step)
 }
 
+/** TDO-03: a checklist starts over with the next occurrence: the same subtasks in the same order, not done. */
+export function copySubtasks(
+  subtasks: { title: string; notes: string | null; priority: number }[],
+  next: { id: string; userId: string; listId: string; position: number },
+) {
+  return subtasks.map(({ title, notes, priority }, i) => ({
+    userId: next.userId,
+    listId: next.listId,
+    parentTaskId: next.id,
+    title,
+    notes,
+    priority,
+    position: next.position + 1 + i,
+  }))
+}
+
 export function repeatLabel(rule: string | null, dueDate: string | null) {
   const { repeat, days, interval } = parseTaskRule(rule, dueDate)
   if (repeat === "none") return null
