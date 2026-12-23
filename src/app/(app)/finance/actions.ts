@@ -9,7 +9,7 @@ import { addMonths, CATEGORY_ICONS, WALLET_TYPES } from "@/lib/finance"
 import { requireUnlocked } from "@/lib/session"
 import { firstIssue } from "@/lib/result"
 import { unseenRows } from "@/lib/statement"
-import { ownCategory, ownWallet, upsertPayee, withBudgetAlert } from "@/lib/finance-db"
+import { categoryInUse, ownCategory, ownWallet, upsertPayee, withBudgetAlert } from "@/lib/finance-db"
 
 type Result = { ok: true } | { ok: false; error: string; field?: string }
 
@@ -282,13 +282,7 @@ export async function deleteCategory(id: string): Promise<Result> {
     const [c] = await tx.select().from(categories).where(eq(categories.id, id))
     if (!c) return { ok: false, error: "Category not found" }
     if (c.isSystem) return { ok: false, error: "This category is built in" }
-    const [used] = await tx
-      .select({ id: transactions.id })
-      .from(transactions)
-      .where(eq(transactions.categoryId, id))
-      .union(tx.select({ id: budgets.id }).from(budgets).where(eq(budgets.categoryId, id)))
-      .limit(1)
-    if (used) return { ok: false, error: "This category is in use; archive it instead" }
+    if (await categoryInUse(tx, id)) return { ok: false, error: "This category is in use; archive it instead" }
     await tx.delete(categories).where(eq(categories.id, id))
     refresh()
     return { ok: true }

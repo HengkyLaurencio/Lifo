@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { db, withUser } from "@/db"
 import { budgets, categories, notifications, subscriptions, transactionSplits, transactions, users, wallets } from "@/db/schema"
-import { netWorthTrend, spendingByCategory, spendingByMonth, spentInCategory, walletsWithBalance, withBudgetAlert } from "./finance-db"
+import { categoryInUse, netWorthTrend, spendingByCategory, spendingByMonth, spentInCategory, walletsWithBalance, withBudgetAlert } from "./finance-db"
 
 let u = ""
 const ids = { cash: "", bank: "", food: "", salary: "" }
@@ -154,5 +154,25 @@ describe("SB-01 recurring kinds", () => {
       withUser(u, (tx) => tx.insert(subscriptions).values({ ...base, kind: "transfer", walletId: ids.cash, toWalletId: ids.cash })),
     ).rejects.toThrow()
     await expect(withUser(u, (tx) => tx.insert(subscriptions).values({ ...base, kind: "income", walletId: ids.cash }))).rejects.toThrow()
+  })
+})
+
+describe("deleting a category (FIN-10)", () => {
+  it("is refused while only a split part or a bill uses it", async () => {
+    await withUser(u, async (tx) => {
+      const [part, bill, unused] = await tx
+        .insert(categories)
+        .values(["Only in a split", "Only in a bill", "Unused"].map((name) => ({ userId: u, name, kind: "expense" as const })))
+        .returning({ id: categories.id })
+      const [t] = await tx
+        .insert(transactions)
+        .values({ userId: u, walletId: ids.cash, type: "expense", amount: 20_000, categoryId: ids.food, occurredOn: "2027-03-01" })
+        .returning({ id: transactions.id })
+      await tx.insert(transactionSplits).values([ids.food, part.id].map((categoryId) => ({ userId: u, transactionId: t.id, categoryId, amount: 10_000 })))
+      await tx.insert(subscriptions).values({ userId: u, name: "Rent", amount: 1, cycleUnit: "month", billingAnchorDay: 1, nextBillingDate: "2027-03-01", walletId: ids.cash, categoryId: bill.id })
+      expect(await categoryInUse(tx, part.id)).toBe(true)
+      expect(await categoryInUse(tx, bill.id)).toBe(true)
+      expect(await categoryInUse(tx, unused.id)).toBe(false)
+    })
   })
 })

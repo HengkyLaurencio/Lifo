@@ -100,7 +100,7 @@ Every recurring money movement: bills (Spotify, Netflix, rent, internet), recurr
 - Amounts are stored as whole rupiah integers (`bigint`), always positive; the direction comes from `type` (`income`, `expense`, `transfer`).
 - Expenses are shown with a − sign in the normal text color; red is only for an exceeded budget and negative balances.
 - Budgets are computed from `expense` transactions (or split parts) with the same category in the same calendar month; transfers are not counted.
-- A category that has been used cannot be deleted, only archived.
+- A category that has been used (by a transaction, split part, budget or recurring item) cannot be deleted, only archived.
 - An account balance may be negative (e.g. a credit card), shown in red.
 - Credit card: the statement balance = expenses − payments between the last two statement days; paying the card is a transfer from another account.
 - Recurring items: each date becomes one `subscription_charges` row with status `pending`, created when it enters the reminder window. The next date is computed from the charge date, not the confirmation date; a charge on the 31st falls on the last day of shorter months. A `pending` charge more than 3 days past is "Overdue" (red chip) and can still be confirmed. Paused or cancelled items are not in the total and create no new charges. A transaction from a charge is linked to it; deleting the transaction returns the charge to `pending`.

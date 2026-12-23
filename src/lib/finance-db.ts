@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, getTableColumns, gte, isNull, lte, sql, type SQL } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 import type { Tx } from "@/db"
-import { budgets, categories, notifications, payees, transactionTemplates, transactions, wallets } from "@/db/schema"
+import { budgets, categories, notifications, payees, subscriptions, transactionSplits, transactionTemplates, transactions, wallets } from "@/db/schema"
 import { addMonths, crossedThreshold, formatMonth, monthEnd, monthOf } from "./finance"
 
 // "wallets"."id" is written out: drizzle renders ${wallets.id} unqualified, which the subquery would bind to t.id
@@ -209,6 +209,19 @@ export async function ownWallet(tx: Tx, id: string) {
 export async function ownCategory(tx: Tx, id: string) {
   const [c] = await tx.select({ kind: categories.kind }).from(categories).where(eq(categories.id, id))
   return c?.kind
+}
+
+/** Anything the database refuses to delete a category under: transactions (also in Trash), split parts, budgets and bills. */
+export async function categoryInUse(tx: Tx, id: string) {
+  const [used] = await tx
+    .select({ id: transactions.id })
+    .from(transactions)
+    .where(eq(transactions.categoryId, id))
+    .union(tx.select({ id: transactionSplits.id }).from(transactionSplits).where(eq(transactionSplits.categoryId, id)))
+    .union(tx.select({ id: budgets.id }).from(budgets).where(eq(budgets.categoryId, id)))
+    .union(tx.select({ id: subscriptions.id }).from(subscriptions).where(eq(subscriptions.categoryId, id)))
+    .limit(1)
+  return !!used
 }
 
 /** FN-17: the payee with this name (any case), created if new; remembers the latest category. */
