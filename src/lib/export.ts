@@ -68,7 +68,9 @@ export function zip(files: { name: string; data: Uint8Array }[], when = new Date
 }
 
 const cell = (v: unknown) => {
-  const s = v == null ? "" : v instanceof Date ? v.toISOString() : typeof v === "object" ? JSON.stringify(v) : String(v)
+  let s = v == null ? "" : v instanceof Date ? v.toISOString() : typeof v === "object" ? JSON.stringify(v) : String(v)
+  // a spreadsheet would run text like "=…" as a formula; the leading ' makes it text
+  if (/^[=+\-@\t\r]/.test(s) && !/^[+-]?\d+(\.\d+)?$/.test(s)) s = `'${s}`
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 

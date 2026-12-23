@@ -39,4 +39,15 @@ describe("export", () => {
     expect(csv).toBe('﻿id,title,at,tags,note\r\n1,"Say ""hi"", then\nleave",2026-12-08T00:00:00.000Z,"[""a""]",\r\n')
     expect(toCsv([])).toBe("﻿")
   })
+  it("keeps text from running as a formula in a spreadsheet, and numbers as numbers (SEC-05)", () => {
+    const row = (v: unknown) => toCsv([{ v }]).split("\r\n")[1]
+    expect(row("=HYPERLINK(1)")).toBe("'=HYPERLINK(1)")
+    expect(row("@SUM(A1)")).toBe("'@SUM(A1)")
+    expect(row("+cmd|x")).toBe("'+cmd|x")
+    expect(row("- milk")).toBe("'- milk")
+    expect(row("\t=1")).toBe("'\t=1")
+    expect(row(-25000)).toBe("-25000")
+    expect(row("-25000")).toBe("-25000")
+    expect(row("Lunch")).toBe("Lunch")
+  })
 })
