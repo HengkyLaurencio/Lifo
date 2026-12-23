@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, getTableColumns, gte, isNotNull, isNull, lt, lte, or, type SQL, sql } from "drizzle-orm"
 import { CrosshairIcon, WalletIcon } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
@@ -71,18 +71,23 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
 
   // one transaction for the whole page: each extra one costs database round trips
   const d = await withUser(userId, async (tx) => {
-    const done = (from: string, to: string) =>
-      tx
-        .select({ n: count })
+    // both weeks in one query each
+    const lastWeek = async () => {
+      const lastStart = zonedToUtc(lastFrom, "00:00", tz)
+      const [t] = await tx
+        .select({
+          done: sql<number>`count(*) filter (where ${gte(tasks.completedAt, lastStart)})`.mapWith(Number),
+          donePrev: sql<number>`count(*) filter (where ${lt(tasks.completedAt, lastStart)})`.mapWith(Number),
+        })
         .from(tasks)
-        .where(and(isNull(tasks.deletedAt), isNull(tasks.parentTaskId), gte(tasks.completedAt, zonedToUtc(from, "00:00", tz)), lt(tasks.completedAt, zonedToUtc(to, "00:00", tz))))
-        .then((r) => r[0].n)
-    const spent = (from: string, to: string) =>
-      tx
-        .select({ n: sql<number>`coalesce(sum(${transactions.amount}), 0)`.mapWith(Number) })
+        .where(and(isNull(tasks.deletedAt), isNull(tasks.parentTaskId), gte(tasks.completedAt, zonedToUtc(prevFrom, "00:00", tz)), lt(tasks.completedAt, weekFrom)))
+      const spentIf = (when: SQL) => sql<number>`coalesce(sum(${transactions.amount}) filter (where ${when}), 0)`.mapWith(Number)
+      const [s] = await tx
+        .select({ spent: spentIf(gte(transactions.occurredOn, lastFrom)), spentPrev: spentIf(lt(transactions.occurredOn, lastFrom)) })
         .from(transactions)
-        .where(and(isNull(transactions.deletedAt), eq(transactions.type, "expense"), gte(transactions.occurredOn, from), lt(transactions.occurredOn, to)))
-        .then((r) => r[0].n)
+        .where(and(notDeleted, eq(transactions.type, "expense"), gte(transactions.occurredOn, prevFrom), lt(transactions.occurredOn, week)))
+      return { ...t, ...s }
+    }
     // open tasks up to a week ahead (overdue, today, coming up) and the ones checked off today
     // shortcut: capped at 300 rows; a backlog bigger than that leaves the farthest ones out of Coming up
     const taskRows = await tx
@@ -107,10 +112,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
     const timed = (t: (typeof taskRows)[number]) => t.dueDate === today && !!t.dueTime
     const cardRows = taskRows.filter((t) => !timed(t) && (t.status === "done" || (t.dueDate && t.dueDate <= today)))
     return {
-      lastWeek:
-        today !== week
-          ? null
-          : { done: await done(lastFrom, week), donePrev: await done(prevFrom, lastFrom), spent: await spent(lastFrom, week), spentPrev: await spent(prevFrom, lastFrom) },
+      lastWeek: today === week ? await lastWeek() : null,
       lists: await tx.select().from(taskLists).orderBy(desc(taskLists.isInbox), asc(taskLists.position)),
       taskRows,
       cardTasks: await withTaskDetails(tx, cardRows),
@@ -143,11 +145,13 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
       byCategory: await spendingByCategory(tx, month),
       budgets: await tx.select({ categoryId: budgets.categoryId, amount: budgets.amount }).from(budgets).where(eq(budgets.month, month)),
       occurrences: await occurrencesBetween(tx, weekFrom, occTo, tz),
-      subs: await tx.select().from(subscriptions).where(eq(subscriptions.status, "active")),
-      pending: await tx
-        .select({ subscriptionId: subscriptionCharges.subscriptionId, dueDate: subscriptionCharges.dueDate })
-        .from(subscriptionCharges)
-        .where(eq(subscriptionCharges.status, "pending")),
+      // with each bill's oldest unpaid charge
+      subs: await tx
+        .select({ ...getTableColumns(subscriptions), pending: sql<string | null>`min(${subscriptionCharges.dueDate})` })
+        .from(subscriptions)
+        .leftJoin(subscriptionCharges, and(eq(subscriptionCharges.subscriptionId, subscriptions.id), eq(subscriptionCharges.status, "pending")))
+        .where(eq(subscriptions.status, "active"))
+        .groupBy(subscriptions.id),
       debts: await tx
         .select({ id: debts.id, person: debts.person, amount: debts.amount, paid: debtPaid, direction: debts.direction, dueDate: debts.dueDate })
         .from(debts)
@@ -171,7 +175,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
   // bills: active expenses due within 7 days or late, nearest first (TY-04, TY-16, TY-17)
   const due = d.subs
     .map((s) => {
-      const date = dueOf(s.nextBillingDate, d.pending.filter((c) => c.subscriptionId === s.id).map((c) => c.dueDate))
+      const date = dueOf(s.nextBillingDate, s.pending ? [s.pending] : [])
       return { ...s, date, chip: dueChip(date, today) }
     })
     .filter((s) => s.chip && s.kind === "expense")
