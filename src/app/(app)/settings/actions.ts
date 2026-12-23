@@ -1,7 +1,7 @@
 "use server"
 
 import { and, eq, ne } from "drizzle-orm"
-import { refresh } from "next/cache"
+import { refresh } from "@/lib/refresh"
 import { z } from "zod"
 import { withUser, db } from "@/db"
 import { extensionTokens, labels, passkeys, sessions, userSettings, users } from "@/db/schema"

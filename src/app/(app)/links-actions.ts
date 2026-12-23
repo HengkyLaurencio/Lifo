@@ -1,7 +1,7 @@
 "use server"
 
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm"
-import { refresh } from "next/cache"
+import { refresh } from "@/lib/refresh"
 import { z } from "zod"
 import { type Tx, withUser } from "@/db"
 import { debts, events, goals, LINK_KINDS, type LinkKind, links, notes, subscriptions, tasks, transactions, wallets } from "@/db/schema"
