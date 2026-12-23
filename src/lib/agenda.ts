@@ -1,6 +1,6 @@
 import { RRule } from "rrule"
 import type { EventForm } from "@/app/(app)/agenda/agenda-client"
-import { addDays, timeIn, todayIn, weekday, zonedToUtc } from "./dates"
+import { addDays, daysBetween, timeIn, todayIn, weekday, zonedToUtc } from "./dates"
 
 // Recurrence (AG-05/06): RRULE is expanded on the wall clock of the user's time zone ("floating"
 // dates in UTC), then each occurrence is turned back into a real instant, so a class at 9:00 AM
@@ -101,6 +101,58 @@ export function restOfRule(rule: string, startsAt: Date, original: Date, tz: str
   const to = floatingOf(original, tz)
   const before = new RRule({ ...RRule.parseString(rule), dtstart: floatingOf(startsAt, tz) }).between(floatingOf(startsAt, tz), to, true).filter((d) => d < to).length
   return rule.replace(/COUNT=\d+/, `COUNT=${Math.max(1, count - before)}`)
+}
+
+/** The same rule with its weekdays moved by `days`; null when it is tied to days that can't just move (the first Monday, the 15th). */
+export function shiftRule(rule: string, days: number) {
+  const parts = rule.split(";")
+  const byDay = parts.find((p) => p.startsWith("BYDAY="))?.slice(6).split(",") ?? []
+  const idx = byDay.map((d) => WEEKDAYS.indexOf(d as Weekday))
+  const everyWeek = !/INTERVAL=(?!1(;|$))/.test(rule)
+  if (parts.some((p) => /^BY(?!DAY=)/.test(p)) || (byDay.length && !rule.includes("FREQ=WEEKLY")) || idx.includes(-1) || (byDay.length > 1 && !everyWeek)) return null
+  const moved = new Set(idx.map((i) => (((i + days) % 7) + 7) % 7))
+  return parts.map((p) => (p.startsWith("BYDAY=") ? `BYDAY=${WEEKDAYS.filter((_, i) => moved.has(i)).join(",")}` : p)).join(";")
+}
+
+type SeriesRow = Omit<Series, "id">
+
+/** The repeat of a series whose events move by `shift` days; one that was changed by hand is taken as it is. Null: shiftRule can't. */
+export function shiftRepeat<R extends SeriesRow>(s: SeriesRow, row: R, shift: number): R | null {
+  if (!shift || !row.recurrenceRule || row.recurrenceRule !== s.recurrenceRule) return row
+  const recurrenceRule = shiftRule(row.recurrenceRule, shift)
+  const { recurrenceUntil: until } = row
+  return recurrenceRule === null ? null : { ...row, recurrenceRule, recurrenceUntil: until && until === s.recurrenceUntil ? addDays(until, shift) : until }
+}
+
+/**
+ * AGD-06 "All events": an edit made on one occurrence (`row`, opened as `shown`), as a change to the whole series.
+ * The series keeps its own first date, moved by as many days as the occurrence was.
+ */
+export function seriesEdit<R extends SeriesRow>(s: SeriesRow, shown: Pick<Occurrence, "title" | "location" | "start" | "end">, row: R, tz: string) {
+  const start = wallClock(row.startsAt, tz)
+  const end = wallClock(row.endsAt, tz)
+  const shift = daysBetween(wallClock(shown.start, tz).date, start.date)
+  if (!row.recurrenceRule) return { row, shift }
+  const next = shiftRepeat(s, row, shift)
+  if (!next) return null
+  const first = addDays(wallClock(s.startsAt, tz).date, shift)
+  const sameTime = row.startsAt.getTime() === shown.start.getTime() && row.endsAt.getTime() === shown.end.getTime() && row.allDay === s.allDay
+  return {
+    shift,
+    row: {
+      ...next,
+      // a changed occurrence has its own title, place and time: only what was edited now goes to the others
+      title: row.title === shown.title ? s.title : row.title,
+      location: row.location === shown.location ? s.location : row.location,
+      startsAt: sameTime ? s.startsAt : zonedToUtc(first, start.time, tz),
+      endsAt: sameTime ? s.endsAt : zonedToUtc(addDays(first, daysBetween(start.date, end.date)), end.time, tz),
+    },
+  }
+}
+
+/** Exceptions are keyed by the start their rule gave; when the series moves, cancelled and changed events must move their key along. */
+export function moveKey(originalStart: Date, shift: number, startsAt: Date, tz: string) {
+  return zonedToUtc(addDays(wallClock(originalStart, tz).date, shift), wallClock(startsAt, tz).time, tz)
 }
 
 /** AGD-03: an imported event the next sync would overwrite, so it can't be changed here. */

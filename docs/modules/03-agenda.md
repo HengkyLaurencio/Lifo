@@ -17,9 +17,9 @@ Agenda is a personal calendar: classes, meetings and events tied to a specific t
 | AG-03 | Day timeline | Events ordered by time; the event in progress is marked with a filled dot | P0 |
 | AG-04 | Calendars (categories) | Several green/peach calendars (School, Work, Personal); show/hide per calendar | P0 |
 | AG-05 | Recurring events | Daily, weekly (pick days), monthly, yearly; until a date or forever | P0 |
-| AG-06 | Edit one or all | When editing/deleting a recurring event: "Only this one" or "This and following" | P0 |
+| AG-06 | Edit one or all | When editing/deleting a recurring event: "Only this one", "This and following" or "All events" | P0 |
 | AG-07 | Reminders | 0, 5, 15, 30, 60 minutes or 1 day before; more than one allowed | P0 |
-| AG-08 | Month view | Month grid with the number of events per day | P1 |
+| AG-08 | Month view | Month grid with up to three event titles per day; phones show the number of events | P1 |
 | AG-09 | Meeting notes | "Write note" button on an event → creates a note linked to the event | P1 |
 | AG-10 | Tasks & bills on the calendar | Show task deadlines and subscription billing dates as markers (not editable here) | P1 |
 | AG-11 | Google Calendar sync | One-way import, then two-way (moved up from P2) | P1 |
@@ -32,7 +32,7 @@ Agenda is a personal calendar: classes, meetings and events tied to a specific t
 
 1. + button → Add event → fill in title, time, recurrence → Save → the event shows in the week strip and on Today.
 2. Reminders are sent at the chosen minutes; tapping the notification → event detail (CX-07).
-3. Tap an event in the timeline → read-only detail → Edit → for a recurring event, "Only this one" or "This and following" is asked on Save.
+3. Tap an event in the timeline → read-only detail → Edit → for a recurring event, "Only this one", "This and following" or "All events" is asked on Save.
 4. Change the time of one class meeting → pick "Only this one" → an exception is created, the series stays intact.
 
 ## Business rules
@@ -44,6 +44,7 @@ Agenda is a personal calendar: classes, meetings and events tied to a specific t
 - Exceptions (one occurrence changed or cancelled) are stored separately and override the occurrence from the rule.
 - Events synced from Google Calendar are read-only in Lifo (the next sync would undo a change); reminders, linked notes, prep tasks and links can be added and survive a sync. After "Stop syncing" they are ordinary events.
 - Deleting an event (one occurrence, the following ones or all) offers a 5-second Undo that also brings back its reminders, changed occurrences, and the notes, tasks and links that pointed at it.
+- "All events" changes the whole series from any occurrence: a new time or title keeps the series' own first date; another date moves every event by as many days. Cancelled and changed occurrences are kept, unless the repeat itself changes. A repeat on fixed days (the first Monday) can't be moved to another day without picking another repeat.
 - Deleting a calendar asks for confirmation and deletes every event in it.
 
 ## Acceptance criteria

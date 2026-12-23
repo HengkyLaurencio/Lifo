@@ -459,7 +459,7 @@ function SyncedEvent({ event }: { event: EventView }) {
   )
 }
 
-/** AG-06: "Only this one" or "This and following"; a plain confirmation for one-off deletes. */
+/** AG-06: "Only this one", "This and following" or "All events"; a plain confirmation for one-off deletes. */
 function ScopeDialog({
   open,
   onOpenChange,
@@ -485,8 +485,8 @@ function ScopeDialog({
         <DialogDescription className="text-sm text-ink-muted">
           {recurring
             ? del
-              ? "Delete only this occurrence, or this one and every one after it."
-              : "Only this one changes its title, place and time; the repeat, calendar, notes and reminders stay with the series."
+              ? "Delete only this one, this one and every one after it, or the whole series. Undo is offered for a few seconds after."
+              : "Only this one changes its title, place and time; the repeat, calendar, notes and reminders stay with the series. All events changes the past ones too."
             : "Undo is offered for a few seconds after."}
         </DialogDescription>
         <div className="flex flex-col gap-2">
@@ -497,6 +497,9 @@ function ScopeDialog({
               </Button>
               <Button variant={del ? "destructive" : "default"} disabled={pending} onClick={() => onPick("following")}>
                 This and following
+              </Button>
+              <Button variant={del ? "destructive" : "default"} disabled={pending} onClick={() => onPick("all")}>
+                All events
               </Button>
             </>
           ) : (

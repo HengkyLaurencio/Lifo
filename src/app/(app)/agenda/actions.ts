@@ -5,8 +5,8 @@ import { refresh } from "next/cache"
 import { z } from "zod"
 import { type Tx, withUser } from "@/db"
 import { calendars, eventExceptions, eventReminders, events, notifications } from "@/db/schema"
-import { FREQS, keptRule, REMINDER_MINUTES, restOfRule, wallClock, WEEKDAYS } from "@/lib/agenda"
-import { addDays, zonedToUtc } from "@/lib/dates"
+import { FREQS, keptRule, moveKey, REMINDER_MINUTES, restOfRule, seriesEdit, shiftRepeat, wallClock, WEEKDAYS } from "@/lib/agenda"
+import { addDays, daysBetween, zonedToUtc } from "@/lib/dates"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { eventTarget, occurrencesBetween, ownCalendar, putBackEvent, removeEvent, type Scope, syncEventReminders, truncateSeries } from "@/lib/agenda-db"
@@ -111,6 +111,8 @@ export async function setEventReminders(id: string, minutes: number[]): Promise<
   })
 }
 
+const FIXED_DAYS = { ok: false as const, error: "This event repeats on fixed days. To move it to another day, pick another option under Repeat.", field: "startDate" }
+
 /** AG-01/05/06/07 */
 export async function updateEvent(id: string, input: EventInput, scope: Scope, originalStart: string | null): Promise<Result> {
   const { userId, tz } = await context()
@@ -122,6 +124,16 @@ export async function updateEvent(id: string, input: EventInput, scope: Scope, o
     if (!t.e) return { ok: false, error: t.error }
     const { e, original } = t
     const row = toRow(v.data, tz, e)
+    const exceptions = original ? await tx.select().from(eventExceptions).where(eq(eventExceptions.eventId, e.id)) : []
+    // the occurrence as the form showed it
+    const x = exceptions.find((x) => x.originalStart.getTime() === original?.getTime())
+    const start = x?.newStartsAt ?? original ?? e.startsAt
+    const shown = {
+      title: x?.newTitle ?? e.title,
+      location: x?.newLocation ?? e.location,
+      start,
+      end: x?.newEndsAt ?? new Date(start.getTime() + e.endsAt.getTime() - e.startsAt.getTime()),
+    }
 
     if (t.scope === "this" && original) {
       // AG-06 "Only this one": an exception; the series stays intact
@@ -133,17 +145,33 @@ export async function updateEvent(id: string, input: EventInput, scope: Scope, o
       await syncEventReminders(tx, e.id, tz)
     } else if (t.scope === "following" && original) {
       // AG-06 "This and following": the old series ends, a new one starts here
+      const rest = { ...e, recurrenceRule: restOfRule(e.recurrenceRule!, e.startsAt, original, tz) }
+      const shift = daysBetween(wallClock(shown.start, tz).date, wallClock(row.startsAt, tz).date)
+      const next = shiftRepeat(rest, row.recurrenceRule === e.recurrenceRule ? { ...row, recurrenceRule: rest.recurrenceRule } : row, shift)
+      if (!next) return FIXED_DAYS
       await truncateSeries(tx, e, original, tz)
-      const recurrenceRule = row.recurrenceRule && row.recurrenceRule === e.recurrenceRule ? restOfRule(row.recurrenceRule, e.startsAt, original, tz) : row.recurrenceRule
-      const [n] = await tx.insert(events).values({ userId, ...row, recurrenceRule }).returning({ id: events.id })
+      const [n] = await tx.insert(events).values({ userId, ...next }).returning({ id: events.id })
       await setReminders(tx, userId, n.id, v.data.reminders)
       await syncEventReminders(tx, e.id, tz)
       await syncEventReminders(tx, n.id, tz)
     } else {
-      // exceptions are keyed by the rule's start times; a new start or rule makes them stale
-      if (row.startsAt.getTime() !== e.startsAt.getTime() || row.recurrenceRule !== e.recurrenceRule)
+      // AG-06 "All events", or an event that doesn't repeat
+      const edit = original ? seriesEdit(e, shown, row, tz) : { row, shift: 0 }
+      if (!edit) return FIXED_DAYS
+      const moved = edit.row.startsAt.getTime() !== e.startsAt.getTime()
+      if (exceptions.length) {
         await tx.delete(eventExceptions).where(eq(eventExceptions.eventId, e.id))
-      await tx.update(events).set(row).where(eq(events.id, e.id))
+        // another repeat makes them meaningless; otherwise they follow the series, and the opened one gets what was typed
+        if (row.recurrenceRule === e.recurrenceRule)
+          await tx.insert(eventExceptions).values(
+            exceptions.map((o) => ({
+              ...o,
+              originalStart: moved ? moveKey(o.originalStart, edit.shift, edit.row.startsAt, tz) : o.originalStart,
+              ...(o === x && !o.isCancelled && { newStartsAt: row.startsAt, newEndsAt: row.endsAt, newTitle: row.title, newLocation: row.location }),
+            })),
+          ).onConflictDoNothing()
+      }
+      await tx.update(events).set(edit.row).where(eq(events.id, e.id))
       await setReminders(tx, userId, e.id, v.data.reminders)
       await syncEventReminders(tx, e.id, tz)
     }
