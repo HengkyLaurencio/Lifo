@@ -91,14 +91,32 @@ export function RegionalForm({ timezone, weekStart, zones }: { timezone: string;
         })
       }}
     >
-      <label className="flex flex-col gap-1.5">
-        <span className={fieldLabel}>Time zone</span>
-        <select className={select} value={tz} onChange={(e) => setTz(e.target.value)}>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="tz" className={fieldLabel}>
+          Time zone
+        </label>
+        {/* selected on focus: typing a city replaces it and filters the list */}
+        <Input id="tz" list="zones" value={tz} autoComplete="off" placeholder="Type a city, e.g. Jakarta" onFocus={(e) => e.target.select()} onChange={(e) => setTz(e.target.value)} />
+        <datalist id="zones">
           {zones.map((z) => (
-            <option key={z}>{z}</option>
+            <option key={z} value={z} />
           ))}
-        </select>
-      </label>
+        </datalist>
+        {!zones.includes(tz) && <p className={hint}>Pick a time zone from the list.</p>}
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="self-start"
+          onClick={() => {
+            const here = Intl.DateTimeFormat().resolvedOptions().timeZone
+            if (zones.includes(here)) setTz(here)
+            else toast.error("This device's time zone isn't in the list. Type a city near you.")
+          }}
+        >
+          Use this device&apos;s time zone
+        </Button>
+      </div>
       <label className="flex flex-col gap-1.5">
         <span className={fieldLabel}>Week starts on</span>
         <select className={select} value={ws} onChange={(e) => setWs(Number(e.target.value))}>
@@ -110,7 +128,7 @@ export function RegionalForm({ timezone, weekStart, zones }: { timezone: string;
         </select>
       </label>
       <p className={hint}>Currency: Indonesian Rupiah (IDR).</p>
-      <Button type="submit" className="self-start" disabled={pending || (tz === timezone && ws === weekStart)}>
+      <Button type="submit" className="self-start" disabled={pending || !zones.includes(tz) || (tz === timezone && ws === weekStart)}>
         Save
       </Button>
     </form>
