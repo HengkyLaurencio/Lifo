@@ -215,7 +215,12 @@ export function AssistantChat({ initial = "", compact = false }: { initial?: str
             onChange={async (e) => {
               const f = e.target.files?.[0]
               e.target.value = ""
-              if (f) setPhoto(await shrinkPhoto(f))
+              if (!f) return
+              try {
+                setPhoto(await shrinkPhoto(f))
+              } catch {
+                toast.error("This photo can't be read. Try another one.")
+              }
             }}
           />
         </label>
