@@ -104,7 +104,7 @@ Every recurring money movement: bills (Spotify, Netflix, rent, internet), recurr
 - An account balance may be negative (e.g. a credit card), shown in red.
 - Credit card: the statement balance = expenses − payments between the last two statement days; paying the card is a transfer from another account.
 - Recurring items: each date becomes one `subscription_charges` row with status `pending`, created when it enters the reminder window. The next date is computed from the charge date, not the confirmation date; a charge on the 31st falls on the last day of shorter months. A `pending` charge more than 3 days past is "Overdue" (red chip) and can still be confirmed. Paused or cancelled items are not in the total and create no new charges. A transaction from a charge is linked to it; deleting the transaction returns the charge to `pending`.
-- Goals: progress = sum of contributions (transfers linked to the goal) − withdrawals; reaching the target shows "Goal reached" but does not close the goal automatically.
+- Goals: progress = sum of contributions (transfers linked to the goal) − withdrawals; reaching the target shows "Goal reached" but does not close the goal automatically. The account of a goal with contributions cannot be changed.
 - Debts: remaining = amount − linked repayments; net worth subtracts open "I owe" debts and adds open "Owed to me" debts.
 - Split transaction: the parts must add up exactly to the transaction amount.
 

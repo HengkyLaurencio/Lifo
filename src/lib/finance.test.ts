@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { addMonths, amountValue, typeAmount, budgetProgress, crossedThreshold, donutSegments, formatIDR, formatIDRCompact, evalAmount, groupDigits, monthEnd, monthOf, parseAmount } from "./finance"
+import { addMonths, amountValue, goalAccountLocked, typeAmount, budgetProgress, crossedThreshold, donutSegments, formatIDR, formatIDRCompact, evalAmount, groupDigits, monthEnd, monthOf, parseAmount } from "./finance"
 
 describe("money", () => {
   it("formats rupiah", () => {
@@ -138,5 +138,14 @@ describe("nextDayOfMonth", () => {
     expect(nextDayOfMonth("2026-12-09", 5)).toBe("2027-01-05")
     expect(nextDayOfMonth("2027-01-31", 30)).toBe("2027-02-28")
     expect(nextDayOfMonth("2028-02-01", 31)).toBe("2028-02-29")
+  })
+})
+
+describe("goalAccountLocked (FIN-07)", () => {
+  it("keeps the account once money was moved for the goal", () => {
+    expect(goalAccountLocked("a", "b", true)).toBe(true)
+    expect(goalAccountLocked("a", "b", false)).toBe(false)
+    expect(goalAccountLocked("a", "a", true)).toBe(false)
+    expect(goalAccountLocked(null, "b", true)).toBe(false) // its account is gone: any new one is better
   })
 })

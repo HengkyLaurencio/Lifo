@@ -166,3 +166,8 @@ export function nextDayOfMonth(today: string, day: number) {
   const here = on(y, m)
   return here >= today ? here : m === 12 ? on(y + 1, 1) : on(y, m + 1)
 }
+
+/** FN-22: progress only counts transfers for the goal's account, so changing it would drop what is already saved. */
+export function goalAccountLocked(from: string | null, to: string, hasContributions: boolean) {
+  return hasContributions && from !== null && from !== to
+}
