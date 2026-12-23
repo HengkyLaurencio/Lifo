@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { canConfirm, cycleLabel, dueChip, monthlyCost, nextBillingDate, reminderDates, suggestSubscriptions } from "./subscriptions"
+import { anchorDay, canConfirm, cycleLabel, dueChip, monthlyCost, nextBillingDate, reminderDates, suggestSubscriptions } from "./subscriptions"
 
 describe("nextBillingDate", () => {
   it("moves one cycle from the billing date", () => {
@@ -80,5 +80,18 @@ describe("suggestSubscriptions (SB-10)", () => {
       row("Laptop", 9_000_000, "2026-11-03"),
     ]
     expect(suggestSubscriptions(rows, ["spotify premium"], "2026-12-09")).toEqual([])
+  })
+})
+
+describe("anchorDay (FIN-02)", () => {
+  it("keeps the 31st when an edit doesn't change the date", () => {
+    expect(anchorDay("2027-02-28", { date: "2027-02-28", day: 31 })).toBe(31)
+    expect(anchorDay("2028-02-29", { date: "2028-02-29", day: 30 })).toBe(30)
+  })
+  it("follows a new date, and ignores a day that doesn't fit the date", () => {
+    expect(anchorDay("2027-02-28")).toBe(28)
+    expect(anchorDay("2027-03-15", { date: "2027-02-28", day: 31 })).toBe(15)
+    expect(anchorDay("2027-03-15", { date: "2027-03-15", day: 9 })).toBe(15) // was weekly
+    expect(anchorDay("2027-03-15", { date: "2027-03-15", day: null })).toBe(15)
   })
 })

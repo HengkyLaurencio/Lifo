@@ -8,7 +8,7 @@ import { categories, notifications, subscriptionCharges, subscriptions, transact
 import { todayIn } from "@/lib/dates"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
-import { CYCLE_UNITS, nextBillingDate } from "@/lib/subscriptions"
+import { anchorDay, CYCLE_UNITS, nextBillingDate } from "@/lib/subscriptions"
 import { firstIssue } from "@/lib/result"
 import { settleCharge, syncReminders } from "@/lib/subscriptions-db"
 
@@ -57,12 +57,15 @@ export async function saveSubscription(id: string | null, input: SubscriptionInp
       const [c] = await tx.select({ kind: categories.kind }).from(categories).where(eq(categories.id, v.data.categoryId!))
       if (c?.kind !== kind) return { ok: false, error: "Category not found", field: "categoryId" }
     }
+    const [old] = id
+      ? await tx.select({ date: subscriptions.nextBillingDate, day: subscriptions.billingAnchorDay }).from(subscriptions).where(eq(subscriptions.id, id)).for("update")
+      : []
     const row = {
       ...v.data,
       toWalletId: kind === "transfer" ? v.data.toWalletId : null,
       categoryId: kind === "transfer" ? null : v.data.categoryId,
       initial: v.data.name.trim()[0].toUpperCase(),
-      billingAnchorDay: Number(v.data.nextBillingDate.slice(8)),
+      billingAnchorDay: anchorDay(v.data.nextBillingDate, old),
     }
     const [s] = id
       ? await tx.update(subscriptions).set(row).where(eq(subscriptions.id, id)).returning()

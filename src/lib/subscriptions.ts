@@ -14,6 +14,16 @@ export function nextBillingDate(date: string, unit: CycleUnit, count: number, an
   return `${year}-${String(month).padStart(2, "0")}-${String(Math.min(anchorDay, last)).padStart(2, "0")}`
 }
 
+/**
+ * The day of month a monthly item repeats on. An edit that keeps the date keeps the day too:
+ * a bill for the 31st that is now due on Feb 28 goes back to the 31st in March.
+ */
+export function anchorDay(date: string, prev?: { date: string | null; day: number | null }) {
+  const [y, m, day] = date.split("-").map(Number)
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  return prev?.day && prev.date === date && Math.min(prev.day, last) === day ? prev.day : day
+}
+
 /** SB-03: cost per month of one subscription (yearly ÷ 12, weekly × 52 ÷ 12), unrounded. */
 export function monthlyCost(amount: number, unit: CycleUnit, count: number) {
   return (unit === "week" ? (amount * 52) / 12 : unit === "year" ? amount / 12 : amount) / count
