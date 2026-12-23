@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { cn } from "@/lib/utils"
 import { FINANCE_NAV, NAV } from "./nav-items"
 import { paletteSearch } from "./palette-actions"
-import { OPEN_ASSISTANT } from "./assistant-fab"
+import { OPEN_ASSISTANT } from "./assistant-panel"
 import { ADD_EVENT } from "./quick-add"
 
 type Item = { key: string; group: string; title: string; meta?: string; run: () => void | Promise<void> }

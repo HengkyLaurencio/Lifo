@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { db, withUser } from "@/db"
 import { budgets, categories, debts, notifications, subscriptions, transactionSplits, transactions, users, wallets } from "@/db/schema"
-import { categoryInUse, inCategory, netWorthTrend, spendingByCategory, spendingByMonth, spentInCategory, statementBalance, transactionRows, walletsWithBalance, withBudgetAlert, withRepaymentCheck } from "./finance-db"
+import { categoryInUse, inCategory, netWorthTrend, openDebts, spendingByCategory, spendingByMonth, spentInCategory, statementBalance, transactionRows, walletsWithBalance, withBudgetAlert, withRepaymentCheck } from "./finance-db"
 
 let u = ""
 const ids = { cash: "", bank: "", food: "", salary: "" }
@@ -146,12 +146,39 @@ describe("FN-11 budget alert with splits", () => {
 
 describe("FN-21 net worth", () => {
   it("is opening balances plus income minus spending at each month end", async () => {
-    const trend = await withUser(u, (tx) => netWorthTrend(tx, "2026-12-01", 2))
+    const trend = await withUser(u, (tx) => netWorthTrend(tx, "2026-12-01", 2, "Asia/Jakarta"))
     // 1,000,000 opening − 70,000 − 30,000 spent in December (income was deleted, transfers net out)
     expect(trend).toEqual([
       { month: "2026-11-01", amount: 1_000_000 },
       { month: "2026-12-01", amount: 900_000 },
     ])
+  })
+
+  it("subtracts what is left of the debts you owe, from the month they were added (FIN-04)", async () => {
+    const seen = await withUser(u, async (tx) => {
+      const day = (d: string) => new Date(`${d}T05:00:00Z`)
+      const debt = { userId: u, person: "Budi", amount: 100_000 }
+      const rows = await tx
+        .insert(debts)
+        .values([
+          { ...debt, direction: "i_owe", createdAt: day("2026-10-10") }, // 30,000 paid back in November
+          { ...debt, direction: "i_owe", createdAt: day("2026-10-10"), settledAt: day("2026-11-20") }, // settled without payments
+          { ...debt, direction: "i_owe", createdAt: new Date("2026-10-31T18:00:00Z") }, // already November in Jakarta
+          { ...debt, direction: "owed_to_me", createdAt: day("2026-10-10"), amount: 40_000 },
+        ])
+        .returning({ id: debts.id })
+      await tx.insert(transactions).values({ userId: u, walletId: ids.cash, type: "expense", amount: 30_000, categoryId: ids.food, occurredOn: "2026-11-15", debtId: rows[0].id })
+      const seen = { trend: await netWorthTrend(tx, "2026-11-01", 3, "Asia/Jakarta"), open: await openDebts(tx) }
+      await tx.delete(transactions).where(eq(transactions.debtId, rows[0].id))
+      await tx.delete(debts)
+      return seen
+    })
+    expect(seen.trend).toEqual([
+      { month: "2026-09-01", amount: 1_000_000 },
+      { month: "2026-10-01", amount: 800_000 },
+      { month: "2026-11-01", amount: 800_000 }, // 970,000 in accounts, 70,000 + 100,000 still owed
+    ])
+    expect(seen.open).toEqual({ iOwe: 170_000, owedToMe: 40_000 })
   })
 })
 

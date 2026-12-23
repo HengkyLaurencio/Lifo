@@ -8,7 +8,7 @@ Source of truth for the schema: `src/db/schema/*.ts` (Drizzle) and the migration
 
 Adjusted to use the standard Better Auth schema and the data isolation supported by Neon + Drizzle.
 
-- **Standard Better Auth tables:** `users`, `sessions`, `accounts` (Google OAuth data), `verifications` (temporary challenges), `passkeys`. Two new tables → 24 tables at the time (37 now, counted in `src/db/schema/`).
+- **Standard Better Auth tables:** `users`, `sessions`, `accounts` (Google OAuth data), `verifications` (temporary challenges), `passkeys`. Two new tables → 24 tables at the time (38 now, counted in `src/db/schema/`).
 - **Finance `accounts` → `wallets`.** The name `accounts` is used by Better Auth. Columns change with it: `transactions.wallet_id`, `transactions.to_wallet_id`, `subscriptions.wallet_id`. The UI still calls them "Accounts".
 - **`users`:** `full_name` → `name`, `avatar_url` → `image`, added `email_verified`; `google_sub` removed (replaced by a unique `accounts(provider_id = 'google', account_id = sub)`); `email` is `text` (Better Auth lowercases it). Added `pin_verified_at` (the PIN must be typed every 7 days) and `pin_reset_requested_at` (Forgot PIN flow).
 - **`sessions`:** standard Better Auth columns (`token`, `expires_at`, `ip_address`, `user_agent`); `token_hash`, `device_label`, `revoked_at` removed (a revoked session's row is deleted; the device label comes from `user_agent`). `last_unlocked_at` → `unlocked_at` + `last_seen_at` + `unlock_challenge`.
@@ -36,11 +36,17 @@ Not yet in `src/db/schema/`; added when each feature is built. Details in "Plann
 
 - **New table:** `extension_tokens` (Account & Settings), one row per connected browser (XT-01).
 
+## Added Dec 23, 2026 — After the app review
+
+- **New table:** `error_log` (Account & Settings): `day`, `kind`, `route`, `name`, `code`, `digest`, `count`, `last_at`; unique per day, kind, route, name and code. No user and no content (AC-26), so no row-level security.
+- **New columns:** `push_devices.session_id` (deleted with its session; null for devices registered before), `events.time_zone`.
+- **Trigger:** `transactions_relink_charge_on_restore`.
+
 ## Summary and conventions
 
 | Group | Tables | Count |
 | --- | --- | --- |
-| Account & Settings | `users`, `sessions`, `accounts`, `verifications`, `passkeys`, `user_settings`, `push_devices`, `notifications`, `extension_tokens` | 9 |
+| Account & Settings | `users`, `sessions`, `accounts`, `verifications`, `passkeys`, `user_settings`, `push_devices`, `notifications`, `extension_tokens`, `error_log` | 10 |
 | Shared | `labels` | 1 |
 | Todo | `task_lists`, `tasks`, `task_labels` | 3 |
 | Agenda | `calendars`, `events`, `event_exceptions`, `event_reminders` | 4 |
@@ -259,6 +265,7 @@ Revoked from Settings or on Forgot PIN = row deleted.
 | all\_day | boolean | default false | All day: time is ignored |
 | recurrence\_rule | text | null | RRULE; null = once |
 | recurrence\_until | date | null | End of the series, for fast queries |
+| time\_zone | text | null | The zone an imported series repeats in; null = the user's own |
 | external\_source, external\_id | text | null | AG-11 import: `ics` + the iCal UID; unique per calendar when set |
 
 **event\_exceptions** — one occurrence of a series that was changed or cancelled.
@@ -407,13 +414,13 @@ The balance is not stored; it is computed = `opening_balance` + Σ income − Σ
 - Delete a task list → the app moves its tasks to Inbox before the list is deleted.
 - Delete a calendar → its events, exceptions and reminders are deleted; linked notes and tasks remain (`set null`).
 - Wallets or categories already used by transactions are not deleted, only archived (`on delete restrict`).
-- Delete a transaction created from a charge → `subscription_charges.transaction_id` becomes null and the status goes back to `pending` (trigger).
+- Delete a transaction created from a charge → the charge goes back to `pending` (trigger). In Trash the transaction keeps its place on the charge, so restoring it makes the charge `paid` again; deleted for good, `transaction_id` becomes null.
 - Transfers: `to_wallet_id` is required and `category_id` is empty; the reverse for everything else (check constraint).
 
 **Scheduled jobs**
 
 1. **Every minute:** send `notifications` whose `scheduled_for` ≤ now and not yet sent, respecting quiet hours. A gate in Upstash Redis (`src/lib/send-gate.ts`) skips the database while nothing is due and nobody used the app since the last check, so Neon can scale to zero; without Redis the job always runs.
-2. **Every day at 12:05 AM per time zone:** create `subscription_charges` for bills entering the reminder window, schedule their notifications; mark overdue charges.
+2. **Every day at 12:05 AM per time zone:** create `subscription_charges` for bills entering the reminder window and for every one that passed unpaid, move `next_billing_date` past today, schedule their notifications; mark overdue charges.
 3. **Every day at 3:00 AM:** permanently delete data in Trash > 30 days and accounts whose deletion was requested > 30 days ago.
 
 **Implementation notes**

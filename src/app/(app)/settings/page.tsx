@@ -16,7 +16,9 @@ import { DeleteAccount, ExportData } from "./data-settings"
 import { NewTabSettings } from "./new-tab-settings"
 import { NotificationSettings } from "./notification-settings"
 import { AssistantSettings } from "./assistant-settings"
+import { hint } from "@/components/form"
 import { aiStatus } from "@/lib/ai/status"
+import { recentErrors } from "@/lib/error-log"
 import { todayIn } from "@/lib/dates"
 import { BiometricSwitch, ChangePin, DeviceList, LabelManager, NicknameForm, RegionalForm, SignOutButton, ThemeForm, TodayForm, UsageSwitch } from "./settings-forms"
 
@@ -41,6 +43,7 @@ export default async function SettingsPage() {
     .where(eq(extensionTokens.userId, userId))
     .orderBy(desc(extensionTokens.createdAt))
 
+  const errors = await recentErrors()
   const ai = await aiStatus(userId, todayIn(settings.timezone))
   const [goalRows, labelRows] = await withUser(userId, async (tx) => [
     await tx.select({ id: goals.id, name: goals.name }).from(goals).where(isNull(goals.archivedAt)).orderBy(asc(goals.createdAt)),
@@ -137,6 +140,26 @@ export default async function SettingsPage() {
           <UsageSwitch enabled={settings.usageEventsEnabled} />
           <ExportData />
           <DeleteAccount />
+        </Card>
+        <Card title="App errors" className="lg:col-span-2">
+          <p className={hint}>Problems on the server in the last 30 days, without what you wrote or whose it was.</p>
+          {errors.length ? (
+            <ul>
+              {errors.map((e) => (
+                <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-line py-2 last:border-0">
+                  <span className="min-w-0 text-sm font-semibold break-words">
+                    {[e.name, e.code].filter(Boolean).join(" ")} · {e.route}
+                  </span>
+                  <span className={hint}>
+                    {e.count === 1 ? "once" : `${e.count} times`} on {formatDateTime(e.lastAt, settings.timezone)}
+                    {e.digest && ` · ${e.digest}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm">No errors.</p>
+          )}
         </Card>
       </div>
     </>

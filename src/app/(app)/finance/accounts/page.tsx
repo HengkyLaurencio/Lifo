@@ -4,7 +4,7 @@ import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { withUser } from "@/db"
 import { formatDue, todayIn } from "@/lib/dates"
 import { formatIDR, monthOf, netWorth, nextDayOfMonth, statementPeriod } from "@/lib/finance"
-import { netWorthTrend, statementBalance, walletsWithBalance } from "@/lib/finance-db"
+import { netWorthTrend, openDebts, statementBalance, walletsWithBalance } from "@/lib/finance-db"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { cn } from "@/lib/utils"
@@ -30,7 +30,7 @@ export default async function AccountsPage() {
       const period = w.statementDay ? statementPeriod(today, w.statementDay) : null
       cards.push({ ...w, statement: period && { ...period, balance: await statementBalance(tx, w.id, period.from, period.to) } })
     }
-    return { wallets, cards, trend: await netWorthTrend(tx, monthOf(today), 12) }
+    return { wallets, cards, debts: await openDebts(tx), trend: await netWorthTrend(tx, monthOf(today), 12, timezone) }
   })
   const header = (
     <>
@@ -47,7 +47,7 @@ export default async function AccountsPage() {
         <FirstWallet />
       </>
     )
-  const { assets, owed, net } = netWorth(data.wallets)
+  const { assets, owed, net } = netWorth(data.wallets, data.debts.iOwe)
   const wallets = data.wallets.map((w) => ({
     id: w.id,
     name: w.name,
@@ -82,6 +82,9 @@ export default async function AccountsPage() {
                 <span className="text-base font-bold tabular-nums">{formatIDR(owed)}</span>
               </div>
             </div>
+            {data.debts.owedToMe > 0 && (
+              <p className="text-[13px] leading-[18px] text-on-inverse-muted tabular-nums">{formatIDR(data.debts.owedToMe)} owed to you isn&apos;t counted</p>
+            )}
           </section>
           <section aria-labelledby="trend-title" className="rounded-lg bg-surface p-5 shadow-card">
             <h2 id="trend-title" className="mb-3 text-base leading-6 font-bold">

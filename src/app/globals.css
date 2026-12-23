@@ -131,7 +131,7 @@
   }
 }
 
-/* while typing on a phone, the bottom nav and floating buttons step aside so the keyboard and the field have room */
+/* while typing on a phone, the bottom nav steps aside so the keyboard and the field have room */
 .hide-when-typing {
   transition-property: opacity, translate, scale, color, background-color;
   transition-duration: 200ms;
@@ -287,7 +287,6 @@ html[data-typing] .hide-when-typing {
 
 /* Floating layers (FABs, toasts, sheets, dialogs, menus) stay on top and live during a transition;
    otherwise the page's snapshot is drawn over them and they blink. match-element: one layer each, no names to clash. */
-.vt-float,
 [data-sonner-toaster],
 [data-slot="sheet-content"],
 [data-slot="sheet-overlay"],

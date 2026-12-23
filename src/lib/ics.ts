@@ -124,6 +124,12 @@ export function icsToUtc(t: IcsTime, userTz: string) {
   return zonedToUtc(t.date, t.time, t.tz && validZone(t.tz) ? t.tz : userTz)
 }
 
+/** AGD-01: the zone a series repeats in, when it isn't simply the user's (all-day, floating or unknown). */
+export function icsZone(e: Pick<IcsEvent, "start" | "rrule">) {
+  const { time, tz } = e.start
+  return e.rrule && time && tz && validZone(tz) ? tz : null
+}
+
 /** Start and end for the events table (all-day ends at the next midnight, like events made in Lifo). */
 export function icsRange(e: IcsEvent, userTz: string) {
   const allDay = !e.start.time
@@ -144,13 +150,13 @@ export function isGoogleIcsUrl(raw: string) {
 }
 
 /**
- * AGD-02: the last date a series can occur on in the user's zone (events.recurrence_until keeps a date, not a time).
+ * AGD-02: the last date a series can occur on in `tz`, the zone it repeats in (events.recurrence_until keeps a date, not a time).
  * A day the series ends on before the event's time of day doesn't count.
  */
-export function icsUntil(e: Pick<IcsEvent, "start" | "until">, userTz: string) {
+export function icsUntil(e: Pick<IcsEvent, "start" | "until">, tz: string) {
   if (!e.until) return null
   if (!e.until.time) return e.until.date
-  const end = icsToUtc(e.until, userTz)
-  const date = todayIn(userTz, end)
-  return timeIn(userTz, end) < timeIn(userTz, icsToUtc(e.start, userTz)) ? addDays(date, -1) : date
+  const end = icsToUtc(e.until, tz)
+  const date = todayIn(tz, end)
+  return timeIn(tz, end) < timeIn(tz, icsToUtc(e.start, tz)) ? addDays(date, -1) : date
 }

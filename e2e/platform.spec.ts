@@ -1,4 +1,6 @@
 // Phase 4: bulk tasks + combined Trash, Today focus mode / goal kinds / sample data, app-icon shortcuts, share page, calendar import.
+import { withUser } from "@/db"
+import { userSettings } from "@/db/schema"
 import { expect, test } from "./fixtures"
 
 test("bulk-deletes a task, then restores it from Trash", async ({ page }, info) => {
@@ -76,7 +78,7 @@ test("calendar import accepts only Google's secret iCal address", async ({ page 
   await expect(page.getByText("Paste the secret address in iCal format")).toBeVisible()
 })
 
-test("Today: the X hides Getting started and Undo brings it back", async ({ page }, info) => {
+test("Today: the X hides Getting started and Undo brings it back", async ({ page, userId }, info) => {
   await page.goto("/")
   const start = page.getByRole("heading", { name: "Getting started" })
   await expect(start).toBeVisible()
@@ -85,7 +87,9 @@ test("Today: the X hides Getting started and Undo brings it back", async ({ page
   await expect(start).toBeHidden()
   await page.getByRole("button", { name: "Undo" }).click()
   await expect(start).toBeVisible()
-  await page.waitForLoadState("networkidle") // the layout save is fire-and-forget
+  // the layout saves are fire-and-forget: wait for the one from Undo
+  const hidden = () => withUser(userId, async (tx) => (await tx.select({ l: userSettings.todayLayout }).from(userSettings))[0].l?.hidden)
+  await expect.poll(hidden).toEqual([])
   await page.reload()
   await expect(start).toBeVisible()
 })

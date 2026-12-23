@@ -47,11 +47,11 @@ async function syncDrafts() {
 let running = false
 
 /** Replays offline adds once the app is online and unlocked (mounted inside the unlocked layout). */
-export function OfflineSync({ userId }: { userId: string }) {
+export function OfflineSync({ userId, sessionId }: { userId: string; sessionId: string }) {
   const router = useRouter()
   useEffect(() => {
     claimDevice(userId)
-    void refreshPush().catch(() => {}) // tried again the next time the app opens
+    void refreshPush(sessionId).catch(() => {}) // tried again the next time the app opens
     const sync = async () => {
       if (running || !navigator.onLine) return
       running = true
@@ -70,6 +70,6 @@ export function OfflineSync({ userId }: { userId: string }) {
     void sync()
     window.addEventListener("online", sync)
     return () => window.removeEventListener("online", sync)
-  }, [router, userId])
+  }, [router, userId, sessionId])
   return null
 }

@@ -61,7 +61,7 @@ The old `/subscriptions` route redirects to `/finance/subscriptions`.
 | FN-18 | Credit card accounts | Credit card type with statement day and due day; "Statement balance" and a reminder before the due day | P1 |
 | FN-19 | Calendar view | Month grid of Transactions with the daily total in/out; tap a day → that day's transactions | P1 |
 | FN-20 | Statistics per period | Report for week, month, year or a custom range: income vs spending, by category, by payee, by account | P1 |
-| FN-21 | Net worth | Total of all accounts minus open debts, with a monthly trend | P1 |
+| FN-21 | Net worth | Total of all accounts minus what is left of the debts you owe, with a monthly trend. Money owed to you is shown next to it but not counted | P1 |
 | FN-22 | Savings goals | Name, target amount, optional target date, linked account; progress from transfers/contributions to the goal | P1 |
 | FN-23 | Debts & loans | "I owe" / "Owed to me": person, amount, due date; partial or full repayments are transactions linked to the debt | P1 |
 | FN-24 | Split transaction | One transaction split across several categories (e.g. a supermarket receipt); budgets count each part | P2 |
@@ -78,7 +78,7 @@ Every recurring money movement: bills (Spotify, Netflix, rent, internet), recurr
 | SB-02 | List | Ordered by nearest date; initial logo in a green or peach tone; "Today", "in x days" chips; filter by kind | P0 |
 | SB-03 | Total | Dark green card: total bills per month (yearly ÷ 12, weekly × 52 ÷ 12) + estimate per year; recurring income shown separately | P0 |
 | SB-04 | Reminders | Notification x days before (default 1 day before) and on the day at 8:00 AM | P0 |
-| SB-05 | Confirm | On the day: "Paid" / "Received" → a transaction is created and the date moves forward one cycle; "Skip" → moves forward with no transaction. Also available as a button on the push notification | P0 |
+| SB-05 | Confirm | On the day: "Paid" / "Received" → a transaction is created and the date moves forward one cycle; "Skip" → moves forward with no transaction. A bill left unpaid doesn't hold back the next one: each waits as its own charge, the oldest shown first. Resuming a paused item skips the bills of that time. Also available as a button on the push notification | P0 |
 | SB-06 | Pause & cancel | Pause (no reminders, not counted in the total) or cancel with an end date | P0 |
 | SB-07 | History | List of charges per item: date, amount, status (paid/skipped/pending) | P1 |
 | SB-08 | Free trial | Trial end date + a reminder before the trial becomes paid | P1 |

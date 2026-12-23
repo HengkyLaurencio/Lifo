@@ -100,13 +100,14 @@ export async function eventTarget(tx: Tx, id: string, scope: Scope, originalStar
   return { e, scope, original }
 }
 
-const lastDayBefore = (original: Date, tz: string) => addDays(todayIn(tz, original), -1)
+/** In the zone the series repeats in, like `recurrence_until`. */
+const lastDayBefore = (e: typeof events.$inferSelect, original: Date, tz: string) => addDays(todayIn(e.timeZone ?? tz, original), -1)
 
 /** End the series the day before `original` and drop (and return) the exceptions after it. */
 export async function truncateSeries(tx: Tx, e: typeof events.$inferSelect, original: Date, tz: string) {
   await tx
     .update(events)
-    .set({ recurrenceUntil: lastDayBefore(original, tz) })
+    .set({ recurrenceUntil: lastDayBefore(e, original, tz) })
     .where(eq(events.id, e.id))
   return tx.delete(eventExceptions).where(and(eq(eventExceptions.eventId, e.id), gte(eventExceptions.originalStart, original))).returning()
 }
@@ -137,7 +138,7 @@ export async function removeEvent(
       .onConflictDoUpdate({ target: [eventExceptions.eventId, eventExceptions.originalStart], set: cancel })
   } else if (t.scope === "following" && original) {
     const exceptions = await truncateSeries(tx, e, original, tz)
-    undo = { kind: "following", eventId: e.id, cut: lastDayBefore(original, tz), until: e.recurrenceUntil, exceptions }
+    undo = { kind: "following", eventId: e.id, cut: lastDayBefore(e, original, tz), until: e.recurrenceUntil, exceptions }
   } else {
     undo = {
       kind: "all",

@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { Suspense } from "react"
 import { Avatar } from "@/components/avatar"
-import { AssistantFab } from "@/components/shell/assistant-fab"
+import { AssistantPanel } from "@/components/shell/assistant-panel"
 import { BottomNav } from "@/components/shell/bottom-nav"
 import { CommandPalette } from "@/components/shell/command-palette"
 import { Landscape } from "@/components/shell/landscape"
@@ -16,15 +16,15 @@ import { getSettings } from "@/lib/settings"
 
 /** No user data renders before the session is unlocked (PIN/biometrics). */
 async function Gate({ children }: { children: React.ReactNode }) {
-  const { userId } = await requireUnlocked()
+  const { userId, sessionId } = await requireUnlocked()
   const settings = await getSettings(userId)
   return (
     <>
       {children}
       <LockGuard />
-      <OfflineSync userId={userId} />
+      <OfflineSync userId={userId} sessionId={sessionId} />
       <CommandPalette />
-      <AssistantFab enabled={settings.aiEnabled} />
+      <AssistantPanel enabled={settings.aiEnabled} />
       <ThemeSync theme={settings.theme} timezone={settings.timezone} />
     </>
   )

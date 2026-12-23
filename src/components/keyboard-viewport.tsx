@@ -6,7 +6,7 @@ import { useEffect } from "react"
  * The on-screen keyboard. iOS doesn't shrink the layout when it opens, it only shifts the visible area, so fixed
  * sheets and sticky headers would stay behind at the top. This keeps CSS vars on <html> for the visible area:
  * --vv-top / --vv-h / --vv-bottom (px), and `data-typing` while a text field has focus on a touch screen
- * (the bottom nav and floating buttons step aside then). Android resizes the layout itself (viewport
+ * (the bottom nav steps aside then). Android resizes the layout itself (viewport
  * interactive-widget=resizes-content), where these vars just match the window.
  */
 export function KeyboardViewport() {
@@ -27,7 +27,13 @@ export function KeyboardViewport() {
     const editable = (el: EventTarget | null) =>
       el instanceof HTMLElement &&
       (el.isContentEditable || el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !/^(checkbox|radio|button|submit|reset|file|range|color|date|time|month|week|datetime-local)$/.test(el.type)))
-    const onFocus = () => root.toggleAttribute("data-typing", touch.matches && editable(document.activeElement))
+    let typed: ReturnType<typeof setTimeout>
+    const onFocus = () => {
+      clearTimeout(typed)
+      if (touch.matches && editable(document.activeElement)) root.setAttribute("data-typing", "")
+      // late: a tap that ends the typing moves focus first, and the nav coming back under the finger would take it
+      else typed = setTimeout(() => root.removeAttribute("data-typing"), 300)
+    }
 
     update()
     vv?.addEventListener("resize", update)
@@ -38,6 +44,7 @@ export function KeyboardViewport() {
     document.addEventListener("focusout", onBlur)
     return () => {
       cancelAnimationFrame(frame)
+      clearTimeout(typed)
       vv?.removeEventListener("resize", update)
       vv?.removeEventListener("scroll", update)
       document.removeEventListener("focusin", onFocus)

@@ -18,7 +18,7 @@ import {
 
 export type NavItem = { href: string; label: string; icon: LucideIcon }
 
-/** The main pages, in order. The Assistant is a button (TopNav, AssistantFab), not a nav item. */
+/** The main pages, in order. The Assistant is a button (TopNav, the + sheet), not a nav item. */
 export const NAV: NavItem[] = [
   { href: "/", label: "Today", icon: HouseIcon },
   { href: "/todo", label: "Todo", icon: ListChecksIcon },

@@ -62,4 +62,5 @@ export const NOT_EXPORTED = [
   "push_devices",
   "user_ai_keys",
   "ai_usage",
+  "error_log",
 ]

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { anchorDay, canConfirm, cycleLabel, dueChip, monthlyCost, nextBillingDate, reminderDates, suggestSubscriptions, dueSoon } from "./subscriptions"
+import { anchorDay, canConfirm, cycleLabel, dueChip, monthlyCost, nextBillingDate, passedDates, reminderDates, suggestSubscriptions, dueSoon } from "./subscriptions"
 
 describe("nextBillingDate", () => {
   it("moves one cycle from the billing date", () => {
@@ -108,4 +108,11 @@ describe("dueSoon (FIN-16)", () => {
   })
   it("leaves out income, transfers and paused bills", () =>
     expect(dueSoon([{ ...bill, kind: "income" }, { ...bill, kind: "transfer" }, { ...bill, status: "paused" }], [], "2026-12-30")).toEqual([]))
+})
+
+describe("passedDates (FIN-15)", () => {
+  const rent = { nextBillingDate: "2026-10-31", cycleUnit: "month" as const, cycleCount: 1, billingAnchorDay: 31 }
+  it("lists the dates before today and keeps the day of month", () =>
+    expect(passedDates(rent, "2026-12-31")).toEqual({ passed: ["2026-10-31", "2026-11-30"], next: "2026-12-31" }))
+  it("is empty for a date that hasn't passed", () => expect(passedDates(rent, "2026-10-31")).toEqual({ passed: [], next: "2026-10-31" }))
 })

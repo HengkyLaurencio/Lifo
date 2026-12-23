@@ -72,12 +72,12 @@ const subInput = z.object({
 })
 
 /** AC-11: register this device's push subscription (re-registering the same endpoint just refreshes it). */
-export async function savePushDevice(sub: unknown): Promise<Result> {
-  const { userId } = await requireUnlocked()
+export async function savePushDevice(sub: unknown): Promise<{ ok: true; sessionId: string } | { ok: false; error: string }> {
+  const { userId, sessionId } = await requireUnlocked()
   const p = subInput.safeParse(sub)
   if (!p.success) return { ok: false, error: "This browser returned an invalid push subscription" }
   const label = deviceLabel((await headers()).get("user-agent"))
-  const values = { endpoint: p.data.endpoint, p256dh: p.data.keys.p256dh, authKey: p.data.keys.auth, deviceLabel: label, lastSeenAt: new Date() }
+  const values = { sessionId, endpoint: p.data.endpoint, p256dh: p.data.keys.p256dh, authKey: p.data.keys.auth, deviceLabel: label, lastSeenAt: new Date() }
   try {
     await withUser(userId, (tx) =>
       tx
@@ -89,7 +89,14 @@ export async function savePushDevice(sub: unknown): Promise<Result> {
     // endpoints are unique across users and RLS hides the other owner's row
     return { ok: false, error: "This browser is registered to another Lifo account" }
   }
-  return { ok: true }
+  return { ok: true, sessionId }
+}
+
+/** SEC-03: a device registered before devices belonged to a session joins this one. Unknown devices stay out. */
+export async function tiePushDevice(endpoint: string): Promise<Result> {
+  const { userId, sessionId } = await requireUnlocked()
+  const [d] = await withUser(userId, (tx) => tx.update(pushDevices).set({ sessionId }).where(eq(pushDevices.endpoint, endpoint)).returning({ id: pushDevices.id }))
+  return d ? { ok: true } : { ok: false, error: "Not registered" }
 }
 
 export async function removePushDevice(endpoint: string): Promise<Result> {

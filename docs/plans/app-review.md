@@ -2,16 +2,24 @@
 
 Reviewed December 23, 2026, on `main` at `4efcd24`. Line numbers refer to that commit.
 
-**Fix progress** is on branch `fix/app-review`, one commit per item, with the item's ID in the commit message.
+**Fix progress**: one commit per item, with the item's ID in the commit message. The items that waited for a decision are on branch `feat/review-decisions`.
 
-| Level | Done | Waiting for a decision |
+| Level | Done | Open |
 |---|---|---|
 | P0 | FIN-01 | |
-| P1 | FIN-02, FIN-05, FIN-06, NTF-01, NTF-02, NTF-03, OFF-01, OFF-02, OFF-03, OFF-04, OFF-05, SEC-01, SEC-02, SEC-03, SEC-06, QLT-02, QLT-04 | FIN-03 (migration), FIN-04 (which debts count), QLT-01 (service or own log) |
-| P2 | FIN-07, FIN-08, FIN-09, FIN-10, FIN-11, FIN-12, FIN-13, FIN-14, FIN-16, NTF-04, NTF-05, NTF-06, NTF-07, OFF-06, OFF-08, SEC-04, SEC-05, TDO-01, TDO-02, TDO-03, TDO-04, AGD-03, AGD-04, AGD-05, AGD-06, NOT-02, SRC-01, AI-1, AI-2, AI-3, AI-4, PRF-01, PRF-02, PRF-03, PRF-04, PRF-05, PRF-07, QLT-03 | AGD-01 (migration), FIN-15 (which charge comes next), UX-01 (remove the button on phones) |
+| P1 | FIN-02, FIN-05, FIN-06, NTF-01, NTF-02, NTF-03, OFF-01, OFF-02, OFF-03, OFF-04, OFF-05, SEC-01, SEC-02, SEC-03, SEC-06, QLT-02, QLT-04, FIN-03, FIN-04, QLT-01, OFF-09 | |
+| P2 | FIN-07, FIN-08, FIN-09, FIN-10, FIN-11, FIN-12, FIN-13, FIN-14, FIN-16, NTF-04, NTF-05, NTF-06, NTF-07, OFF-06, OFF-08, SEC-04, SEC-05, TDO-01, TDO-02, TDO-03, TDO-04, AGD-03, AGD-04, AGD-05, AGD-06, NOT-02, SRC-01, AI-1, AI-2, AI-3, AI-4, PRF-01, PRF-02, PRF-03, PRF-04, PRF-05, PRF-07, QLT-03, AGD-01, FIN-15, UX-01 | |
 | P3 | FIN-17, NTF-08, OFF-07, SEC-07, TDO-05, AGD-02, NOT-01, SRC-02, AI-5, PRF-06, UX-02, UX-03, UX-04, QLT-05, QLT-06 except the screenshots | QLT-06 screenshots (need a signed-in app) |
 
-SEC-03 has one part left: tying push devices to sessions needs a migration.
+**Decided December 23, 2026**
+
+- SEC-03, rest: a push device belongs to its session and goes with it, also when the session is signed out from another device or expires. A device registered before this joins its session the next time Lifo opens there. Migration `0013`.
+- FIN-03: a bill's transaction in Trash keeps its link, so restoring it makes the bill paid again. Transactions deleted before migration `0014` have already lost it.
+- FIN-04: net worth subtracts what is left of the debts you owe. Money owed to you is shown next to it, not counted. Debts have no start date, so the trend counts one from the day it was added.
+- FIN-15: every bill that passes unpaid waits as its own charge, the oldest shown first. The first daily run adds the bills that were held back until now. Resuming a paused bill skips the time it was paused.
+- AGD-01: an imported series keeps its own time zone. Migration `0015`; events imported earlier get it with the next daily sync.
+- QLT-01: Lifo's own `error_log`, without messages, content or users, shown under Settings, App errors. Migration `0016`. Errors that only happen in the browser are not in it.
+- UX-01: no floating button on phones; Ask AI is in the + sheet.
 
 **Suspected findings that were checked**
 
@@ -35,7 +43,9 @@ SEC-03 has one part left: tying push devices to sessions needs a migration.
 
 - OFF-09 (P1, fixed): closing or leaving the page within about 200 ms of saving lost the entry without a message. Next.js throws from `refresh()` when the browser is gone, and inside a database transaction that cancelled the save. Reproduced with transactions (5 of 11 lost, one server error for each) and events. Actions now use `src/lib/refresh.ts`.
 
-The database tests (61) pass. The E2E tests pass against a production build on desktop, on a phone screen, and in Helium for the new tab extension. Against `pnpm dev`, running them in parallel times out while pages compile.
+- The bottom nav (fixed): it hides while typing on a phone and came back the moment a button was pressed, so it could take the tap of a button near the bottom of the screen.
+
+The database tests (72) pass. The E2E tests pass against a production build on desktop, on a phone screen, and in Helium for the new tab extension. Against `pnpm dev`, running them in parallel times out while pages compile.
 
 **How to read the evidence**
 
@@ -89,7 +99,7 @@ Lifo is in good shape. The architecture is consistent, data access is well prote
 | CSS | 79 KB, 16 KB gzip |
 | Extension, production mode | 548 KB, 173 KB gzip, one file |
 | Sign-in page, phone and desktop, light and dark | Looks correct, no console errors |
-| `pnpm test:db`, `pnpm e2e` | **Not run**, waiting for permission |
+| `pnpm test:db`, `pnpm e2e` | Not run during the review; run since, see Fix progress |
 
 ---
 
@@ -282,7 +292,6 @@ Correct money, no lost data, no privacy gaps.
 
 | Area | Reason | What would unblock it |
 |---|---|---|
-| Database tests and E2E tests | They write to the database in `.env.local`, which may be production. | Permission, and a separate development database. |
 | Signed-in pages in a real browser: phone, desktop, themes, keyboard, screen reader | They need an unlocked session, and opening one writes to the database. The code and three existing screenshots were reviewed instead. | The same. |
 | Real query times, page response times and Core Web Vitals | They need realistic data or production access. Findings PRF-02 to PRF-05 come from reading only. | A development database with sample data, or Vercel figures. |
 | Push on real phones, biometrics, installing the PWA, iOS keyboard behavior | They need real devices. | A short manual test after Phase 1. |

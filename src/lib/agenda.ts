@@ -5,7 +5,7 @@ import { type FormFreq, type Freq, type Weekday, WEEKDAYS } from "./repeat"
 
 // Recurrence (AG-05/06): RRULE is expanded on the wall clock of the user's time zone ("floating"
 // dates in UTC), then each occurrence is turned back into a real instant, so a class at 9:00 AM
-// stays at 9:00 AM across DST changes.
+// stays at 9:00 AM across DST changes. A series imported from another time zone repeats on that zone's clock (AGD-01).
 
 export type Series = {
   id: string
@@ -16,6 +16,7 @@ export type Series = {
   allDay: boolean
   recurrenceRule: string | null
   recurrenceUntil: string | null
+  timeZone?: string | null
 }
 
 export type Exception = {
@@ -76,6 +77,19 @@ export function keptRule(rule: string | null, startDate: string, freq: FormFreq,
   const was = parseRule(rule, startDate)
   if (freq === "custom" || (freq === was.freq && (freq !== "weekly" || was.days.join() === WEEKDAYS.filter((d) => days.includes(d)).join()))) return rule
   return buildRule(freq, days)
+}
+
+/** The form's repeat fields for an event. "Mondays" in another time zone can be Tuesdays here, so such a rule is "custom" too. */
+export function parseEventRule(e: Pick<Series, "recurrenceRule" | "startsAt" | "timeZone">, tz: string): { freq: FormFreq; days: Weekday[] } {
+  const rule = parseRule(e.recurrenceRule, wallClock(e.startsAt, tz).date)
+  return e.recurrenceRule && e.timeZone && e.timeZone !== tz ? { ...rule, freq: "custom" } : rule
+}
+
+/** The rule to save for an edited event, with the zone it repeats in: a new rule is in the user's own. */
+export function keptRepeat(e: Pick<Series, "recurrenceRule" | "startsAt" | "timeZone">, tz: string, freq: FormFreq, days: Weekday[]) {
+  if (freq !== "custom" && parseEventRule(e, tz).freq === "custom") return { recurrenceRule: buildRule(freq, days), timeZone: null }
+  const recurrenceRule = keptRule(e.recurrenceRule, wallClock(e.startsAt, tz).date, freq, days)
+  return { recurrenceRule, timeZone: (recurrenceRule === e.recurrenceRule && e.timeZone) || null }
 }
 
 /** "Every 2 weeks for 5 times" */
@@ -158,18 +172,19 @@ export function expand(s: Series, exceptions: Exception[], from: Date, to: Date,
     return overlaps(s.startsAt, s.endsAt) ? [{ ...base, originalStart: null, start: s.startsAt, end: s.endsAt }] : []
   }
   const duration = s.endsAt.getTime() - s.startsAt.getTime()
+  const zone = s.timeZone ?? tz
   const rule = new RRule({
     ...RRule.parseString(s.recurrenceRule),
-    dtstart: floatingOf(s.startsAt, tz),
+    dtstart: floatingOf(s.startsAt, zone),
     until: s.recurrenceUntil ? floating(s.recurrenceUntil, "23:59") : null,
   })
   const own = exceptions.filter((e) => e.eventId === s.id)
   const changed = new Set(own.map((e) => e.originalStart.getTime()))
   const day = 86_400_000
   const out: Occurrence[] = []
-  for (const f of rule.between(new Date(floatingOf(from, tz).getTime() - duration - day), new Date(floatingOf(to, tz).getTime() + day), true)) {
+  for (const f of rule.between(new Date(floatingOf(from, zone).getTime() - duration - day), new Date(floatingOf(to, zone).getTime() + day), true)) {
     const iso = f.toISOString()
-    const start = zonedToUtc(iso.slice(0, 10), iso.slice(11, 16), tz)
+    const start = zonedToUtc(iso.slice(0, 10), iso.slice(11, 16), zone)
     const end = new Date(start.getTime() + duration)
     if (!changed.has(start.getTime()) && overlaps(start, end)) out.push({ ...base, originalStart: start, start, end })
   }

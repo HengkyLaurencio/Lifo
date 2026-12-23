@@ -10,7 +10,7 @@ import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { anchorDay, CYCLE_UNITS, nextBillingDate } from "@/lib/subscriptions"
 import { firstIssue } from "@/lib/result"
-import { dropMovedCharge, settleCharge, syncReminders } from "@/lib/subscriptions-db"
+import { dropMovedCharge, resumeFrom, settleCharge, syncReminders } from "@/lib/subscriptions-db"
 
 type Result = { ok: true } | { ok: false; error: string; field?: string }
 
@@ -100,7 +100,8 @@ export async function undoCharge(chargeId: string): Promise<Result> {
     if (!c) return { ok: false, error: "Bill not found" }
     if (c.transactionId) await tx.delete(transactions).where(eq(transactions.id, c.transactionId)) // trigger → pending
     const [s] = await tx.select().from(subscriptions).where(eq(subscriptions.id, c.subscriptionId))
-    if (s && s.nextBillingDate === nextBillingDate(c.dueDate, s.cycleUnit, s.cycleCount, s.billingAnchorDay)) {
+    // a bill that passed stays unpaid; one paid on time or early becomes the next bill again
+    if (s && c.dueDate >= todayIn(tz) && s.nextBillingDate === nextBillingDate(c.dueDate, s.cycleUnit, s.cycleCount, s.billingAnchorDay)) {
       await tx.delete(subscriptionCharges).where(eq(subscriptionCharges.id, c.id))
       const [back] = await tx.update(subscriptions).set({ nextBillingDate: c.dueDate }).where(eq(subscriptions.id, s.id)).returning()
       await syncReminders(tx, back, tz)
@@ -117,13 +118,15 @@ export async function setSubscriptionStatus(id: string, status: "active" | "paus
   const { userId, tz } = await context()
   if (endedOn && !z.iso.date().safeParse(endedOn).success) return { ok: false, error: "Pick an end date" }
   return withUser(userId, async (tx) => {
+    const [old] = await tx.select({ status: subscriptions.status }).from(subscriptions).where(eq(subscriptions.id, id)).for("update")
     const [s] = await tx
       .update(subscriptions)
       .set({ status, endedOn: status === "cancelled" ? (endedOn ?? todayIn(tz)) : null })
       .where(eq(subscriptions.id, id))
       .returning()
     if (!s) return { ok: false, error: "Subscription not found" }
-    await syncReminders(tx, s, tz)
+    if (status === "active" && old.status !== "active") await resumeFrom(tx, s, todayIn(tz), tz)
+    else await syncReminders(tx, s, tz)
     refresh()
     return { ok: true }
   })

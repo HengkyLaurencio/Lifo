@@ -2,22 +2,49 @@ import "server-only"
 import { and, asc, eq, isNull } from "drizzle-orm"
 import type { Tx } from "@/db"
 import { notifications, subscriptionCharges, subscriptions, transactions } from "@/db/schema"
-import { addDays, formatDue, todayIn, zonedToUtc } from "./dates"
+import { addDays, daysBetween, formatDue, todayIn, zonedToUtc } from "./dates"
 import { formatIDR } from "./finance"
 import { withBudgetAlert } from "./finance-db"
-import { canConfirm, nextBillingDate, reminderDates } from "./subscriptions"
+import { canConfirm, nextBillingDate, passedDates, reminderDates } from "./subscriptions"
 
 type Sub = typeof subscriptions.$inferSelect
 
-/** The bill waiting for Paid/Skip: an older pending charge (its transaction was deleted) or the next billing date. */
-export async function openDue(tx: Tx, s: Sub) {
-  const [c] = await tx
+/** The bills waiting for Paid/Skip, oldest first: the unpaid ones and the next billing date. */
+export async function openDates(tx: Tx, s: Sub) {
+  const unpaid = await tx
     .select({ dueDate: subscriptionCharges.dueDate })
     .from(subscriptionCharges)
     .where(and(eq(subscriptionCharges.subscriptionId, s.id), eq(subscriptionCharges.status, "pending")))
     .orderBy(asc(subscriptionCharges.dueDate))
-    .limit(1)
-  return c && c.dueDate < s.nextBillingDate ? c.dueDate : s.nextBillingDate
+  return [...new Set([...unpaid.map((c) => c.dueDate), s.nextBillingDate])]
+}
+
+/**
+ * FIN-15: the next billing date moves on once it has passed, and every bill that passed or is in its reminder
+ * window waits as an unpaid charge. Returns how many were added.
+ */
+export async function addDueCharges(tx: Tx, s: Sub, today: string, tz: string) {
+  const { passed, next } = passedDates(s, today)
+  const dates = daysBetween(today, next) <= s.reminderDaysBefore ? [...passed, next] : passed
+  const added = dates.length
+    ? await tx
+        .insert(subscriptionCharges)
+        .values(dates.map((dueDate) => ({ userId: s.userId, subscriptionId: s.id, dueDate, amount: s.amount })))
+        .onConflictDoNothing()
+        .returning({ id: subscriptionCharges.id })
+    : []
+  if (passed.length) await moveTo(tx, s, next, tz)
+  return added.length
+}
+
+/** A subscription that was paused has no bills for that time. */
+export function resumeFrom(tx: Tx, s: Sub, today: string, tz: string) {
+  return moveTo(tx, s, passedDates(s, today).next, tz)
+}
+
+async function moveTo(tx: Tx, s: Sub, nextBillingDate: string, tz: string) {
+  const [moved] = await tx.update(subscriptions).set({ nextBillingDate }).where(eq(subscriptions.id, s.id)).returning()
+  await syncReminders(tx, moved, tz)
 }
 
 /** The bill moved from `oldDate`: its unpaid charge there would stay on Today. Older unpaid charges are real and stay. */
@@ -87,7 +114,7 @@ export async function settleCharge(
   {
     const [s] = await tx.select().from(subscriptions).where(eq(subscriptions.id, id)).for("update")
     if (!s || s.status !== "active") return { ok: false, error: "Subscription not found" }
-    if (dueDate !== (await openDue(tx, s)) || !canConfirm(dueDate, today)) return { ok: false, error: "This bill isn't due yet" }
+    if (!(await openDates(tx, s)).includes(dueDate) || !canConfirm(dueDate, today)) return { ok: false, error: "This bill isn't due yet" }
     const [existing] = await tx
       .select()
       .from(subscriptionCharges)

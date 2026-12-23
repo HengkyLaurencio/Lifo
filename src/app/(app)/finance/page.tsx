@@ -8,7 +8,7 @@ import { withUser } from "@/db"
 import { budgets, goals, subscriptionCharges, subscriptions } from "@/db/schema"
 import { formatDue, todayIn } from "@/lib/dates"
 import { budgetProgress, formatIDR, formatIDRCompact, formatMonth, monthOf, netWorth } from "@/lib/finance"
-import { formOptions, goalSaved, monthTotals, spendingByCategory, spendingByMonth, transactionRows, walletsWithBalance } from "@/lib/finance-db"
+import { formOptions, goalSaved, monthTotals, openDebts, spendingByCategory, spendingByMonth, transactionRows, walletsWithBalance } from "@/lib/finance-db"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { dueSoon } from "@/lib/subscriptions"
@@ -34,6 +34,7 @@ export default async function FinancePage({ searchParams }: PageProps<"/finance"
     options: await formOptions(tx),
     byCategory: await spendingByCategory(tx, month),
     byMonth: await spendingByMonth(tx, month, 6),
+    debts: await openDebts(tx),
     recent: await transactionRows(tx, undefined, 8),
     totals: await monthTotals(tx, month),
     budgets: await tx.select({ categoryId: budgets.categoryId, amount: budgets.amount }).from(budgets).where(eq(budgets.month, month)),
@@ -117,7 +118,7 @@ export default async function FinancePage({ searchParams }: PageProps<"/finance"
               }
               meta={income >= spending ? `${formatIDRCompact(income - spending)} left over` : `${formatIDRCompact(spending - income)} more out than in`}
             />
-            <SummaryCard href="/finance/accounts" label="Net worth" value={formatIDRCompact(netWorth(data.wallets).net)} meta="All accounts" />
+            <SummaryCard href="/finance/accounts" label="Net worth" value={formatIDRCompact(netWorth(data.wallets, data.debts.iOwe).net)} meta="Accounts minus debts" />
             <SummaryCard
               href="/finance/budgets"
               label="Budgets"

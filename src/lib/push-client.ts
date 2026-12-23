@@ -1,7 +1,19 @@
-import { removePushDevice, savePushDevice } from "@/app/(app)/notifications/actions"
+import { removePushDevice, savePushDevice, tiePushDevice } from "@/app/(app)/notifications/actions"
 
 /** The address the server has for this browser; sign-out clears it with the other `lifo:` keys. */
 const ENDPOINT = "lifo:push"
+/** The session the device belongs to: when that one ends, the server forgets the device (SEC-03). */
+const SESSION = "lifo:push-session"
+
+function remember(endpoint: string, sessionId: string) {
+  localStorage.setItem(ENDPOINT, endpoint)
+  localStorage.setItem(SESSION, sessionId)
+}
+
+function forget() {
+  localStorage.removeItem(ENDPOINT)
+  localStorage.removeItem(SESSION)
+}
 
 export const pushSupported = () =>
   typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window
@@ -28,8 +40,9 @@ export async function enablePush(): Promise<"ok" | "denied" | "unsupported" | "e
     const sub =
       (await reg.pushManager.getSubscription()) ??
       (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!) }))
-    if (!(await savePushDevice(sub.toJSON())).ok) return "error"
-    localStorage.setItem(ENDPOINT, sub.endpoint)
+    const r = await savePushDevice(sub.toJSON())
+    if (!r.ok) return "error"
+    remember(sub.endpoint, r.sessionId)
     return "ok"
   } catch {
     return "error"
@@ -38,27 +51,30 @@ export async function enablePush(): Promise<"ok" | "denied" | "unsupported" | "e
 
 /**
  * NTF-08: browsers sometimes change or drop the push address, and few tell the page. When the app opens and the
- * address isn't the one the server got, register again. The server drops the old one when a push to it is refused.
+ * address isn't the one the server got, or the user signed in again since, register again. The server drops the old one when a push to it is refused.
  */
-export async function refreshPush() {
+export async function refreshPush(sessionId: string) {
   if (!pushSupported() || Notification.permission !== "granted") return
   const known = localStorage.getItem(ENDPOINT)
   const now = (await pushSubscription())?.endpoint
-  // turned on before this was kept: only note it, the device may have been removed in Settings since
-  if (!known) return void (now && localStorage.setItem(ENDPOINT, now))
-  if (now !== known) await enablePush()
+  if (!known) {
+    // turned on before this was kept, or by someone else who used this browser: the server knows which
+    if (now && (await tiePushDevice(now)).ok) remember(now, sessionId)
+    return
+  }
+  if (now !== known || localStorage.getItem(SESSION) !== sessionId) await enablePush()
 }
 
 /**
- * Signed out: this browser stops receiving pushes right away. The server drops the device when its next push is refused (410).
+ * Signed out: this browser stops receiving pushes right away. The server dropped the device with its session.
  */
 export async function releasePush() {
-  localStorage.removeItem(ENDPOINT)
+  forget()
   await (await pushSubscription())?.unsubscribe()
 }
 
 export async function disablePush() {
-  localStorage.removeItem(ENDPOINT)
+  forget()
   const sub = await pushSubscription()
   if (!sub) return
   await removePushDevice(sub.endpoint)

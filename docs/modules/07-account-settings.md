@@ -38,6 +38,7 @@ The base module every other module uses: user identity, preferences (theme, time
 | AC-23 | Combined Trash | One Trash page with deleted tasks, transactions and notes; Restore or delete forever per item | P2 |
 | AC-24 | Usage events | First-party events (app opened, + tapped → saved with duration, bill missed, assistant action confirmed/undone) stored in Lifo's own database for the success metrics; no content, no third-party analytics; can be turned off | P2 |
 | AC-25 | Assistant settings | Enter, test, replace or remove your own Gemini API key; turn the Assistant on/off (default off); see what is sent to Google, requests today, and the log of actions it took (see 8. Assistant) | P1 |
+| AC-26 | App errors | Server errors of the last 30 days in Settings: kind, code, route and count, from Lifo's own `error_log`. No message, content or user is stored; purged after 90 days | P1 |
 
 ## Security: PIN and biometrics
 
