@@ -8,7 +8,7 @@ import { buttonVariants } from "@/components/ui/button"
 import { withUser } from "@/db"
 import { labels, noteLabels, notes } from "@/db/schema"
 import { formatDue, timeIn, todayIn } from "@/lib/dates"
-import { displayTitle, excerpt, HL_START, HL_STOP, plain, splitHighlights, toTsQuery } from "@/lib/notes"
+import { BODY_START, displayTitle, excerpt, HL_START, HL_STOP, plain, splitHighlights, toTsQuery } from "@/lib/notes"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { cn } from "@/lib/utils"
@@ -40,7 +40,7 @@ export default async function NotesPage({ searchParams }: PageProps<"/notes">) {
           tone: notes.tone,
           id: notes.id,
           title: notes.title,
-          body: notes.body,
+          body: sql<string>`left(${notes.body}, ${BODY_START})`,
           isPinned: notes.isPinned,
           updatedAt: notes.updatedAt,
           headline: tsq

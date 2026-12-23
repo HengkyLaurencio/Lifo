@@ -13,7 +13,8 @@ import { cn } from "@/lib/utils"
 /** sessionStorage key; LockGuard clears it when the app locks. */
 export const CHAT_KEY = "lifo:assistant"
 
-type Card = ProposalCard & { state: "open" | "done" | "dismissed" | "undone" }
+/** `note`: what Confirm couldn't finish. */
+type Card = ProposalCard & { state: "open" | "done" | "dismissed" | "undone"; note?: string }
 type Msg = { role: "user" | "model"; text: string; photo?: boolean; cards?: Card[]; error?: string; settings?: boolean }
 
 const SUGGESTIONS = ["What's due today?", "Lunch 25k with GoPay", "How much is left in my Food budget?", "Summarize my spending last week"]
@@ -76,8 +77,8 @@ export function AssistantChat({ initial = "", compact = false }: { initial?: str
     })
   }
 
-  const setCard = (id: string, state: Card["state"]) =>
-    setMsgs((all) => all.map((m) => (m.cards?.some((c) => c.id === id) ? { ...m, cards: m.cards.map((c) => (c.id === id ? { ...c, state } : c)) } : m)))
+  const setCard = (id: string, state: Card["state"], note?: string) =>
+    setMsgs((all) => all.map((m) => (m.cards?.some((c) => c.id === id) ? { ...m, cards: m.cards.map((c) => (c.id === id ? { ...c, state, note } : c)) } : m)))
   const undo = (c: Card) =>
     start(async () => {
       const r = await undoAiAction(c.id)
@@ -89,7 +90,8 @@ export function AssistantChat({ initial = "", compact = false }: { initial?: str
     start(async () => {
       const r = await confirmAiAction(c.id)
       if (!r.ok) return void toast.error(r.error)
-      setCard(c.id, "done")
+      setCard(c.id, "done", r.partial)
+      if (r.partial) return void toast.error(r.partial, { duration: 10_000, action: { label: "Undo", onClick: () => undo(c) } })
       toast.success(c.summary, { duration: 5000, action: { label: "Undo", onClick: () => undo(c) } })
     })
 
@@ -155,6 +157,7 @@ export function AssistantChat({ initial = "", compact = false }: { initial?: str
                       ))}
                     </ul>
                   )}
+                  {c.note && <p className="text-[13px] leading-[18px] text-negative">{c.note}</p>}
                   <div className="flex items-center justify-end gap-2">
                     {c.state === "open" && (
                       <>
@@ -168,7 +171,7 @@ export function AssistantChat({ initial = "", compact = false }: { initial?: str
                     )}
                     {c.state === "done" && (
                       <>
-                        <span className="mr-auto text-[13px] font-semibold text-positive">Done</span>
+                        <span className="mr-auto text-[13px] font-semibold text-positive">{c.note ? "" : "Done"}</span>
                         <Button size="sm" variant="ghost" disabled={pending} onClick={() => undo(c)}>
                           <Undo2Icon /> Undo
                         </Button>

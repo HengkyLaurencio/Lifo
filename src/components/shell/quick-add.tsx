@@ -8,7 +8,7 @@ import { createEvent, deleteEvent } from "@/app/(app)/agenda/actions"
 import { EventSheet } from "@/app/(app)/agenda/agenda-client"
 import { createTransaction, setTransactionDeleted } from "@/app/(app)/finance/actions"
 import { TransactionSheet } from "@/app/(app)/finance/finance-client"
-import { quickAddTask, setTaskDeleted } from "@/app/(app)/todo/actions"
+import { createTask, quickAddTask, setTaskDeleted } from "@/app/(app)/todo/actions"
 import { type ComposerOptions, TaskComposer } from "@/app/(app)/todo/task-composer"
 import { undoAction, useActionTransition } from "@/components/use-action-transition"
 import { AssistantChat } from "@/components/assistant-chat"
@@ -18,10 +18,11 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { lastUsed } from "@/components/use-form-draft"
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
+import type { AiParse } from "@/lib/ai/parse"
 import { addDays, formatDue, formatTime } from "@/lib/dates"
 import { formatIDR } from "@/lib/finance"
 import { NOTE_DRAFT } from "@/lib/offline"
-import { type Detected, detectKind, type Kind, pickAccount, pickCategory } from "@/lib/universal-input"
+import { type Detected, detectKind, type Kind, pickAccount, pickCategory, withAi } from "@/lib/universal-input"
 import { cn } from "@/lib/utils"
 import { quickAddData, trackCapture } from "./quick-add-actions"
 
@@ -74,7 +75,7 @@ function describe(d: Detected, data: Data | null, today: string): [string, strin
     if (!d.amount) return [type, line(d.rest, "No amount yet: opens the full form")]
     const t = data && txTarget(d, data)
     const category = t?.category?.name ?? (d.category && d.category[0].toUpperCase() + d.category.slice(1))
-    return [line(type, formatIDR(d.amount)), line(d.rest, category, t?.wallet?.name, "Today")]
+    return [line(type, formatIDR(d.amount)), line(d.rest, category, t?.wallet?.name, d.date ? formatDue(d.date, null, today) : "Today")]
   }
   if (d.kind === "event") return ["Event", line(d.title, d.date && d.time ? eventWhen(d.date, d.time) : "Pick a time in the form")]
   if (d.kind === "note") return ["Note", line(d.rest.slice(0, 80), "Opens the editor")]
@@ -95,6 +96,9 @@ export function QuickAdd({ variant }: { variant: "nav" | "bar" }) {
   const [sheet, setSheet] = useState<"event" | "transaction" | null>(null)
   const [prefill, setPrefill] = useState<ReturnType<typeof detectKind> | null>(null)
   const [asking, setAsking] = useState<string | null>(null)
+  // AI-08: the Assistant's reading of one exact line; the rules' own reading shows until it arrives
+  const [ai, setAi] = useState<{ text: string; parse: AiParse } | null>(null)
+  const aiOff = useRef(false)
   const [pending, start] = useActionTransition()
   const router = useRouter()
   // AC-24: time from the + tap to the save
@@ -105,8 +109,9 @@ export function QuickAdd({ variant }: { variant: "nav" | "bar" }) {
   }
 
   // the clock is read only once there is text: reading it while rendering an empty sheet blocks prerendering
-  const today = text.trim() ? (data?.today ?? localDate()) : ""
-  const detected = text.trim() ? detectKind(text, today, picked ?? undefined) : null
+  const typed = text.trim()
+  const today = typed ? (data?.today ?? localDate()) : ""
+  const detected = !typed ? null : ai?.text === typed ? withAi(typed, today, { ...ai.parse, kind: picked ?? ai.parse.kind }) : detectKind(text, today, picked ?? undefined)
   const kind = detected?.kind ?? "task"
 
   // the preview names the account and category, and a save needs them: load as the sheet opens
@@ -114,12 +119,36 @@ export function QuickAdd({ variant }: { variant: "nav" | "bar" }) {
     if (open && !data) quickAddData().then(setData, () => {}) // offline: the preview stays generic, saving falls back to the forms
   }, [open, data])
 
+  // AI-08: ask once typing pauses; an answer that is late, or for older text, is dropped
+  useEffect(() => {
+    if (!open || typed.length < 4 || typed.length > 500 || /^note:/i.test(typed) || aiOff.current || !navigator.onLine) return
+    const ctl = new AbortController()
+    const ask = setTimeout(async () => {
+      try {
+        const r = await fetch("/assistant/parse", { method: "POST", body: JSON.stringify({ text: typed }), signal: ctl.signal })
+        if (r.status !== 200) return void (aiOff.current = true)
+        const parse = (await r.json()) as AiParse | null
+        if (parse) setAi({ text: typed, parse })
+      } catch {
+        // slow, offline or cancelled: the rules' reading stays
+      }
+    }, 700)
+    const giveUp = setTimeout(() => ctl.abort(), 700 + 5000)
+    return () => {
+      clearTimeout(ask)
+      clearTimeout(giveUp)
+      ctl.abort()
+    }
+  }, [open, typed])
+
   const close = () => {
     setOpen(false)
     setTask(null)
     setAsking(null)
     setText("")
     setPicked(null)
+    setAi(null)
+    aiOff.current = false
   }
 
   /** Open one form; `from` = the universal input's text, already split up. */
@@ -171,22 +200,26 @@ export function QuickAdd({ variant }: { variant: "nav" | "bar" }) {
 
   /** CX-06: Enter saves the previewed item at once, with Undo; what still needs input opens its form. */
   const save = (d: Detected) => {
-    if (d.kind === "note" || (d.kind === "transaction" && !d.amount) || (d.kind === "event" && !(d.date && d.time))) return openForm(d.kind, d)
+    // the forms start from the typed words: the transaction form takes no date, so one the Assistant found would be lost
+    const line = detectKind(text, today, d.kind)
+    if (d.kind === "note" || (d.kind === "transaction" && !d.amount) || (d.kind === "event" && !(d.date && d.time))) return openForm(d.kind, line)
     start(async () => {
       try {
         const dd = data ?? (await quickAddData())
         let done: { ok: boolean; error?: string; message: string; undo: () => Promise<unknown> }
         if (d.kind === "task") {
           const id = crypto.randomUUID()
-          const r = await quickAddTask(d.rest, null, "today", { id, at: Date.now() })
+          const r = d.parsed
+            ? await createTask({ title: d.title.slice(0, 500), notes: null, dueDate: d.date, dueTime: d.time, priority: 0, listId: null, reminderMinutes: null, recurrenceRule: null, labels: [], subtasks: [] }, id)
+            : await quickAddTask(d.rest, null, "today", { id, at: Date.now() })
           done = { ...r, message: `Task added for ${dayWord(d.date ?? dd.today, dd.today)}`, undo: () => setTaskDeleted(id, true) }
         } else if (d.kind === "transaction") {
           const { wallet, category } = txTarget(d, dd)
-          if (!wallet || !category) return openForm("transaction", d)
+          if (!wallet || !category) return openForm("transaction", line)
           const id = crypto.randomUUID()
           const type = d.income ? "income" : "expense"
           const r = await createTransaction(
-            { type, amount: d.amount!, walletId: wallet.id, toWalletId: null, categoryId: category.id, occurredOn: dd.today, note: d.rest.slice(0, 500) },
+            { type, amount: d.amount!, walletId: wallet.id, toWalletId: null, categoryId: category.id, occurredOn: d.date ?? dd.today, note: d.rest.slice(0, 500) },
             id,
           )
           done = { ...r, message: `${d.income ? "Income" : "Expense"} logged · ${formatIDR(d.amount!)}`, undo: () => setTransactionDeleted(id, true) }
@@ -201,7 +234,7 @@ export function QuickAdd({ variant }: { variant: "nav" | "bar" }) {
         saved(d.kind)
         close()
       } catch {
-        openForm(d.kind, d) // offline: the forms queue the item or open their cached pages
+        openForm(d.kind, line) // offline: the forms queue the item or open their cached pages
       }
     })
   }

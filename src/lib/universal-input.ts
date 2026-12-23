@@ -1,4 +1,5 @@
 // CX-06: one "Type anything…" field in the + sheet; guess what the text is, the user can switch it before saving.
+import type { AiParse } from "./ai/parse"
 import { evalAmount } from "./finance"
 import { parseQuickAdd } from "./quick-add"
 
@@ -15,9 +16,11 @@ export type Detected = {
   /** Transactions: a leading "+" */
   income: boolean
   category: CategoryGuess | null
-  /** Event start, or task due date */
+  /** Event start, or task due date; transactions: the day, when the Assistant found one (null = today) */
   date: string | null
   time: string | null
+  /** Tasks: the Assistant read the date, so save these fields instead of parsing the line again */
+  parsed?: true
 }
 
 // a number with a unit, or a plain number of at least 1,000 (smaller plain numbers are usually part of a title: "chapter 3")
@@ -44,9 +47,11 @@ function guessCategory(text: string, income: boolean): CategoryGuess {
   return CATEGORY_WORDS.find(([, re]) => re.test(text))?.[0] ?? "other"
 }
 
+const clean = (text: string) => text.trim().replace(/(^|\s)besok(?=\s|$)/gi, "$1tomorrow")
+
 /** Read the line; `force` = the type the user picked in "Add as". */
 export function detectKind(text: string, today: string, force?: Kind): Detected {
-  const t = text.trim().replace(/(^|\s)besok(?=\s|$)/gi, "$1tomorrow")
+  const t = clean(text)
   const base = { rest: t, title: t, amount: null, income: false, category: null, date: null, time: null }
   if (force ? force === "note" : /^note:/i.test(t)) {
     const body = t.replace(/^note:\s*/i, "")
@@ -71,6 +76,27 @@ export function detectKind(text: string, today: string, force?: Kind): Detected 
     return { ...base, kind: "event", rest: p.title, title: p.title, date: p.dueDate, time: p.dueTime }
   // TD-01 parses the line again on save (#list, !priority, @label); no date = today
   return { ...base, kind: "task", title: p.title, date: p.dueDate ?? today, time: p.dueTime }
+}
+
+/** AI-08: the type from the Assistant, and the amount, date or time the rules above didn't recognize; what they did recognize stays. */
+export function withAi(text: string, today: string, ai: AiParse): Detected {
+  const d = detectKind(text, today, ai.kind)
+  const title = ai.title.trim()
+  if (d.kind === "note" || !title) return d
+  if (d.kind === "transaction") {
+    const amount = d.amount ?? ai.amount
+    if (!amount) return d
+    const income = d.income || ai.income
+    const name = d.amount && !ai.date ? d.rest : title
+    return { ...d, amount, income, rest: name, title: name, date: ai.date, category: guessCategory(d.rest, income) }
+  }
+  const found = new Set(parseQuickAdd(clean(text), today).tokens.map((t) => t.kind))
+  const date = found.has("date") ? d.date : (ai.date ?? d.date)
+  const time = found.has("time") ? d.time : (ai.time ?? d.time)
+  if (date === d.date && time === d.time) return d
+  if (d.kind === "event") return date && time ? { ...d, title, rest: title, date, time } : d
+  // the task parser handles #list, @label, !priority and repeats, and reads the whole line
+  return (["list", "label", "priority", "repeat"] as const).some((k) => found.has(k)) ? d : { ...d, title, date, time, parsed: true }
 }
 
 /** The user's category for a guess: matched by name, else "Other" (expense) or the first income category. */

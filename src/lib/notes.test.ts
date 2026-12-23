@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest"
-import { displayTitle, excerpt, HL_START, HL_STOP, parseInline, parseMarkdown, prefixLines, splitHighlights, toggleTask, toTsQuery, wrapSelection, syncOutcome } from "./notes"
+import { BODY_START, displayTitle, excerpt, HL_START, imageMarkdown, HL_STOP, parseInline, parseMarkdown, prefixLines, splitHighlights, toggleTask, toTsQuery, wrapSelection, syncOutcome } from "./notes"
 
 describe("titles and excerpts", () => {
+  it("are the same from the part of the body that lists load (PRF-03)", () => {
+    const link = "- [x] **eggs** and [milk](https://shop.example/a/long/path?with=a-query-string-that-is-long)\n"
+    for (const body of [link.repeat(500), `${imageMarkdown("x".repeat(36))}\n\n`.repeat(10) + "word ".repeat(5000), "One line without a break ".repeat(4000), "short"])
+      for (const title of [null, "Shopping"]) {
+        const start = body.slice(0, BODY_START)
+        expect([displayTitle(title, start), excerpt(title, start)]).toEqual([displayTitle(title, body), excerpt(title, body)])
+      }
+  })
   it("uses the first body line when the title is empty", () => {
     expect(displayTitle(null, "\n**Groceries** for the week\n- eggs")).toBe("Groceries for the week")
     expect(displayTitle("  ", "")).toBe("Untitled")
