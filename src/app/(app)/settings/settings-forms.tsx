@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { authClient } from "@/lib/auth-client"
 import { biometricSupported, enableBiometric } from "@/lib/biometric"
+import { clearDeviceData, unsyncedCount } from "@/lib/device-data"
 import { formatDateTime } from "@/lib/format"
 import { tellServiceWorker } from "@/lib/offline"
 import { pinSchema } from "@/lib/pin"
@@ -250,20 +251,45 @@ function Chip({ children }: { children: React.ReactNode }) {
 export function SignOutButton() {
   const router = useRouter()
   const [pending, start] = useActionTransition()
+  const [unsynced, setUnsynced] = useState(0)
+  const signOut = () =>
+    start(async () => {
+      const { error } = await authClient.signOut()
+      if (error) return void toast.error("Couldn't sign out. Check your connection and try again.")
+      clearDeviceData()
+      tellServiceWorker("signed-out") // drop the pages kept for offline reading
+      router.replace("/sign-in")
+    })
   return (
-    <Button
-      className="self-start"
-      disabled={pending}
-      onClick={() =>
-        start(async () => {
-          await authClient.signOut()
-          tellServiceWorker("signed-out") // drop the pages kept for offline reading
-          router.replace("/sign-in")
-        })
-      }
-    >
-      <LogOutIcon /> Sign out
-    </Button>
+    <>
+      <Button
+        className="self-start"
+        disabled={pending}
+        onClick={() => {
+          const n = unsyncedCount()
+          if (n) setUnsynced(n)
+          else signOut()
+        }}
+      >
+        <LogOutIcon /> Sign out
+      </Button>
+      <Dialog open={unsynced > 0} onOpenChange={(o) => !o && setUnsynced(0)}>
+        <DialogContent className="flex flex-col gap-4">
+          <DialogTitle className="text-xl leading-7 font-bold">Sign out and lose {unsynced === 1 ? "1 change" : `${unsynced} changes`}?</DialogTitle>
+          <DialogDescription className="text-sm text-ink-muted">
+            {unsynced === 1 ? "It was" : "They were"} saved only on this device. Go online and reload Lifo to sync first.
+          </DialogDescription>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setUnsynced(0)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" disabled={pending} onClick={signOut}>
+              Sign out anyway
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }
 

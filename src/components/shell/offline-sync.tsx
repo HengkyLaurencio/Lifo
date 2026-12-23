@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import { createTransaction } from "@/app/(app)/finance/actions"
 import { saveNote } from "@/app/(app)/notes/actions"
 import { createTask, quickAddTask } from "@/app/(app)/todo/actions"
+import { claimDevice } from "@/lib/device-data"
 import { drainQueue, isNetworkError, isRedirect, NOTE_COPIED, NOTE_DRAFT, type NoteDraft, openDrafts, type Queued } from "@/lib/offline"
 
 const replay = (q: Queued) =>
@@ -45,9 +46,10 @@ async function syncDrafts() {
 let running = false
 
 /** Replays offline adds once the app is online and unlocked (mounted inside the unlocked layout). */
-export function OfflineSync() {
+export function OfflineSync({ userId }: { userId: string }) {
   const router = useRouter()
   useEffect(() => {
+    claimDevice(userId)
     const sync = async () => {
       if (running || !navigator.onLine) return
       running = true
@@ -66,6 +68,6 @@ export function OfflineSync() {
     void sync()
     window.addEventListener("online", sync)
     return () => window.removeEventListener("online", sync)
-  }, [router])
+  }, [router, userId])
   return null
 }
