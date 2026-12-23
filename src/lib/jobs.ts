@@ -1,13 +1,15 @@
 import { timingSafeEqual } from "node:crypto"
-import { and, asc, eq, getTableColumns, gte, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm"
+import { and, asc, eq, getTableColumns, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm"
 import { sendNotification, type WebPushError } from "web-push"
 import { db, type Tx, withUser } from "@/db"
 import {
+  aiActions,
   budgets,
   calendars,
   debts,
   eventReminders,
   events,
+  links,
   notes,
   notifications,
   pushDevices,
@@ -20,6 +22,7 @@ import {
   users,
   userSettings,
 } from "@/db/schema"
+import { LINK_KINDS, type LinkKind } from "@/db/schema/links"
 import { syncEventReminders } from "./agenda-db"
 import { addDays, daysBetween, formatDue, timeIn, todayIn, zonedToUtc } from "./dates"
 import { formatIDR, nextDayOfMonth } from "./finance"
@@ -316,7 +319,20 @@ async function queueMoneyReminders(tx: Tx, userId: string, today: string, tz: st
   if (rows.length) await tx.insert(notifications).values(rows).onConflictDoNothing()
 }
 
-/** Daily: Trash older than 30 days, expired sessions, and accounts deleted 30+ days ago (AC-15). */
+const LINK_TABLES: Record<LinkKind, string> = { task: "tasks", event: "events", note: "notes", transaction: "transactions", subscription: "subscriptions", goal: "goals", debt: "debts", wallet: "wallets" }
+
+/** CX-09 links have no foreign keys, so the ones to deleted records go here. */
+const purgeLinks = (tx: Tx) =>
+  tx.delete(links).where(
+    or(
+      ...LINK_KINDS.flatMap((kind) => {
+        const gone = (id: typeof links.aId | typeof links.bId) => sql`not exists (select 1 from ${sql.identifier(LINK_TABLES[kind])} t where t.id = ${id})`
+        return [and(eq(links.aKind, kind), gone(links.aId)), and(eq(links.bKind, kind), gone(links.bId))]
+      }),
+    ),
+  )
+
+/** Daily: Trash older than 30 days, notifications and Assistant actions older than 90, links to deleted records, expired sessions, and accounts deleted 30+ days ago (AC-15). */
 export async function runPurge(now = new Date(), only?: string[]) {
   const cutoff = new Date(now.getTime() - 30 * DAY)
   for (const u of await activeUsers(only))
@@ -325,6 +341,10 @@ export async function runPurge(now = new Date(), only?: string[]) {
       await tx.delete(notes).where(lt(notes.deletedAt, cutoff))
       await tx.delete(transactions).where(lt(transactions.deletedAt, cutoff))
       await tx.delete(usageEvents).where(lt(usageEvents.occurredAt, new Date(now.getTime() - 396 * DAY))) // 13 months
+      const old = new Date(now.getTime() - 90 * DAY)
+      await tx.delete(notifications).where(lt(notifications.scheduledFor, old))
+      await tx.delete(aiActions).where(lt(aiActions.createdAt, old))
+      await purgeLinks(tx)
     })
   const gone = await db
     .select({ id: users.id })

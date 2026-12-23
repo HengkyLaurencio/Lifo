@@ -8,6 +8,7 @@ import { saveNote } from "@/app/(app)/notes/actions"
 import { createTask, quickAddTask } from "@/app/(app)/todo/actions"
 import { claimDevice } from "@/lib/device-data"
 import { drainQueue, isNetworkError, isRedirect, NOTE_COPIED, NOTE_DRAFT, type NoteDraft, openDrafts, type Queued } from "@/lib/offline"
+import { refreshPush } from "@/lib/push-client"
 
 const replay = (q: Queued) =>
   q.kind === "task"
@@ -50,6 +51,7 @@ export function OfflineSync({ userId }: { userId: string }) {
   const router = useRouter()
   useEffect(() => {
     claimDevice(userId)
+    void refreshPush().catch(() => {}) // tried again the next time the app opens
     const sync = async () => {
       if (running || !navigator.onLine) return
       running = true

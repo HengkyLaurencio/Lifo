@@ -4,7 +4,7 @@ import { eq, inArray } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { sendNotification } from "web-push"
 import { db, withUser } from "@/db"
-import { categories, debts, notifications, pushDevices, subscriptionCharges, subscriptions, taskLists, tasks, transactions, users, userSettings, wallets } from "@/db/schema"
+import { categories, debts, links, notifications, pushDevices, subscriptionCharges, subscriptions, taskLists, tasks, transactions, users, userSettings, wallets } from "@/db/schema"
 import { dropMovedCharge } from "./subscriptions-db"
 import { purgeUser, runBills, runPurge, runSend } from "./jobs"
 
@@ -169,6 +169,23 @@ describe("bills job", () => {
 })
 
 describe("purge job", () => {
+  it("clears old notifications and links to deleted records (NTF-08)", async () => {
+    const left = await withUser(u, async (tx) => {
+      const [w] = await tx.select().from(wallets)
+      const [t] = await tx.select().from(transactions)
+      await tx.delete(notifications)
+      await tx.insert(notifications).values([91, 89].map((days) => ({ userId: u, type: "task" as const, title: `${days} days`, body: "", scheduledFor: new Date(noon.getTime() - days * 86_400_000) })))
+      await tx.insert(links).values([
+        { userId: u, aKind: "transaction", aId: t.id, bKind: "wallet", bId: w.id },
+        { userId: u, aKind: "task", aId: crypto.randomUUID(), bKind: "wallet", bId: w.id },
+      ])
+    }).then(async () => {
+      await runPurge(noon, [u])
+      return withUser(u, async (tx) => ({ n: await tx.select().from(notifications), l: await tx.select().from(links) }))
+    })
+    expect(left.n.map((n) => n.title)).toEqual(["89 days"])
+    expect(left.l.map((l) => l.aKind)).toEqual(["transaction"])
+  })
   it("permanently deletes an account 30 days after deletion, tasks included", async () => {
     await withUser(u, async (tx) => {
       const [list] = await tx.insert(taskLists).values({ userId: u, name: "Inbox", isInbox: true, position: 0 }).returning()

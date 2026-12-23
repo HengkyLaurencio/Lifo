@@ -22,7 +22,7 @@ The base module every other module uses: user identity, preferences (theme, time
 | AC-06 | Profile | Name and photo from Google; the nickname (used in the greeting) can be changed | P0 |
 | AC-07 | Theme | Auto (time of day): light by day, dark from 5:00 PM to 6:00 AM in the Settings time zone; Light; Dark; System. Auto is the default for new accounts. The choice follows the account; the sky on Today always follows the time (TY-18) | P0 |
 | AC-08 | Regional | Time zone (default Asia/Jakarta), currency (IDR), start of week (Monday) | P0 |
-| AC-09 | Notification center | List of in-app notifications; mark as read; tap → open its source | P0 |
+| AC-09 | Notification center | List of in-app notifications; mark as read; tap → open its source; kept for 90 days | P0 |
 | AC-10 | Notification preferences | On/off per type (tasks, events, subscriptions, budget, summary); quiet hours (default 10:00 PM–6:00 AM) | P0 |
 | AC-11 | PWA push | Register the device for web push | P0 |
 | AC-12 | Devices & sessions | List of signed-in devices and registered biometrics; sign out a device or revoke biometrics remotely | P0 |
