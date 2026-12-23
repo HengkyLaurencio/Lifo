@@ -9,7 +9,7 @@ import { withUser } from "@/db"
 import { categories, payees, transactions, wallets } from "@/db/schema"
 import { addDays, todayIn, weekday } from "@/lib/dates"
 import { formatIDRCompact, formatMonth, monthEnd, monthOf } from "@/lib/finance"
-import { dailyTotals, formOptions, transactionRows } from "@/lib/finance-db"
+import { dailyTotals, formOptions, inCategory, transactionRows } from "@/lib/finance-db"
 import { cn } from "@/lib/utils"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
@@ -50,7 +50,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
   const like = `%${f.q.replace(/[\\%_]/g, (c) => "\\" + c)}%`
   const where: SQL | undefined = and(
     f.wallet ? or(eq(transactions.walletId, f.wallet), eq(transactions.toWalletId, f.wallet)) : undefined,
-    f.category ? eq(transactions.categoryId, f.category) : undefined,
+    f.category ? inCategory(f.category) : undefined,
     f.type ? eq(transactions.type, f.type) : undefined,
     f.from ? gte(transactions.occurredOn, f.from) : undefined,
     f.to ? lte(transactions.occurredOn, f.to) : undefined,

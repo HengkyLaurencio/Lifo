@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { db, withUser } from "@/db"
 import { budgets, categories, notifications, subscriptions, transactionSplits, transactions, users, wallets } from "@/db/schema"
-import { categoryInUse, netWorthTrend, spendingByCategory, spendingByMonth, spentInCategory, walletsWithBalance, withBudgetAlert } from "./finance-db"
+import { categoryInUse, inCategory, netWorthTrend, spendingByCategory, spendingByMonth, spentInCategory, transactionRows, walletsWithBalance, withBudgetAlert } from "./finance-db"
 
 let u = ""
 const ids = { cash: "", bank: "", food: "", salary: "" }
@@ -98,6 +98,9 @@ describe("FN-24 splits", () => {
     ])
     expect(Object.fromEntries(byCat.map((c) => [c.name, c.amount]))).toEqual({ Food: 80_000, Transport: 20_000 })
     expect(food).toBe(80_000)
+    // FIN-12: the category filter finds the split by a part that isn't its first
+    const found = await withUser(u, (tx) => transactionRows(tx, inCategory(transport.id), 10))
+    expect(found.map((t) => t.splits?.map((p) => p.name).sort())).toEqual([["Food", "Transport"]])
     expect(total).toBe(100_000)
   })
 })

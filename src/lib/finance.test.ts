@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { addMonths, amountValue, goalAccountLocked, typeAmount, budgetProgress, crossedThreshold, donutSegments, formatIDR, formatIDRCompact, evalAmount, groupDigits, monthEnd, monthOf, parseAmount } from "./finance"
+import { addMonths, amountValue, goalAccountLocked, reportLines, typeAmount, budgetProgress, crossedThreshold, donutSegments, formatIDR, formatIDRCompact, evalAmount, groupDigits, monthEnd, monthOf, parseAmount } from "./finance"
 
 describe("money", () => {
   it("formats rupiah", () => {
@@ -147,5 +147,14 @@ describe("goalAccountLocked (FIN-07)", () => {
     expect(goalAccountLocked("a", "b", false)).toBe(false)
     expect(goalAccountLocked("a", "a", true)).toBe(false)
     expect(goalAccountLocked(null, "b", true)).toBe(false) // its account is gone: any new one is better
+  })
+})
+
+describe("reportLines (FIN-12)", () => {
+  const t = { occurredOn: "2026-12-01", type: "expense", amount: 50_000, categoryName: "Food", walletName: "Cash", toWalletName: null, note: null, payee: "Indomaret", splits: null }
+  it("has the payee, and one line per split part that adds up to the amount", () => {
+    expect(reportLines([t])).toEqual([{ date: "2026-12-01", type: "expense", amount: 50_000, category: "Food", account: "Cash", to_account: "", note: "", payee: "Indomaret" }])
+    const split = reportLines([{ ...t, splits: [{ name: "Food", amount: 30_000 }, { name: "Home", amount: 20_000 }] }])
+    expect(split.map((l) => [l.category, l.amount, l.payee])).toEqual([["Food", 30_000, "Indomaret"], ["Home", 20_000, "Indomaret"]])
   })
 })

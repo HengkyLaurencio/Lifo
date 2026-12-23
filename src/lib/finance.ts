@@ -171,3 +171,31 @@ export function nextDayOfMonth(today: string, day: number) {
 export function goalAccountLocked(from: string | null, to: string, hasContributions: boolean) {
   return hasContributions && from !== null && from !== to
 }
+
+/** FN-10: the CSV's lines, one per split part, so its categories add up to the report. */
+export function reportLines(
+  rows: {
+    occurredOn: string
+    type: string
+    amount: number
+    categoryName: string | null
+    walletName: string
+    toWalletName: string | null
+    note: string | null
+    payee: string | null
+    splits: { name: string; amount: number }[] | null
+  }[],
+) {
+  return rows.flatMap((t) =>
+    (t.splits ?? [{ name: t.categoryName ?? "", amount: t.amount }]).map((p) => ({
+      date: t.occurredOn,
+      type: t.type,
+      amount: p.amount,
+      category: p.name,
+      account: t.walletName,
+      to_account: t.toWalletName ?? "",
+      note: t.note ?? "",
+      payee: t.payee ?? "",
+    })),
+  )
+}

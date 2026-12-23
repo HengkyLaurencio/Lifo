@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, getTableColumns, gte, isNull, lte, sql, type SQL } from "drizzle-orm"
+import { and, asc, desc, eq, getTableColumns, gte, isNull, lte, or, sql, type SQL } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 import type { Tx } from "@/db"
 import { budgets, categories, notifications, payees, subscriptions, transactionSplits, transactionTemplates, transactions, wallets } from "@/db/schema"
@@ -136,6 +136,10 @@ export function monthTotals(tx: Tx, month: string) {
   return periodTotals(tx, month, monthEnd(month))
 }
 
+/** FN-05/24: transactions of a category, also those with only a split part in it. */
+export const inCategory = (id: string) =>
+  or(eq(transactions.categoryId, id), sql`exists (select 1 from transaction_splits s where s.transaction_id = ${transactions.id} and s.category_id = ${id})`)
+
 const toWallet = alias(wallets, "to_wallet")
 
 /** FN-05: transactions with their category and accounts, newest first. */
@@ -148,9 +152,9 @@ export function transactionRows(tx: Tx, where: SQL | undefined, limit: number) {
       occurredOn: transactions.occurredOn,
       note: transactions.note,
       payee: payees.name,
-      splits: sql<{ categoryId: string; amount: number }[] | null>`(
-        select json_agg(json_build_object('categoryId', s.category_id, 'amount', s.amount) order by s.created_at)
-        from transaction_splits s where s.transaction_id = ${transactions.id})`,
+      splits: sql<{ categoryId: string; name: string; amount: number }[] | null>`(
+        select json_agg(json_build_object('categoryId', s.category_id, 'name', c.name, 'amount', s.amount) order by s.created_at)
+        from transaction_splits s join categories c on c.id = s.category_id where s.transaction_id = ${transactions.id})`,
       walletId: transactions.walletId,
       walletName: wallets.name,
       toWalletId: transactions.toWalletId,

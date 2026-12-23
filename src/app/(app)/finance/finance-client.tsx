@@ -58,7 +58,7 @@ export type TxView = {
   occurredOn: string
   note: string | null
   payee?: string | null
-  splits?: { categoryId: string; amount: number }[] | null
+  splits?: { categoryId: string; name: string; amount: number }[] | null
   walletId: string
   walletName: string
   toWalletId: string | null
@@ -341,7 +341,7 @@ export function TransactionSheet({
             }
             rows={[
               ["Type", tx.type[0].toUpperCase() + tx.type.slice(1)],
-              ["Category", tx.splits?.length ? tx.splits.map((p) => `${options.categories.find((c) => c.id === p.categoryId)?.name ?? "?"} ${formatIDR(p.amount)}`).join(" · ") : tx.categoryName],
+              ["Category", tx.splits?.length ? tx.splits.map((p) => `${p.name} ${formatIDR(p.amount)}`).join(" · ") : tx.categoryName],
               [tx.type === "transfer" ? "From" : "Account", tx.walletName],
               ["To", tx.toWalletName],
               [tx.type === "income" ? "From (payer)" : "Paid to", tx.payee],
@@ -600,7 +600,7 @@ export function TransactionRow({ tx, options, today }: { tx: TxView; options: Op
   const fresh = useJustAdded(tx.id)
   const transfer = tx.type === "transfer"
   const title = tx.note || (transfer ? "Transfer" : tx.categoryName)
-  const meta = transfer ? `${tx.walletName} → ${tx.toWalletName}` : `${tx.categoryName} · ${tx.walletName}`
+  const meta = transfer ? `${tx.walletName} → ${tx.toWalletName}` : `${tx.splits?.map((p) => p.name).join(", ") ?? tx.categoryName} · ${tx.walletName}`
   const duplicate = () =>
     run(
       () =>
