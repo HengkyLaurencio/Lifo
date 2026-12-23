@@ -12,6 +12,9 @@ export type Queued = QueuedInput & { id: string; at: number }
 const KEY = "lifo:queue"
 export const OFFLINE_SAVED = "Saved offline · syncs when you're back online"
 export const NOTE_DRAFT = "lifo:note:"
+export const NOTE_COPIED = "This note was also changed on another device. Your version was saved as a copy."
+/** A note kept on this device until the server has it. `base`, `copyId` and `sent`: see syncOutcome (existing notes only). */
+export type NoteDraft = { title: string; body: string; at: number; base?: string; copyId?: string; sent?: { title: string; body: string }[] }
 /** Note drafts an open editor is saving itself; the background sync leaves them alone. */
 export const openDrafts = new Set<string>()
 

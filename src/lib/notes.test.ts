@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { displayTitle, excerpt, HL_START, HL_STOP, parseInline, parseMarkdown, prefixLines, splitHighlights, toggleTask, toTsQuery, wrapSelection } from "./notes"
+import { displayTitle, excerpt, HL_START, HL_STOP, parseInline, parseMarkdown, prefixLines, splitHighlights, toggleTask, toTsQuery, wrapSelection, syncOutcome } from "./notes"
 
 describe("titles and excerpts", () => {
   it("uses the first body line when the title is empty", () => {
@@ -101,5 +101,23 @@ describe("images (NT-11)", () => {
   })
   it("leaves images out of titles and excerpts", () => {
     expect(displayTitle(null, `![photo](/api/note-images/${id})\nWhiteboard`)).toBe("Whiteboard")
+  })
+})
+
+describe("syncOutcome (OFF-05): a note edited on two devices", () => {
+  const at = new Date("2026-12-08T10:00:00.123Z")
+  const cur = { title: "Ideas", body: "from the phone", updatedAt: at, deletedAt: null }
+  const edit = { title: "Ideas", body: "from the laptop", base: at.toISOString() }
+  it("saves over the version the edit started from", () => expect(syncOutcome(cur, edit)).toBe("save"))
+  it("keeps both when the note changed meanwhile", () => {
+    expect(syncOutcome(cur, { ...edit, base: "2026-12-08T09:00:00.000Z" })).toBe("copy")
+    expect(syncOutcome(cur, { ...edit, base: "" })).toBe("copy") // a draft from before versions were kept
+    expect(syncOutcome({ ...cur, deletedAt: at }, edit)).toBe("copy")
+  })
+  it("knows its own earlier text when that answer never arrived", () =>
+    expect(syncOutcome(cur, { ...edit, base: "2026-12-08T09:00:00.000Z", sent: [{ title: "Ideas ", body: "from the phone" }] })).toBe("save"))
+  it("has nothing to do for the same text, or an emptied note that changed", () => {
+    expect(syncOutcome(cur, { ...edit, body: "from the phone", base: "" })).toBe("none")
+    expect(syncOutcome(cur, { title: "", body: " ", base: "" })).toBe("none")
   })
 })

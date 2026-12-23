@@ -150,3 +150,21 @@ export const NOTE_TEMPLATES = {
   checklist: "- [ ] ",
 } as const
 export type NoteTemplate = keyof typeof NOTE_TEMPLATES
+
+type Text = { title: string; body: string }
+const titleOf = (t: { title: string }) => t.title.trim() || null
+
+/**
+ * What to do with an edit of an existing note. `base`: the version (updatedAt) it started from; `sent`: earlier texts
+ * of the same edit that may have arrived already. "copy": the note changed or was deleted meanwhile, so both texts are kept.
+ */
+export function syncOutcome(
+  cur: { title: string | null; body: string; updatedAt: Date; deletedAt: Date | null } | undefined,
+  edit: Text & { base: string | null; sent?: Text[] },
+): "none" | "save" | "copy" {
+  const title = titleOf(edit)
+  if (cur && cur.title === title && cur.body === edit.body) return "none"
+  const ours = cur && ((!!edit.base && cur.updatedAt.getTime() === Date.parse(edit.base)) || edit.sent?.some((s) => titleOf(s) === cur.title && s.body === cur.body))
+  if (cur && !cur.deletedAt && ours) return "save"
+  return title || edit.body.trim() ? "copy" : "none"
+}

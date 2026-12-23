@@ -6,7 +6,7 @@ import { z } from "zod"
 import { withUser } from "@/db"
 import { events, noteImages, noteLabels, notes } from "@/db/schema"
 import { labelIds } from "@/lib/labels-db"
-import { noteInput } from "@/lib/notes-db"
+import { noteInput, noteVersion, syncNote } from "@/lib/notes-db"
 import { NOTE_TEMPLATES } from "@/lib/notes"
 import { requireUnlocked } from "@/lib/session"
 import { firstIssue } from "@/lib/result"
@@ -16,13 +16,13 @@ type Result = { ok: true } | { ok: false; error: string; field?: string }
 /**
  * NT-01 autosave. A new note is created on its first non-empty save (an empty note is never stored);
  * an existing note that is emptied goes to Trash, so nothing is lost.
- * `editedAt` (an offline draft's time): last write wins, so a newer server copy is kept.
+ * `version` (existing notes): the version the edit started from. If the note changed elsewhere meanwhile, this text becomes a copy.
  */
 export async function saveNote(
   id: string | null,
   input: z.input<typeof noteInput>,
-  editedAt?: number,
-): Promise<Result & { id?: string; savedAt?: string; stale?: true }> {
+  version?: z.input<typeof noteVersion>,
+): Promise<Result & { id?: string; savedAt?: string; copied?: { title: string } }> {
   const { userId } = await requireUnlocked()
   const v = noteInput.safeParse(input)
   if (!v.success) return firstIssue(v.error)
@@ -36,17 +36,15 @@ export async function saveNote(
       const [n] = await tx.insert(notes).values({ userId, title, body }).returning({ id: notes.id, updatedAt: notes.updatedAt })
       return { ok: true, id: n.id, savedAt: n.updatedAt.toISOString() }
     }
-    if (typeof editedAt === "number") {
-      const [cur] = await tx.select({ updatedAt: notes.updatedAt }).from(notes).where(and(eq(notes.id, id), isNull(notes.deletedAt)))
-      if (cur && cur.updatedAt.getTime() > editedAt) return { ok: true, id, savedAt: cur.updatedAt.toISOString(), stale: true }
-    }
+    const from = noteVersion.safeParse(version)
+    if (!from.success) return { ok: false, error: "This note couldn't be saved. Reload the page." }
+    const { copied } = await syncNote(tx, userId, { id, ...from.data, ...v.data }, "copy")
     const [n] = await tx
-      .update(notes)
-      .set(empty ? { deletedAt: new Date() } : { title, body, updatedAt: new Date() })
-      .where(and(eq(notes.id, id), isNull(notes.deletedAt)))
-      .returning({ id: notes.id, updatedAt: notes.updatedAt })
+      .select({ id: notes.id, title: notes.title, updatedAt: notes.updatedAt })
+      .from(notes)
+      .where(eq(notes.id, copied ? from.data.copyId : id))
     if (!n) return { ok: false, error: "This note was deleted" }
-    return { ok: true, id: n.id, savedAt: n.updatedAt.toISOString() }
+    return { ok: true, id: n.id, savedAt: n.updatedAt.toISOString(), ...(copied ? { copied: { title: n.title ?? "" } } : {}) }
   })
 }
 

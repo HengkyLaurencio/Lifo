@@ -6,7 +6,7 @@ import { toast } from "sonner"
 import { createTransaction } from "@/app/(app)/finance/actions"
 import { saveNote } from "@/app/(app)/notes/actions"
 import { createTask, quickAddTask } from "@/app/(app)/todo/actions"
-import { drainQueue, isNetworkError, NOTE_DRAFT, openDrafts, type Queued } from "@/lib/offline"
+import { drainQueue, isNetworkError, isRedirect, NOTE_COPIED, NOTE_DRAFT, type NoteDraft, openDrafts, type Queued } from "@/lib/offline"
 
 const replay = (q: Queued) =>
   q.kind === "task"
@@ -15,12 +15,12 @@ const replay = (q: Queued) =>
       ? createTask(q.input, q.id)
       : createTransaction(q.input, q.id)
 
-/** Note drafts left on this device (written offline, then the editor was closed). Last write wins. */
+/** Note drafts left on this device (written offline, then the editor was closed). A note that changed elsewhere meanwhile keeps both texts. */
 async function syncDrafts() {
   let synced = 0
   for (const key of Object.keys(localStorage)) {
     if (!key.startsWith(NOTE_DRAFT) || openDrafts.has(key)) continue
-    let d: { title: string; body: string; at: number }
+    let d: NoteDraft
     try {
       d = JSON.parse(localStorage.getItem(key)!)
     } catch {
@@ -28,14 +28,15 @@ async function syncDrafts() {
     }
     const id = key.slice(NOTE_DRAFT.length)
     try {
-      let r = await saveNote(id === "new" ? null : id, d, d.at)
-      // the note was deleted elsewhere: keep the text as a new note rather than lose it
-      if (!r.ok && id !== "new") r = await saveNote(null, d)
+      const text = { title: d.title, body: d.body }
+      const r =
+        id === "new" ? await saveNote(null, text) : await saveNote(id, text, { base: d.base ?? "", copyId: d.copyId ?? crypto.randomUUID(), sent: d.sent ?? [] })
       if (!r?.ok) continue
       localStorage.removeItem(key)
-      if (!r.stale) synced++
+      synced++
+      if (r.copied) toast.info(NOTE_COPIED)
     } catch (e) {
-      if (isNetworkError(e)) break
+      if (isNetworkError(e) || isRedirect(e)) break
     }
   }
   return synced
