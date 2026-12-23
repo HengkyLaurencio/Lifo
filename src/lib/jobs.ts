@@ -27,7 +27,7 @@ import { debtPaid, walletsWithBalance } from "./finance-db"
 import { syncIcsCalendar } from "./ics-sync"
 import { actionRef, pushActions } from "./notify-action"
 import { recordUsage } from "./usage"
-import { inQuietHours, notificationHref, quietEndsAt, stripMoney, summaryText } from "./notify"
+import { heldUntil, inQuietHours, notificationHref, quietEndsAt, stripMoney, summaryText } from "./notify"
 
 const DAY = 86_400_000
 /** A reminder this late is only kept in the notification center, not pushed. */
@@ -119,7 +119,7 @@ export async function runSend(now = new Date(), only?: string[]) {
             .where(and(inArray(notifications.id, ready.map((n) => n.id)), isNull(notifications.sentAt)))
             .returning()
         : []
-      const fresh = claimed.filter((n) => now.getTime() - n.scheduledFor.getTime() < STALE_MS)
+      const fresh = claimed.filter((n) => now.getTime() - heldUntil(n.scheduledFor, s.timezone, s.quietStart, s.quietEnd).getTime() < STALE_MS)
       const devices = fresh.length ? await tx.select().from(pushDevices) : []
       // AC-22: "Open notes" on an event reminder goes to the event's first note
       const eventIds = fresh.filter((n) => n.sourceType === "events" && n.sourceId).map((n) => n.sourceId!)

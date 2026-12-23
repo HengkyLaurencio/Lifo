@@ -89,6 +89,16 @@ describe("send job: next due time and retries", () => {
     expect((await runSend(night, [u])).nextDue).toBe(Date.parse("2026-12-08T23:00:00Z")) // 06:00 WIB
   })
 
+  it("pushes what quiet hours held, once they end (NTF-01)", async () => {
+    await clear()
+    send.mockReset()
+    await task(new Date(night.getTime() - 60_000))
+    await runSend(night, [u])
+    expect(send).not.toHaveBeenCalled()
+    await runSend(new Date("2026-12-08T23:00:30Z"), [u]) // 06:00 WIB
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
   it("retries a push that failed on every device for a temporary reason", async () => {
     await clear()
     failWith(503)

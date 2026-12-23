@@ -30,6 +30,11 @@ export function quietEndsAt(now: Date, tz: string, start: string, end: string) {
   return zonedToUtc(endDay, hm(end), tz)
 }
 
+/** When a reminder could first be pushed: the end of quiet hours if it fell inside them, else its own time. */
+export function heldUntil(scheduledFor: Date, tz: string, start: string, end: string) {
+  return inQuietHours(timeIn(tz, scheduledFor), start, end) ? quietEndsAt(scheduledFor, tz, start, end) : scheduledFor
+}
+
 /** Lock screens never show money: "Spotify Premium IDR 54,990 is billed tomorrow" → "Spotify Premium is billed tomorrow". */
 export function stripMoney(text: string) {
   return text
