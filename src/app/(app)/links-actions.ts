@@ -87,7 +87,7 @@ export async function unlinkItems(x: Ref, y: Ref): Promise<Result> {
   return { ok: true }
 }
 
-const GROUP_KIND = { Tasks: "task", Events: "event", Transactions: "transaction", Notes: "note", "Bills & Subscriptions": "subscription" } as const
+const GROUP_KIND = { Tasks: "task", Events: "event", Transactions: "transaction", Notes: "note", "Bills & Subscriptions": "subscription", Accounts: "wallet", Goals: "goal", Debts: "debt", Categories: null } as const
 
 /** The "Link item" dialog's search: the same search as the palette, with each hit's kind and id. */
 export async function linkSearch(q: string): Promise<(Ref & { title: string; meta: string })[]> {
@@ -95,5 +95,8 @@ export async function linkSearch(q: string): Promise<(Ref & { title: string; met
   const { userId } = await requireUnlocked()
   const { timezone } = await getSettings(userId)
   const groups = await searchAll(userId, q, todayIn(timezone), timezone)
-  return groups.flatMap((g) => g.hits.slice(0, 5).map((h) => ({ kind: GROUP_KIND[g.label], id: h.key, title: h.title, meta: h.meta })))
+  return groups.flatMap((g) => {
+    const kind = GROUP_KIND[g.label]
+    return kind ? g.hits.map((h) => ({ kind, id: h.key, title: h.title, meta: h.meta })) : [] // a category can't be linked
+  })
 }
