@@ -4,10 +4,10 @@ import { KeyRoundIcon, SparklesIcon } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useEffect, useState } from "react"
-import { AssistantChat } from "@/components/assistant-chat"
 import { EmptyState } from "@/components/empty-state"
 import { buttonVariants } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
+import { AssistantChat, preloadForms } from "./lazy-forms"
 
 /** `window.dispatchEvent(new Event(OPEN_ASSISTANT))` opens the panel (top nav, command palette "Ask AI"). */
 export const OPEN_ASSISTANT = "lifo:assistant-open"
@@ -20,6 +20,7 @@ export function AssistantFab({ enabled }: { enabled: boolean }) {
   const [open, setOpen] = useState(false)
   const pathname = usePathname()
 
+  useEffect(preloadForms, []) // for the + sheet too; this button is on every page once
   useEffect(() => {
     const onOpen = () => setOpen(true)
     window.addEventListener(OPEN_ASSISTANT, onOpen)

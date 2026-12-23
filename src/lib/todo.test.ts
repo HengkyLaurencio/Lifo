@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { addDays, formatDue, isOverdue, todayIn, zonedToUtc } from "./dates"
 import { parseQuickAdd, withoutToken } from "./quick-add"
-import type { Weekday } from "./agenda"
+import type { Weekday } from "./repeat"
 import { buildTaskRule, copySubtasks, moveItem, nextDue, parseTaskRule, type Repeat, repeatLabel } from "./todo"
 
 const today = "2026-12-08" // a Tuesday

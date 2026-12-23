@@ -16,7 +16,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { Switch } from "@/components/ui/switch"
 import { WeekdayPicker } from "@/components/weekday-picker"
 import { addDays, daysBetween } from "@/lib/dates"
-import { REMINDER_MINUTES, type FormFreq, type Freq, type Weekday } from "@/lib/agenda"
+import { REMINDER_MINUTES, type FormFreq, type Freq, type Weekday } from "@/lib/repeat"
 import { cn } from "@/lib/utils"
 import { DetailView } from "@/components/detail-view"
 import { LinkedItems } from "@/components/linked-items"

@@ -1,6 +1,6 @@
 "use client"
 
-import { WEEKDAYS, type Weekday } from "@/lib/agenda"
+import { WEEKDAYS, type Weekday } from "@/lib/repeat"
 
 const SHORT: Record<Weekday, string> = { SU: "S", MO: "M", TU: "T", WE: "W", TH: "T", FR: "F", SA: "S" }
 const NAMES: Record<Weekday, string> = { SU: "Sunday", MO: "Monday", TU: "Tuesday", WE: "Wednesday", TH: "Thursday", FR: "Friday", SA: "Saturday" }

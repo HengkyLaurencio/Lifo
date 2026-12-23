@@ -1,6 +1,6 @@
 // TD-11 recurring tasks. Rules are a small RRULE subset, e.g. "FREQ=DAILY;INTERVAL=3",
 // "FREQ=WEEKLY;BYDAY=MO,WE", "FREQ=MONTHLY;BYMONTHDAY=31".
-import { WEEKDAYS, type Weekday } from "./agenda"
+import { WEEKDAYS, type Weekday } from "./repeat"
 import { addDays, daysBetween, weekday } from "./dates"
 import { anchorDay, nextBillingDate } from "./subscriptions"
 

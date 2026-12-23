@@ -3,10 +3,9 @@
 import { useRouter } from "next/navigation"
 import { useEffect } from "react"
 import { guardStep } from "@/lib/lock"
-import { tellServiceWorker } from "@/lib/offline"
+import { CHAT_KEY, tellServiceWorker } from "@/lib/offline"
 import { releasePush } from "@/lib/push-client"
 import { unlockHref } from "@/lib/return-path"
-import { CHAT_KEY } from "@/components/assistant-chat"
 
 /**
  * Keep the session unlocked while the tab is visible (30s heartbeat). When the tab is hidden

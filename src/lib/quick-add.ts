@@ -1,4 +1,4 @@
-import { WEEKDAYS as RRULE_DAYS } from "./agenda"
+import { WEEKDAYS as RRULE_DAYS } from "./repeat"
 import { addDays, weekday } from "./dates"
 import type { RepeatFields } from "./todo"
 

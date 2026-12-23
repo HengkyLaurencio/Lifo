@@ -8,10 +8,9 @@ import { askAssistant, confirmAiAction, type ProposalCard, undoAiAction } from "
 import { useActionTransition } from "@/components/use-action-transition"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { shrinkPhoto } from "@/lib/photo"
+import { CHAT_KEY } from "@/lib/offline"
 import { cn } from "@/lib/utils"
 
-/** sessionStorage key; LockGuard clears it when the app locks. */
-export const CHAT_KEY = "lifo:assistant"
 
 /** `note`: what Confirm couldn't finish. */
 type Card = ProposalCard & { state: "open" | "done" | "dismissed" | "undone"; note?: string }

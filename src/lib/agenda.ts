@@ -1,6 +1,7 @@
 import { RRule } from "rrule"
 import type { EventForm } from "@/app/(app)/agenda/agenda-client"
 import { addDays, daysBetween, timeIn, todayIn, weekday, zonedToUtc } from "./dates"
+import { type FormFreq, type Freq, type Weekday, WEEKDAYS } from "./repeat"
 
 // Recurrence (AG-05/06): RRULE is expanded on the wall clock of the user's time zone ("floating"
 // dates in UTC), then each occurrence is turned back into a real instant, so a class at 9:00 AM
@@ -37,15 +38,6 @@ export type Occurrence = {
   location: string | null
   allDay: boolean
 }
-
-export const FREQS = ["none", "daily", "weekly", "monthly", "yearly"] as const
-export type Freq = (typeof FREQS)[number]
-/** "custom": the event keeps a rule the form can't express (AGD-04). */
-export type FormFreq = Freq | "custom"
-export const WEEKDAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"] as const
-export type Weekday = (typeof WEEKDAYS)[number]
-/** AG-07: minutes before the start. */
-export const REMINDER_MINUTES = [0, 5, 15, 30, 60, 1440] as const
 
 /** "YYYY-MM-DD" + "HH:MM" in a time zone. */
 export function wallClock(instant: Date, tz: string) {
