@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { sendNotification } from "web-push"
 import { db, withUser } from "@/db"
 import { categories, notifications, pushDevices, subscriptionCharges, subscriptions, transactions, users, userSettings, wallets } from "@/db/schema"
+import { dropMovedCharge } from "./subscriptions-db"
 import { purgeUser, runBills, runPurge, runSend } from "./jobs"
 
 vi.mock("web-push", () => ({ sendNotification: vi.fn() }))
@@ -116,6 +117,17 @@ describe("bills job", () => {
     await runBills(noon, [u]) // idempotent
     const c = await withUser(u, (tx) => tx.select().from(subscriptionCharges))
     expect(c.map((x) => [x.dueDate, x.status])).toEqual([["2026-12-09", "pending"]])
+  })
+
+  it("moving the bill drops the unpaid charge on its old date, and only that one (FIN-06)", async () => {
+    const left = await withUser(u, async (tx) => {
+      const [s] = await tx.select().from(subscriptions)
+      await tx.insert(subscriptionCharges).values({ userId: u, subscriptionId: s.id, dueDate: "2026-11-09", amount: s.amount })
+      const [moved] = await tx.update(subscriptions).set({ nextBillingDate: "2026-12-20" }).where(eq(subscriptions.id, s.id)).returning()
+      await dropMovedCharge(tx, moved, "2026-12-09")
+      return tx.select().from(subscriptionCharges)
+    })
+    expect(left.map((x) => x.dueDate)).toEqual(["2026-11-09"])
   })
 })
 

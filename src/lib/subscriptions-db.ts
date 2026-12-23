@@ -19,6 +19,14 @@ export async function openDue(tx: Tx, s: Sub) {
   return c && c.dueDate < s.nextBillingDate ? c.dueDate : s.nextBillingDate
 }
 
+/** The bill moved from `oldDate`: its unpaid charge there would stay on Today. Older unpaid charges are real and stay. */
+export function dropMovedCharge(tx: Tx, s: Sub, oldDate: string) {
+  if (oldDate === s.nextBillingDate) return
+  return tx
+    .delete(subscriptionCharges)
+    .where(and(eq(subscriptionCharges.subscriptionId, s.id), eq(subscriptionCharges.status, "pending"), eq(subscriptionCharges.dueDate, oldDate)))
+}
+
 /** SB-04: 8:00 AM x days before and on the day, for active subscriptions only. Rebuilt on every change. */
 export async function syncReminders(tx: Tx, s: Sub, tz: string) {
   await tx

@@ -10,7 +10,7 @@ import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { anchorDay, CYCLE_UNITS, nextBillingDate } from "@/lib/subscriptions"
 import { firstIssue } from "@/lib/result"
-import { settleCharge, syncReminders } from "@/lib/subscriptions-db"
+import { dropMovedCharge, settleCharge, syncReminders } from "@/lib/subscriptions-db"
 
 type Result = { ok: true } | { ok: false; error: string; field?: string }
 
@@ -71,6 +71,7 @@ export async function saveSubscription(id: string | null, input: SubscriptionInp
       ? await tx.update(subscriptions).set(row).where(eq(subscriptions.id, id)).returning()
       : await tx.insert(subscriptions).values({ userId, ...row }).returning()
     if (!s) return { ok: false, error: "Subscription not found" }
+    if (old) await dropMovedCharge(tx, s, old.date)
     // SB-09: a new price applies from the next bill on; resolved bills keep what was charged
     await tx
       .update(subscriptionCharges)
