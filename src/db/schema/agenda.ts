@@ -47,6 +47,8 @@ export const events = pgTable(
     allDay: boolean().notNull().default(false),
     recurrenceRule: text(),
     recurrenceUntil: date(),
+    // AGD-01: the zone an imported series repeats in; null = the user's own
+    timeZone: text(),
     externalSource: text(),
     externalId: text(),
     ...timestamps,

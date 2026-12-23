@@ -9,7 +9,7 @@ import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { buttonVariants } from "@/components/ui/button"
 import { withUser } from "@/db"
 import { calendars, eventReminders, notes, subscriptionCharges, subscriptions, tasks } from "@/db/schema"
-import { daysOf, formatDuration, isSynced, newEventForm, parseRule, ruleText, wallClock, weekOf } from "@/lib/agenda"
+import { daysOf, formatDuration, isSynced, newEventForm, parseEventRule, ruleText, wallClock, weekOf } from "@/lib/agenda"
 import { eventDay, occurrencesBetween } from "@/lib/agenda-db"
 import { addDays, formatTime, todayIn, zonedToUtc } from "@/lib/dates"
 import { formatIDR } from "@/lib/finance"
@@ -112,7 +112,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
       const s = wallClock(o.start, tz)
       const e = wallClock(o.allDay ? new Date(o.end.getTime() - 1) : o.end, tz)
       const crosses = s.date !== e.date
-      const rule = parseRule(o.event.recurrenceRule, wallClock(o.event.startsAt, tz).date)
+      const rule = parseEventRule(o.event, tz)
       const form: EventForm = {
         title: o.title,
         location: o.location ?? "",
@@ -136,7 +136,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
         originalStart: o.originalStart?.toISOString() ?? null,
         recurring: !!o.event.recurrenceRule,
         synced: isSynced(o.event.externalSource, cals.find((c) => c.id === o.event.calendarId)?.icsUrl ?? null),
-        customRepeat: rule.freq === "custom" ? ruleText(o.event.recurrenceRule!) : null,
+        customRepeat: rule.freq === "custom" ? ruleText(o.event.recurrenceRule!) + (o.event.timeZone && o.event.timeZone !== tz ? `, ${o.event.timeZone.replaceAll("_", " ")} time` : "") : null,
         tone: o.tone,
         title: o.title,
         time: o.allDay ? "All day" : s.date < date ? "Cont." : formatTime(s.time),

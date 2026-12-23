@@ -5,7 +5,7 @@ import { refresh } from "@/lib/refresh"
 import { z } from "zod"
 import { type Tx, withUser } from "@/db"
 import { calendars, eventExceptions, eventReminders, events, notifications } from "@/db/schema"
-import { keptRule, moveKey, restOfRule, seriesEdit, shiftRepeat, wallClock } from "@/lib/agenda"
+import { keptRepeat, moveKey, restOfRule, seriesEdit, shiftRepeat, wallClock } from "@/lib/agenda"
 import { FREQS, REMINDER_MINUTES, WEEKDAYS } from "@/lib/repeat"
 import { addDays, daysBetween, zonedToUtc } from "@/lib/dates"
 import { requireUnlocked } from "@/lib/session"
@@ -58,9 +58,10 @@ const eventInput = z
 
 export type EventInput = z.input<typeof eventInput>
 
-/** `e`: the event being edited; it keeps its own rule when the repeat fields are as they were. */
+/** `e`: the event being edited; it keeps its own rule and time zone when the repeat fields are as they were. */
 function toRow(v: z.output<typeof eventInput>, tz: string, e?: typeof events.$inferSelect) {
-  const recurrenceRule = keptRule(e?.recurrenceRule ?? null, e ? wallClock(e.startsAt, tz).date : v.startDate, v.freq, v.days)
+  const startsAt = zonedToUtc(v.startDate, v.allDay ? "00:00" : v.startTime, tz)
+  const { recurrenceRule, timeZone } = keptRepeat(e ?? { recurrenceRule: null, startsAt }, tz, v.freq, v.days)
   return {
     title: v.title,
     location: v.location || null,
@@ -68,10 +69,11 @@ function toRow(v: z.output<typeof eventInput>, tz: string, e?: typeof events.$in
     calendarId: v.calendarId,
     allDay: v.allDay,
     // all-day events span whole local days; the end is exclusive
-    startsAt: zonedToUtc(v.startDate, v.allDay ? "00:00" : v.startTime, tz),
+    startsAt,
     endsAt: v.allDay ? zonedToUtc(addDays(v.endDate, 1), "00:00", tz) : zonedToUtc(v.endDate, v.endTime, tz),
     recurrenceRule,
     recurrenceUntil: recurrenceRule && v.until,
+    timeZone,
   }
 }
 
@@ -127,6 +129,7 @@ export async function updateEvent(id: string, input: EventInput, scope: Scope, o
     if (!t.e) return { ok: false, error: t.error }
     const { e, original } = t
     const row = toRow(v.data, tz, e)
+    const zone = row.timeZone ?? tz // days and rules move in the zone the series repeats in
     const exceptions = original ? await tx.select().from(eventExceptions).where(eq(eventExceptions.eventId, e.id)) : []
     // the occurrence as the form showed it
     const x = exceptions.find((x) => x.originalStart.getTime() === original?.getTime())
@@ -148,8 +151,8 @@ export async function updateEvent(id: string, input: EventInput, scope: Scope, o
       await syncEventReminders(tx, e.id, tz)
     } else if (t.scope === "following" && original) {
       // AG-06 "This and following": the old series ends, a new one starts here
-      const rest = { ...e, recurrenceRule: restOfRule(e.recurrenceRule!, e.startsAt, original, tz) }
-      const shift = daysBetween(wallClock(shown.start, tz).date, wallClock(row.startsAt, tz).date)
+      const rest = { ...e, recurrenceRule: restOfRule(e.recurrenceRule!, e.startsAt, original, zone) }
+      const shift = daysBetween(wallClock(shown.start, zone).date, wallClock(row.startsAt, zone).date)
       const next = shiftRepeat(rest, row.recurrenceRule === e.recurrenceRule ? { ...row, recurrenceRule: rest.recurrenceRule } : row, shift)
       if (!next) return FIXED_DAYS
       await truncateSeries(tx, e, original, tz)
@@ -159,7 +162,7 @@ export async function updateEvent(id: string, input: EventInput, scope: Scope, o
       await syncEventReminders(tx, n.id, tz)
     } else {
       // AG-06 "All events", or an event that doesn't repeat
-      const edit = original ? seriesEdit(e, shown, row, tz) : { row, shift: 0 }
+      const edit = original ? seriesEdit(e, shown, row, zone) : { row, shift: 0 }
       if (!edit) return FIXED_DAYS
       const moved = edit.row.startsAt.getTime() !== e.startsAt.getTime()
       if (exceptions.length) {
@@ -169,7 +172,7 @@ export async function updateEvent(id: string, input: EventInput, scope: Scope, o
           await tx.insert(eventExceptions).values(
             exceptions.map((o) => ({
               ...o,
-              originalStart: moved ? moveKey(o.originalStart, edit.shift, edit.row.startsAt, tz) : o.originalStart,
+              originalStart: moved ? moveKey(o.originalStart, edit.shift, edit.row.startsAt, zone) : o.originalStart,
               ...(o === x && !o.isCancelled && { newStartsAt: row.startsAt, newEndsAt: row.endsAt, newTitle: row.title, newLocation: row.location }),
             })),
           ).onConflictDoNothing()

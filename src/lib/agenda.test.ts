@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { buildRule, daysOf, expand, formatDuration, isSynced, keptRule, moveKey, parseRule, restOfRule, ruleText, seriesEdit, shiftRule, weekOf, type Series, nearestOccurrence } from "./agenda"
+import { buildRule, daysOf, expand, formatDuration, isSynced, keptRule, moveKey, parseRule, restOfRule, ruleText, seriesEdit, shiftRule, weekOf, type Series, nearestOccurrence, parseEventRule, keptRepeat, wallClock } from "./agenda"
 import { zonedToUtc } from "./dates"
 
 const tz = "Asia/Jakarta"
@@ -222,4 +222,43 @@ describe("nearestOccurrence (SRC-01): the day a search result or reminder opens"
     expect(at({ recurrenceRule: "FREQ=WEEKLY;BYDAY=MO" }, [{ eventId: "e", originalStart, isCancelled: true, newStartsAt: null, newEndsAt: null, newTitle: null, newLocation: null }])).toBe("2026-12-21")
   })
   it("is the last one of a series that ended", () => expect(at({ recurrenceRule: "FREQ=DAILY", recurrenceUntil: "2024-03-05" })).toBe("2024-03-05"))
+})
+
+describe("a series from another time zone (AGD-01)", () => {
+  const ny = "America/New_York"
+  // Mondays 8:00 PM in New York: Tuesday morning in Jakarta
+  const call: Series = {
+    ...weekly,
+    startsAt: at("2026-10-19", "20:00", ny),
+    endsAt: at("2026-10-19", "21:00", ny),
+    recurrenceRule: "FREQ=WEEKLY;BYDAY=MO",
+    recurrenceUntil: "2026-11-09",
+    timeZone: ny,
+  }
+  const starts = (s: Series) => expand(s, [], at("2026-10-01", "00:00"), at("2026-12-31", "00:00"), tz).map((o) => wallClock(o.start, tz))
+
+  it("falls on the right days, and follows that zone's clock change", () =>
+    expect(starts(call)).toEqual([
+      { date: "2026-10-20", time: "07:00" },
+      { date: "2026-10-27", time: "07:00" },
+      { date: "2026-11-03", time: "08:00" },
+      { date: "2026-11-10", time: "08:00" },
+    ]))
+
+  it("shows its rule as it was written, and keeps it unless Repeat changes", () => {
+    expect(parseEventRule(call, tz).freq).toBe("custom")
+    expect(parseEventRule({ ...call, timeZone: tz }, tz)).toEqual({ freq: "weekly", days: ["MO"] })
+    expect(keptRepeat(call, tz, "custom", ["TU"])).toEqual({ recurrenceRule: call.recurrenceRule, timeZone: ny })
+    // Mondays, but now the user's own
+    expect(keptRepeat(call, tz, "weekly", ["MO"])).toEqual({ recurrenceRule: "FREQ=WEEKLY;BYDAY=MO", timeZone: null })
+    expect(keptRepeat({ ...weekly, timeZone: null }, tz, "weekly", ["TU"])).toEqual({ recurrenceRule: "FREQ=WEEKLY", timeZone: null })
+  })
+
+  it("moves with its own weekday when all events move to another time", () => {
+    // Tuesday 7:00 AM → 1:00 PM in Jakarta: Monday 8:00 PM → Tuesday 2:00 AM in New York
+    const shown = { title: call.title, location: call.location, start: call.startsAt, end: call.endsAt }
+    const edit = seriesEdit(call, shown, { ...call, startsAt: at("2026-10-20", "13:00"), endsAt: at("2026-10-20", "14:00") }, ny)!
+    expect(edit.row.recurrenceRule).toBe("FREQ=WEEKLY;BYDAY=TU")
+    expect(starts(edit.row)[0]).toEqual({ date: "2026-10-20", time: "13:00" })
+  })
 })

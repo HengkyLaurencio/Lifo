@@ -3,7 +3,7 @@ import { and, eq, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-or
 import { withUser } from "@/db"
 import { calendars, eventExceptions, eventReminders, events, notifications } from "@/db/schema"
 import { syncEventReminders } from "./agenda-db"
-import { icsRange, icsToUtc, icsUntil, isGoogleIcsUrl, parseIcs } from "./ics"
+import { icsRange, icsToUtc, icsUntil, icsZone, isGoogleIcsUrl, parseIcs } from "./ics"
 
 const MAX_BYTES = 2_000_000
 const MAX_EVENTS = 2000
@@ -57,7 +57,8 @@ export async function syncIcsCalendar(userId: string, calendarId: string, tz: st
         endsAt,
         allDay,
         recurrenceRule: e.rrule || null,
-        recurrenceUntil: e.rrule ? icsUntil(e, tz) : null,
+        recurrenceUntil: e.rrule ? icsUntil(e, icsZone(e) ?? tz) : null,
+        timeZone: icsZone(e),
         externalSource: "ics",
         externalId: e.uid.slice(0, 500),
       }))
@@ -76,6 +77,7 @@ export async function syncIcsCalendar(userId: string, calendarId: string, tz: st
             allDay: sql`excluded.all_day`,
             recurrenceRule: sql`excluded.recurrence_rule`,
             recurrenceUntil: sql`excluded.recurrence_until`,
+            timeZone: sql`excluded.time_zone`,
             updatedAt: new Date(),
           },
         })
