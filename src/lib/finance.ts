@@ -73,12 +73,42 @@ export function evalAmount(text: string): number | null {
   return total > 0 && total < 1e15 ? total : null
 }
 
-/** True when the text is more than a plain number (so the form shows "= IDR …"). */
-export const isAmountExpression = (text: string) => /[+\-−x×*]|\d\s*(k|rb|ribu|jt|juta|m)\b/i.test(text.trim().replace(/^-/, ""))
-
 /** 25000 → "25,000" while typing. */
 export function groupDigits(n: number | null) {
   return n == null ? "" : n.toLocaleString("en-US")
+}
+
+const PLAIN = /^[\d.,]*$/
+const GROUPED = /^\d{1,3}([.,]\d{3})+$/
+const bare = (text: string) => text.replace(/\s+|idr|rp/gi, "")
+const regroup = (text: string) => groupDigits(parseAmount(text)) || text.replace(/\D/g, "")
+
+/** True when `next` is `prev` with one run of characters added or removed (not replaced by a paste). */
+function isEdit(prev: string, next: string) {
+  const min = Math.min(prev.length, next.length)
+  let start = 0
+  while (start < min && prev[start] === next[start]) start++
+  let end = 0
+  while (end < min - start && prev.at(-1 - end) === next.at(-1 - end)) end++
+  return start + end === min
+}
+
+/** What an amount field shows after `prev` became `next`: whole numbers are regrouped, an unfinished "1.5" (jt) stays as typed. */
+export function typeAmount(prev: string, next: string) {
+  const s = bare(next)
+  if (!PLAIN.test(s)) return next
+  const separators = (t: string) => t.replace(/\d/g, "").length
+  const digitEdit = prev === regroup(prev) && !s.includes(".") && separators(s) <= separators(prev) && isEdit(prev, s)
+  return !separators(s) || GROUPED.test(s) || digitEdit ? regroup(s) : next
+}
+
+/** The whole-rupiah value of an amount field's text; null while it is unfinished ("1.5" without a unit). */
+export function amountValue(text: string): number | null {
+  const s = bare(text)
+  if (!PLAIN.test(s)) return evalAmount(text)
+  if (/^\d*$/.test(s) || GROUPED.test(s)) return parseAmount(s)
+  // a pasted "25,000.00" has cents; a short "1.50" is still waiting for its unit
+  return s.replace(/[.,]\d{1,2}$/, "").replace(/\D/g, "").length >= 4 ? evalAmount(s) : null
 }
 
 export function monthOf(date: string) {

@@ -11,13 +11,7 @@ import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { formatDue } from "@/lib/dates"
 import { OFFLINE_SAVED, orQueue } from "@/lib/offline"
-import {
-  evalAmount,
-  formatIDR,
-  groupDigits,
-  isAmountExpression,
-  parseAmount,
-} from "@/lib/finance"
+import { amountValue, formatIDR, groupDigits, typeAmount } from "@/lib/finance"
 import { shrinkPhoto } from "@/lib/photo"
 import { cn } from "@/lib/utils"
 import {
@@ -99,6 +93,25 @@ const KEYPAD = [
   ["000", "Three zeros"],
 ] as const
 
+/** The text of an amount field and its change handler; the text stays as typed until it is a whole number. */
+function useAmountText(value: number | null, onChange: (n: number | null) => void) {
+  const [text, setText] = useState(groupDigits(value))
+  // the value was changed from outside (reset, draft restored): show it
+  if (amountValue(text) !== value) setText(groupDigits(value))
+  const change = (next: string) => {
+    const t = typeAmount(text, next)
+    setText(t)
+    onChange(amountValue(t))
+  }
+  return [text, change] as const
+}
+
+/** A small amount field (split parts) with the same typing rules as AmountInput. */
+function AmountField({ value, onChange, ...props }: { value: number | null; onChange: (n: number | null) => void; "aria-label": string }) {
+  const [text, change] = useAmountText(value, onChange)
+  return <Input inputMode="decimal" placeholder="0" value={text} aria-invalid={text !== "" && value === null} onChange={(e) => change(e.target.value)} {...props} />
+}
+
 /**
  * "Large number keypad" (FN-02) that is also a small calculator (FN-14): "25k+12.5k", "3×15000", "1.5jt".
  * Plain digits are grouped while typing; a calculation shows its result underneath.
@@ -114,20 +127,9 @@ export function AmountInput({
   label?: string
   error?: string
 }) {
-  const [text, setText] = useState(groupDigits(value))
-  // the value was changed from outside (reset, draft restored): show it
-  if ((isAmountExpression(text) ? evalAmount(text) : parseAmount(text)) !== value) setText(groupDigits(value))
-  const change = (t: string) => {
-    if (isAmountExpression(t)) {
-      setText(t)
-      onChange(evalAmount(t))
-    } else {
-      const n = parseAmount(t)
-      setText(groupDigits(n))
-      onChange(n)
-    }
-  }
-  const expression = isAmountExpression(text)
+  const [text, change] = useAmountText(value, onChange)
+  // more than a grouped whole number: show what it comes to
+  const expression = text !== groupDigits(value) && text !== "0"
   return (
     <div className="flex flex-col items-center gap-2 rounded-lg bg-sunken px-4 py-4">
       <label className="flex flex-col items-center gap-1">
@@ -442,13 +444,7 @@ export function TransactionSheet({
                       </option>
                     ))}
                   </select>
-                  <Input
-                    aria-label={`Part ${i + 1} amount`}
-                    inputMode="numeric"
-                    placeholder="0"
-                    value={groupDigits(p.amount)}
-                    onChange={(e) => setPart(i, { amount: parseAmount(e.target.value) })}
-                  />
+                  <AmountField aria-label={`Part ${i + 1} amount`} value={p.amount} onChange={(amount) => setPart(i, { amount })} />
                   <Button
                     type="button"
                     variant="ghost"

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { addMonths, budgetProgress, crossedThreshold, donutSegments, formatIDR, formatIDRCompact, evalAmount, groupDigits, isAmountExpression, monthEnd, monthOf, parseAmount } from "./finance"
+import { addMonths, amountValue, typeAmount, budgetProgress, crossedThreshold, donutSegments, formatIDR, formatIDRCompact, evalAmount, groupDigits, monthEnd, monthOf, parseAmount } from "./finance"
 
 describe("money", () => {
   it("formats rupiah", () => {
@@ -95,11 +95,38 @@ describe("evalAmount (FN-14)", () => {
   ])("%s", (text, n) => expect(evalAmount(text)).toBe(n))
 
   it.each(["", "abc", "25k+", "10k-20k", "0", "1..5", "5/2"])("rejects %j", (text) => expect(evalAmount(text)).toBeNull())
+})
 
-  it("knows a calculation from a plain number", () => {
-    expect(isAmountExpression("25,000")).toBe(false)
-    expect(isAmountExpression("25k")).toBe(true)
-    expect(isAmountExpression("20000+5000")).toBe(true)
+describe("typing an amount key by key (FIN-01)", () => {
+  const type = (keys: string, start = "") => [...keys].reduce((text, k) => typeAmount(text, text + k), start)
+  it.each([
+    ["1.5jt", "1.5jt", 1_500_000],
+    ["1,5jt", "1,5jt", 1_500_000],
+    ["0.5jt", "0.5jt", 500_000],
+    ["12.5k", "12.5k", 12_500],
+    ["10rb", "10rb", 10_000],
+    ["1juta", "1juta", 1_000_000],
+    ["25k+12.5k", "25k+12.5k", 37_500],
+    ["25000", "25,000", 25_000],
+    ["1.500.000", "1,500,000", 1_500_000],
+    ["1.5", "1.5", null], // no unit yet: never 15, never 2
+    ["10r", "10r", null],
+    ["", "", null],
+  ])("%s", (keys, text, value) => {
+    expect(type(keys)).toBe(text)
+    expect(amountValue(type(keys))).toBe(value)
+  })
+  it("regroups after a digit is added or removed", () => {
+    expect(typeAmount("25,000", "25,00")).toBe("2,500")
+    expect(typeAmount("25,000", "25,000000")).toBe("25,000,000")
+    expect(typeAmount("25,000", "215,000")).toBe("215,000")
+    expect(typeAmount("1,000", "")).toBe("")
+  })
+  it("reads pasted amounts, also over an old one", () => {
+    expect(amountValue(typeAmount("", "25,000.00"))).toBe(25_000)
+    expect(typeAmount("", "IDR 25,000")).toBe("25,000")
+    expect(amountValue(typeAmount("25,000", "1,5jt"))).toBe(1_500_000)
+    expect(amountValue(typeAmount("25,000", "1,5"))).toBeNull()
   })
 })
 

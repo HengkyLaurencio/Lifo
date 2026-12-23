@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
-import { formatIDR, groupDigits, parseAmount, WALLET_LABELS, WALLET_TYPES, type WalletType } from "@/lib/finance"
+import { amountValue, formatIDR, groupDigits, typeAmount, WALLET_LABELS, WALLET_TYPES, type WalletType } from "@/lib/finance"
 import { cn } from "@/lib/utils"
 import { saveWallet, setWalletArchived } from "./actions"
 import { useAction } from "./finance-client"
@@ -34,12 +34,16 @@ function WalletForm({ wallet, onDone, submit }: { wallet?: WalletView; onDone?: 
   const [dueDay, setDueDay] = useState(wallet?.dueDay ?? null)
   const [error, setError] = useState<string>()
   const [pending, start] = useTransition()
-  const value = (/^\s*[-−]/.test(opening) ? -1 : 1) * (parseAmount(opening) ?? 0)
+  const sign = /^\s*[-−]/
+  const digits = opening.replace(sign, "")
+  const amount = amountValue(digits)
+  const value = (sign.test(opening) ? -1 : 1) * (amount ?? 0)
   return (
     <form
       className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault()
+        if (amount === null && !/^0*$/.test(digits)) return setError("Enter the balance as a number, e.g. 1.5jt or 1,500,000")
         start(async () => {
           const r = await saveWallet(wallet?.id ?? null, { name, type, openingBalance: value, statementDay, dueDay })
           if (!r.ok) return setError(r.error)
@@ -69,9 +73,8 @@ function WalletForm({ wallet, onDone, submit }: { wallet?: WalletView; onDone?: 
           value={opening}
           placeholder="0"
           onChange={(e) => {
-            const neg = /^\s*[-−]/.test(e.target.value)
-            const n = parseAmount(e.target.value)
-            setOpening((neg ? "-" : "") + groupDigits(n))
+            const neg = sign.test(e.target.value)
+            setOpening((neg ? "-" : "") + typeAmount(digits, e.target.value.replace(sign, "")))
           }}
         />
         <span className="text-xs leading-4 text-ink-muted">In rupiah. Start with − for a credit card you owe.</span>
