@@ -17,6 +17,7 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { addDays } from "@/lib/dates"
 import { formatIDR } from "@/lib/finance"
+import { OFFLINE_SAVED, orQueue } from "@/lib/offline"
 import { cn } from "@/lib/utils"
 import { resolveCharge, undoCharge } from "./finance/subscriptions/actions"
 import { card, cardHead, cardMeta, cardTitle } from "./today-styles"
@@ -270,10 +271,11 @@ export function TodayTaskAdd() {
         const t = text.trim()
         if (!t) return
         start(async () => {
-          const r = await quickAddTask(t, null, "today")
+          const r = await orQueue({ kind: "task", text: t, listId: null, day: "today" }, (id, at) => quickAddTask(t, null, "today", { id, at }))
           if (!r.ok) return void toast.error(r.error)
           setText("")
-          toast.success("Task added")
+          if (r.queued) toast(OFFLINE_SAVED)
+          else toast.success("Task added")
         })
       }}
     >
