@@ -129,3 +129,18 @@ describe("syncOutcome (OFF-05): a note edited on two devices", () => {
     expect(syncOutcome(cur, { title: "", body: " ", base: "" })).toBe("none")
   })
 })
+
+describe("underscores inside words (NOT-01)", () => {
+  it("are kept as written", () => {
+    expect(parseInline("run foo_bar_baz and __a__ or a__b__c")).toEqual([
+      { t: "text", text: "run foo_bar_baz and " },
+      { t: "b", text: "a" },
+      { t: "text", text: " or a__b__c" },
+    ])
+    expect(displayTitle(null, "foo_bar_baz.ts")).toBe("foo_bar_baz.ts")
+  })
+  it("still mark italics at word edges", () => {
+    expect(parseInline("(_foo_bar_)")).toEqual([{ t: "text", text: "(" }, { t: "i", text: "foo_bar" }, { t: "text", text: ")" }])
+    expect(displayTitle(null, "_an_ __old__ note")).toBe("an old note")
+  })
+})

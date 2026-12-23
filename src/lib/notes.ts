@@ -3,7 +3,8 @@
 
 export const MAX_BODY = 100_000
 
-const MD_MARKS = /(\*\*|__|\*|_|`|^#+\s+|^\s*(?:[-*+]|\d+\.)\s+(?:\[[ xX]\]\s?)?)/gm
+// an underscore inside a word (foo_bar) is text, not formatting (NOT-01)
+const MD_MARKS = /(\*\*|\*|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])|`|^#+\s+|^\s*(?:[-*+]|\d+\.)\s+(?:\[[ xX]\]\s?)?)/gmu
 
 /** Markdown → plain text for titles and excerpts. */
 export function plain(md: string) {
@@ -48,7 +49,7 @@ const SAFE_URL = /^(https?:\/\/|mailto:)/i
 
 export function parseInline(s: string): Inline[] {
   const out: Inline[] = []
-  const re = /\*\*(.+?)\*\*|__(.+?)__|\*(.+?)\*|_(.+?)_|\[([^\]]+)\]\(([^)\s]+)\)/g
+  const re = /\*\*(.+?)\*\*|(?<![\p{L}\p{N}_])__(.+?)__(?![\p{L}\p{N}_])|\*(.+?)\*|(?<![\p{L}\p{N}_])_(.+?)_(?![\p{L}\p{N}_])|\[([^\]]+)\]\(([^)\s]+)\)/gu
   let last = 0
   for (const m of s.matchAll(re)) {
     if (m.index > last) out.push({ t: "text", text: s.slice(last, m.index) })
