@@ -236,3 +236,10 @@ export function statementPeriod(today: string, day: number) {
   const to = closing(month) <= today ? closing(month) : closing(addMonths(month, -1))
   return { from: addDays(closing(addMonths(monthOf(to), -1)), 1), to }
 }
+
+/** FN-21: net worth now, from every account's balance (archived ones included); Overview and Accounts both show this. */
+export function netWorth(wallets: { balance: number }[]) {
+  const sum = (sign: 1 | -1) => wallets.reduce((n, w) => n + Math.max(sign * w.balance, 0), 0)
+  const [assets, owed] = [sum(1), sum(-1)]
+  return { assets, owed, net: assets - owed }
+}

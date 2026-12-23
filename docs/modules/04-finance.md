@@ -23,7 +23,7 @@ Finance is a main page (Today, Todo, Agenda, Notes, Finance), also reached from 
 
 | Section | Route | Contents |
 | --- | --- | --- |
-| Overview | `/finance` | Total balance, net worth, this month in/out, budget summary, bills due soon, goals summary |
+| Overview | `/finance` | Total balance; cards for this month in/out, net worth, budgets, bills due within 7 days and goals, each linking to its section; charts, recent transactions, accounts |
 | Transactions | `/finance/transactions` | History (list or calendar view), filters, search, bulk actions |
 | Budgets | `/finance/budgets` | Monthly budget per category |
 | Bills & Subscriptions | `/finance/subscriptions` | Recurring bills, recurring income and recurring transfers |

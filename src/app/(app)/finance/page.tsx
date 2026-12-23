@@ -1,14 +1,18 @@
+import { eq, isNull } from "drizzle-orm"
 import { WalletIcon } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { EmptyState } from "@/components/empty-state"
 import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { withUser } from "@/db"
-import { todayIn } from "@/lib/dates"
-import { formatIDR, formatMonth, monthOf } from "@/lib/finance"
-import { formOptions, spendingByCategory, spendingByMonth, transactionRows, walletsWithBalance } from "@/lib/finance-db"
+import { budgets, goals, subscriptionCharges, subscriptions } from "@/db/schema"
+import { formatDue, todayIn } from "@/lib/dates"
+import { budgetProgress, formatIDR, formatIDRCompact, formatMonth, monthOf, netWorth } from "@/lib/finance"
+import { formOptions, goalSaved, monthTotals, spendingByCategory, spendingByMonth, transactionRows, walletsWithBalance } from "@/lib/finance-db"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
+import { dueSoon } from "@/lib/subscriptions"
+import { cn } from "@/lib/utils"
 import { NewTransactionButton, TransactionRows } from "./finance-client"
 import { FirstWallet, WalletList } from "./wallets"
 import { Bars, Donut, FinanceNav, FinanceTabs } from "./parts"
@@ -31,6 +35,17 @@ export default async function FinancePage({ searchParams }: PageProps<"/finance"
     byCategory: await spendingByCategory(tx, month),
     byMonth: await spendingByMonth(tx, month, 6),
     recent: await transactionRows(tx, undefined, 8),
+    totals: await monthTotals(tx, month),
+    budgets: await tx.select({ categoryId: budgets.categoryId, amount: budgets.amount }).from(budgets).where(eq(budgets.month, month)),
+    bills: await tx
+      .select({ id: subscriptions.id, name: subscriptions.name, kind: subscriptions.kind, status: subscriptions.status, amount: subscriptions.amount, nextBillingDate: subscriptions.nextBillingDate })
+      .from(subscriptions)
+      .where(eq(subscriptions.status, "active")),
+    pending: await tx
+      .select({ subscriptionId: subscriptionCharges.subscriptionId, dueDate: subscriptionCharges.dueDate })
+      .from(subscriptionCharges)
+      .where(eq(subscriptionCharges.status, "pending")),
+    goals: await tx.select({ target: goals.targetAmount, saved: goalSaved }).from(goals).where(isNull(goals.archivedAt)),
   }))
   const header = (
     <PageHeader eyebrow="Finance" tabs={<FinanceTabs />}>
@@ -46,6 +61,12 @@ export default async function FinancePage({ searchParams }: PageProps<"/finance"
     )
 
   const total = data.wallets.reduce((s, w) => s + w.balance, 0)
+  const { income, spending } = data.totals
+  const limit = data.budgets.reduce((n, b) => n + b.amount, 0)
+  const budget = budgetProgress(data.byCategory.filter((c) => data.budgets.some((b) => b.categoryId === c.categoryId)).reduce((n, c) => n + c.amount, 0), limit)
+  const due = dueSoon(data.bills, data.pending, today)
+  const target = data.goals.reduce((n, g) => n + g.target, 0)
+  const saved = data.goals.reduce((n, g) => n + Math.min(Math.max(g.saved, 0), g.target), 0) // money past one target doesn't fill another
   const active = data.wallets.filter((w) => !w.archivedAt).length
   const wallets = data.wallets.map((w) => ({
     id: w.id,
@@ -81,6 +102,38 @@ export default async function FinancePage({ searchParams }: PageProps<"/finance"
             <p className="text-[13px] leading-[18px] text-on-inverse-muted">
               Across {active} {active === 1 ? "account" : "accounts"}
             </p>
+          </section>
+          <section aria-label="Summary" className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+            <SummaryCard
+              href="/finance/report"
+              className="col-span-2"
+              label="This month"
+              value={
+                <>
+                  <span className={income ? "text-positive" : undefined}>+{formatIDRCompact(income)}</span> in · −{formatIDRCompact(spending)} out
+                </>
+              }
+              meta={income >= spending ? `${formatIDRCompact(income - spending)} left over` : `${formatIDRCompact(spending - income)} more out than in`}
+            />
+            <SummaryCard href="/finance/accounts" label="Net worth" value={formatIDRCompact(netWorth(data.wallets).net)} meta="All accounts" />
+            <SummaryCard
+              href="/finance/budgets"
+              label="Budgets"
+              value={limit ? <span className={budget.over ? "text-negative" : undefined}>{budget.pct}% used</span> : "Not set"}
+              meta={!limit ? "Set a monthly limit" : budget.over ? `${formatIDRCompact(-budget.left)} over` : `${formatIDRCompact(budget.left)} left`}
+            />
+            <SummaryCard
+              href="/finance/subscriptions"
+              label="Bills due"
+              value={due.length ? formatIDRCompact(due.reduce((n, b) => n + b.amount, 0)) : "None"}
+              meta={due.length ? `${due[0].name} · ${formatDue(due[0].due, null, today)}${due.length > 1 ? ` · +${due.length - 1} more` : ""}` : "In the next 7 days"}
+            />
+            <SummaryCard
+              href="/finance/goals"
+              label="Goals"
+              value={target ? `${Math.round((saved / target) * 100)}% saved` : "None yet"}
+              meta={target ? `${formatIDRCompact(saved)} of ${formatIDRCompact(target)}` : "Save toward something"}
+            />
           </section>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <section aria-labelledby="donut-title" className="rounded-lg bg-surface p-5 shadow-card">
@@ -118,5 +171,16 @@ export default async function FinancePage({ searchParams }: PageProps<"/finance"
         <WalletList wallets={wallets} />
       </div>
     </>
+  )
+}
+
+/** One figure of a section, linking to it. */
+function SummaryCard({ href, label, value, meta, className }: { href: string; label: string; value: React.ReactNode; meta: string; className?: string }) {
+  return (
+    <Link href={href} className={cn("flex min-w-0 flex-col gap-1 rounded-lg bg-surface p-4 shadow-card", className)}>
+      <span className="text-xs leading-4 font-semibold tracking-[.04em] text-ink-muted uppercase">{label}</span>
+      <span className="text-base leading-6 font-bold tabular-nums">{value}</span>
+      <span className="truncate text-[13px] leading-[18px] text-ink-muted tabular-nums">{meta}</span>
+    </Link>
   )
 }

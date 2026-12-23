@@ -3,7 +3,7 @@ import type { Metadata } from "next"
 import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { withUser } from "@/db"
 import { formatDue, todayIn } from "@/lib/dates"
-import { formatIDR, monthOf, nextDayOfMonth, statementPeriod } from "@/lib/finance"
+import { formatIDR, monthOf, netWorth, nextDayOfMonth, statementPeriod } from "@/lib/finance"
 import { netWorthTrend, statementBalance, walletsWithBalance } from "@/lib/finance-db"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
@@ -47,8 +47,7 @@ export default async function AccountsPage() {
         <FirstWallet />
       </>
     )
-  const assets = data.wallets.filter((w) => w.balance > 0).reduce((n, w) => n + w.balance, 0)
-  const owed = data.wallets.filter((w) => w.balance < 0).reduce((n, w) => n - w.balance, 0)
+  const { assets, owed, net } = netWorth(data.wallets)
   const wallets = data.wallets.map((w) => ({
     id: w.id,
     name: w.name,
@@ -72,7 +71,7 @@ export default async function AccountsPage() {
               <LandmarkIcon className="size-4" strokeWidth={1.75} aria-hidden="true" />
               Net worth
             </p>
-            <p className="font-display text-[36px] leading-10 font-light tracking-[-0.04em] tabular-nums"><Pop value={formatIDR(assets - owed)} /></p>
+            <p className="font-display text-[36px] leading-10 font-light tracking-[-0.04em] tabular-nums"><Pop value={formatIDR(net)} /></p>
             <div className="grid grid-cols-2 gap-3">
               <div className={stat}>
                 <span className={cn(label, "text-on-inverse-muted")}>You have</span>

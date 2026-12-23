@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { addMonths, amountValue, budgetLines, goalAccountLocked, reportLines, settlementChange, statementPeriod, typeAmount, budgetProgress, crossedThreshold, donutSegments, formatIDR, formatIDRCompact, evalAmount, groupDigits, monthEnd, monthOf, parseAmount } from "./finance"
+import { addMonths, amountValue, budgetLines, goalAccountLocked, reportLines, settlementChange, statementPeriod, typeAmount, budgetProgress, crossedThreshold, donutSegments, formatIDR, formatIDRCompact, evalAmount, groupDigits, netWorth, monthEnd, monthOf, parseAmount } from "./finance"
 
 describe("money", () => {
   it("formats rupiah", () => {
@@ -201,4 +201,9 @@ describe("statementPeriod (FN-18)", () => {
     ["2027-01-05", 25, "2026-11-26", "2026-12-25"],
     ["2027-03-01", 31, "2027-02-01", "2027-02-28"], // a short month closes on its last day
   ])("on %s with day %i", (today, day, from, to) => expect(statementPeriod(today, day)).toEqual({ from, to }))
+})
+
+describe("netWorth (FN-21)", () => {
+  it("is what you have minus what you owe over all accounts", () =>
+    expect(netWorth([{ balance: 500 }, { balance: -200 }, { balance: 0 }])).toEqual({ assets: 500, owed: 200, net: 300 }))
 })
