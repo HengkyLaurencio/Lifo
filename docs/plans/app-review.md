@@ -16,7 +16,7 @@ SEC-03 has one part left: tying push devices to sessions needs a migration.
 **Suspected findings that were checked**
 
 - OFF-08, second part: true. A restarted service worker fetched all 8 offline pages again (16 requests instead of 8 in the test).
-- Erasing an account that has tasks: a real bug by reading the schema. `tasks.list_id` is `on delete restrict`, so the cascade from `users` stops at the task lists. Tasks are now deleted first. The database test for it is written but not run.
+- Erasing an account that has tasks: not a bug. The database deletes it as it is, checked with a real delete. The change made for it was removed; the test stays.
 - Saving twice with Ctrl+Enter: the handler had no guard, so holding the keys could save again. A save in progress now blocks the next one. Not reproduced in a browser.
 - PRF-07: the size part is fixed. The Vercel limit itself was not reproduced; the export is now streamed, so it no longer depends on it.
 
@@ -31,7 +31,11 @@ SEC-03 has one part left: tying push devices to sessions needs a migration.
 | PRF-05, forms mounted in a list of 300 transactions | 300 | 0, or 1 while open | Counted in the code |
 | PRF-07, export with 3,000 transactions and 30 photos | 12.7 MB | 4.7 MB | Measured with generated data |
 
-The database tests written with these fixes have not been run yet.
+**Found while running the E2E tests**
+
+- OFF-09 (P1, fixed): closing or leaving the page within about 200 ms of saving lost the entry without a message. Next.js throws from `refresh()` when the browser is gone, and inside a database transaction that cancelled the save. Reproduced with transactions (5 of 11 lost, one server error for each) and events. Actions now use `src/lib/refresh.ts`.
+
+The database tests (61) pass. The E2E tests pass against a production build on desktop, on a phone screen, and in Helium for the new tab extension. Against `pnpm dev`, running them in parallel times out while pages compile.
 
 **How to read the evidence**
 
@@ -284,7 +288,7 @@ Correct money, no lost data, no privacy gaps.
 | Push on real phones, biometrics, installing the PWA, iOS keyboard behavior | They need real devices. | A short manual test after Phase 1. |
 | Real Gemini replies, Google sign-in and a real calendar import | They need personal accounts and keys. | Manual tests. |
 | Production settings on Vercel, Neon, Upstash and cron-job.org | They are outside the repository. | Access, or a checklist to go through together. |
-| Deleting an account that has tasks and lists | The purge test user has no tasks: `src/lib/jobs.db.test.ts:122-128`. Fixed from reading the schema, see Fix progress. | Run the database tests. |
+| Deleting an account that has tasks and lists | The purge test user has no tasks: `src/lib/jobs.db.test.ts:122-128`. Checked: it works. | Done, the test now has a task. |
 | Saving twice with Ctrl+Enter | Guarded now, not reproduced: `finance/finance-client.tsx:365-371`. | A browser test. |
 
 ---
