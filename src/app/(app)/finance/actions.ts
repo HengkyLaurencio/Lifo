@@ -8,6 +8,7 @@ import { budgets, categories, payees, transactionSplits, transactionTemplates, t
 import { addMonths, CATEGORY_ICONS, WALLET_TYPES } from "@/lib/finance"
 import { requireUnlocked } from "@/lib/session"
 import { firstIssue } from "@/lib/result"
+import { unseenRows } from "@/lib/statement"
 import { ownCategory, ownWallet, upsertPayee, withBudgetAlert } from "@/lib/finance-db"
 
 type Result = { ok: true } | { ok: false; error: string; field?: string }
@@ -369,7 +370,7 @@ const importInput = z.object({
 
 /**
  * FN-12: transactions parsed from a bank statement CSV on the device. A row the account already has
- * (same date, type, amount and note) is skipped, so importing the same file twice adds nothing.
+ * (same date, type, amount and note) is skipped, so importing the same file twice adds nothing; equal rows are counted.
  */
 export async function importStatement(input: z.input<typeof importInput>): Promise<Result & { added?: number; duplicates?: number }> {
   const { userId } = await requireUnlocked()
@@ -385,14 +386,7 @@ export async function importStatement(input: z.input<typeof importInput>): Promi
       .select({ occurredOn: transactions.occurredOn, type: transactions.type, amount: transactions.amount, note: transactions.note })
       .from(transactions)
       .where(and(eq(transactions.walletId, walletId), isNull(transactions.deletedAt), sql`${transactions.occurredOn} between ${dates[0]} and ${dates.at(-1)}`))
-    const key = (r: { occurredOn: string; type: string; amount: number; note: string | null }) => `${r.occurredOn}|${r.type}|${r.amount}|${r.note ?? ""}`
-    const seen = new Set(existing.map(key))
-    const fresh = rows.filter((r) => {
-      const k = key({ ...r, note: r.note || null })
-      if (seen.has(k)) return false
-      seen.add(k)
-      return true
-    })
+    const fresh = unseenRows(existing, rows)
     if (fresh.length)
       await tx.insert(transactions).values(
         fresh.map((r) => ({
