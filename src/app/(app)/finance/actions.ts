@@ -9,7 +9,7 @@ import { addMonths, CATEGORY_ICONS, WALLET_TYPES } from "@/lib/finance"
 import { requireUnlocked } from "@/lib/session"
 import { firstIssue } from "@/lib/result"
 import { unseenRows } from "@/lib/statement"
-import { categoryInUse, ownCategory, ownWallet, upsertPayee, withBudgetAlert } from "@/lib/finance-db"
+import { categoryInUse, ownCategory, ownWallet, upsertPayee, withBudgetAlert, withRepaymentCheck } from "@/lib/finance-db"
 
 type Result = { ok: true } | { ok: false; error: string; field?: string }
 
@@ -141,15 +141,17 @@ export async function updateTransaction(id: string, input: TransactionInput): Pr
   return withUser(userId, async (tx) => {
     const bad = await checkRefs(tx, v.data)
     if (bad) return { ok: false, error: bad }
-    const t = await withBudgetAlert(tx, userId, v.data.row, async () => {
-      const [r] = await tx
-        .update(transactions)
-        .set(v.data.row)
-        .where(and(eq(transactions.id, id), isNull(transactions.deletedAt)))
-        .returning({ id: transactions.id })
-      if (r) await saveExtras(tx, userId, r.id, v.data)
-      return r
-    })
+    const t = await withRepaymentCheck(tx, [id], () =>
+      withBudgetAlert(tx, userId, v.data.row, async () => {
+        const [r] = await tx
+          .update(transactions)
+          .set(v.data.row)
+          .where(and(eq(transactions.id, id), isNull(transactions.deletedAt)))
+          .returning({ id: transactions.id })
+        if (r) await saveExtras(tx, userId, r.id, v.data)
+        return r
+      }),
+    )
     if (!t) return { ok: false, error: "Transaction not found" }
     refresh()
     return { ok: true }
@@ -169,11 +171,13 @@ export async function bulkSetTransactionsDeleted(list: string[], deleted: boolea
   const v = ids.safeParse(list)
   if (!v.success) return firstIssue(v.error)
   const done = await withUser(userId, (tx) =>
-    tx
-      .update(transactions)
-      .set({ deletedAt: deleted ? new Date() : null })
-      .where(and(inArray(transactions.id, v.data), deleted ? isNull(transactions.deletedAt) : isNotNull(transactions.deletedAt)))
-      .returning({ id: transactions.id }),
+    withRepaymentCheck(tx, v.data, () =>
+      tx
+        .update(transactions)
+        .set({ deletedAt: deleted ? new Date() : null })
+        .where(and(inArray(transactions.id, v.data), deleted ? isNull(transactions.deletedAt) : isNotNull(transactions.deletedAt)))
+        .returning({ id: transactions.id }),
+    ),
   )
   if (!done.length) return { ok: false, error: "Transaction not found" }
   refresh()

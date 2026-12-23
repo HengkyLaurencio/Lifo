@@ -2,8 +2,8 @@
 import { and, eq } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { db, withUser } from "@/db"
-import { budgets, categories, notifications, subscriptions, transactionSplits, transactions, users, wallets } from "@/db/schema"
-import { categoryInUse, inCategory, netWorthTrend, spendingByCategory, spendingByMonth, spentInCategory, transactionRows, walletsWithBalance, withBudgetAlert } from "./finance-db"
+import { budgets, categories, debts, notifications, subscriptions, transactionSplits, transactions, users, wallets } from "@/db/schema"
+import { categoryInUse, inCategory, netWorthTrend, spendingByCategory, spendingByMonth, spentInCategory, transactionRows, walletsWithBalance, withBudgetAlert, withRepaymentCheck } from "./finance-db"
 
 let u = ""
 const ids = { cash: "", bank: "", food: "", salary: "" }
@@ -176,6 +176,24 @@ describe("deleting a category (FIN-10)", () => {
       expect(await categoryInUse(tx, part.id)).toBe(true)
       expect(await categoryInUse(tx, bill.id)).toBe(true)
       expect(await categoryInUse(tx, unused.id)).toBe(false)
+    })
+  })
+})
+
+describe("debt settlement (FIN-08)", () => {
+  it("follows a repayment that is deleted and restored", async () => {
+    await withUser(u, async (tx) => {
+      const [d] = await tx.insert(debts).values({ userId: u, direction: "i_owe", person: "Budi", amount: 50_000, settledAt: new Date() }).returning({ id: debts.id })
+      const [t] = await tx
+        .insert(transactions)
+        .values({ userId: u, walletId: ids.cash, type: "expense", amount: 50_000, categoryId: ids.food, occurredOn: "2027-04-01", debtId: d.id })
+        .returning({ id: transactions.id })
+      const settled = async () => (await tx.select({ at: debts.settledAt }).from(debts).where(eq(debts.id, d.id)))[0].at !== null
+      const setDeleted = (deletedAt: Date | null) => withRepaymentCheck(tx, [t.id], () => tx.update(transactions).set({ deletedAt }).where(eq(transactions.id, t.id)))
+      await setDeleted(new Date())
+      expect(await settled()).toBe(false)
+      await setDeleted(null)
+      expect(await settled()).toBe(true)
     })
   })
 })

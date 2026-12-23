@@ -199,3 +199,13 @@ export function reportLines(
     })),
   )
 }
+
+/**
+ * FN-23: what a change does to a debt's settled mark: true = settle, false = reopen, null = leave it.
+ * Only a debt that was fully paid reopens, so one the user settled by hand with money still open stays settled.
+ */
+export function settlementChange(before: { amount: number; paid: number }, after: { amount: number; paid: number }) {
+  if (before.amount === after.amount && before.paid === after.paid) return null
+  if (after.paid >= after.amount) return true
+  return before.paid >= before.amount ? false : null
+}

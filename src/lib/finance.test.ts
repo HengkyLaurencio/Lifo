@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { addMonths, amountValue, goalAccountLocked, reportLines, typeAmount, budgetProgress, crossedThreshold, donutSegments, formatIDR, formatIDRCompact, evalAmount, groupDigits, monthEnd, monthOf, parseAmount } from "./finance"
+import { addMonths, amountValue, goalAccountLocked, reportLines, settlementChange, typeAmount, budgetProgress, crossedThreshold, donutSegments, formatIDR, formatIDRCompact, evalAmount, groupDigits, monthEnd, monthOf, parseAmount } from "./finance"
 
 describe("money", () => {
   it("formats rupiah", () => {
@@ -156,5 +156,24 @@ describe("reportLines (FIN-12)", () => {
     expect(reportLines([t])).toEqual([{ date: "2026-12-01", type: "expense", amount: 50_000, category: "Food", account: "Cash", to_account: "", note: "", payee: "Indomaret" }])
     const split = reportLines([{ ...t, splits: [{ name: "Food", amount: 30_000 }, { name: "Home", amount: 20_000 }] }])
     expect(split.map((l) => [l.category, l.amount, l.payee])).toEqual([["Food", 30_000, "Indomaret"], ["Home", 20_000, "Indomaret"]])
+  })
+})
+
+describe("settlementChange (FIN-08)", () => {
+  const d = (amount: number, paid: number) => ({ amount, paid })
+  it("settles when a change makes it fully paid", () => {
+    expect(settlementChange(d(100, 60), d(100, 100))).toBe(true)
+    expect(settlementChange(d(100, 60), d(60, 60))).toBe(true)
+    // reopened by hand while fully paid, then paid some more
+    expect(settlementChange(d(100, 100), d(100, 110))).toBe(true)
+  })
+  it("reopens when a fully paid debt no longer is", () => {
+    expect(settlementChange(d(100, 100), d(100, 40))).toBe(false)
+    expect(settlementChange(d(100, 100), d(150, 100))).toBe(false)
+  })
+  it("leaves the user's own choice alone", () => {
+    expect(settlementChange(d(100, 0), d(100, 0))).toBeNull() // settled by hand, note edited
+    expect(settlementChange(d(100, 40), d(100, 20))).toBeNull() // settled by hand with part of it paid
+    expect(settlementChange(d(100, 100), d(100, 100))).toBeNull() // reopened by hand
   })
 })

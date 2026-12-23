@@ -1,8 +1,8 @@
-import { and, asc, desc, eq, getTableColumns, gte, isNull, lte, or, sql, type SQL } from "drizzle-orm"
+import { and, asc, desc, eq, getTableColumns, gte, inArray, isNotNull, isNull, lte, or, sql, type SQL } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 import type { Tx } from "@/db"
-import { budgets, categories, notifications, payees, subscriptions, transactionSplits, transactionTemplates, transactions, wallets } from "@/db/schema"
-import { addMonths, crossedThreshold, formatMonth, monthEnd, monthOf } from "./finance"
+import { budgets, categories, debts, notifications, payees, subscriptions, transactionSplits, transactionTemplates, transactions, wallets } from "@/db/schema"
+import { addMonths, crossedThreshold, formatMonth, monthEnd, monthOf, settlementChange } from "./finance"
 
 // "wallets"."id" is written out: drizzle renders ${wallets.id} unqualified, which the subquery would bind to t.id
 /** FN-04: opening balance + income − expenses − transfers out + transfers in (deleted transactions excluded). */
@@ -247,6 +247,34 @@ export const goalSaved = sql<number>`coalesce((
 
 /** FN-23: what has been paid back on a debt; the rest is what is still open. */
 export const debtPaid = sql<number>`coalesce((select sum(t.amount) from transactions t where t.debt_id = "debts"."id" and t.deleted_at is null), 0)`.mapWith(Number)
+
+/** FN-23: run `write`, then settle or reopen the debts whose amount or repayments it changed. */
+export async function withDebtSettlement<T>(tx: Tx, debtIds: string[], write: () => Promise<T>) {
+  if (!debtIds.length) return write()
+  const read = () => tx.select({ id: debts.id, amount: debts.amount, paid: debtPaid }).from(debts).where(inArray(debts.id, debtIds))
+  await tx.select({ id: debts.id }).from(debts).where(inArray(debts.id, debtIds)).for("update") // two repayments at once: one waits
+  const before = await read()
+  const result = await write()
+  for (const after of await read()) {
+    const settle = settlementChange(before.find((d) => d.id === after.id)!, after)
+    if (settle === null) continue
+    await tx.update(debts).set({ settledAt: settle ? sql`coalesce(${debts.settledAt}, now())` : null }).where(eq(debts.id, after.id))
+    if (settle) await tx.delete(notifications).where(unsentDebtReminders(after.id))
+  }
+  return result
+}
+
+/** The same for a change to transactions, which may be repayments. */
+export async function withRepaymentCheck<T>(tx: Tx, transactionIds: string[], write: () => Promise<T>) {
+  const rows = await tx
+    .selectDistinct({ id: transactions.debtId })
+    .from(transactions)
+    .where(and(inArray(transactions.id, transactionIds), isNotNull(transactions.debtId)))
+  return withDebtSettlement(tx, rows.map((r) => r.id!), write)
+}
+
+/** Reminders still to be sent; the reminder job queues them again while the debt is open. */
+export const unsentDebtReminders = (id: string) => and(eq(notifications.sourceType, "debts"), eq(notifications.sourceId, id), isNull(notifications.sentAt))
 
 /** FN-11: run `write`; if it pushed an expense category past 80 % or 100 % of its budget, notify once. */
 export async function withBudgetAlert<T>(tx: Tx, userId: string, v: { type: string; categoryId: string | null; occurredOn: string }, write: () => Promise<T>) {
