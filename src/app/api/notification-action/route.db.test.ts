@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { db, withUser } from "@/db"
 import { categories, notifications, subscriptions, taskLists, tasks, users, userSettings, wallets } from "@/db/schema"
+import { todayIn } from "@/lib/dates"
 import { actionRef } from "@/lib/notify-action"
 
 process.env.NOTIFY_ACTION_SECRET = "test-secret-for-notification-actions"
@@ -13,11 +14,11 @@ let taskId = ""
 let subId = ""
 const sent = new Date(Date.now() - 60_000)
 const post = (ref: string | null, action: string) => POST(new Request("http://x/api/notification-action", { method: "POST", body: JSON.stringify({ ref, action }) }))
-const notify = (sourceType: string, sourceId: string, type: "task" | "subscription") =>
+const notify = (sourceType: string, sourceId: string, type: "task" | "subscription", body = "B") =>
   withUser(u, (tx) =>
     tx
       .insert(notifications)
-      .values({ userId: u, type, sourceType, sourceId, title: "T", body: "B", scheduledFor: new Date(Date.now() - Math.random() * 1e6), sentAt: sent })
+      .values({ userId: u, type, sourceType, sourceId, title: "T", body, scheduledFor: new Date(Date.now() - Math.random() * 1e6), sentAt: sent })
       .returning(),
   ).then(([n]) => n)
 
@@ -30,7 +31,7 @@ beforeAll(async () => {
     ;[{ id: taskId }] = await tx.insert(tasks).values({ userId: u, listId: l.id, title: "Water plants", dueDate: "2026-12-09", position: 0 }).returning()
     const [w] = await tx.insert(wallets).values({ userId: u, name: "Cash", type: "cash" }).returning()
     const [c] = await tx.insert(categories).values({ userId: u, name: "Subscriptions", kind: "expense" }).returning()
-    const today = new Date().toISOString().slice(0, 10)
+    const today = todayIn("Asia/Jakarta")
     ;[{ id: subId }] = await tx
       .insert(subscriptions)
       .values({ userId: u, name: "Music", amount: 50_000, cycleUnit: "month", billingAnchorDay: Number(today.slice(8)), nextBillingDate: today, walletId: w.id, categoryId: c.id })
@@ -62,9 +63,11 @@ describe("POST /api/notification-action", () => {
   })
 
   it("skips a due bill without logging money", async () => {
-    const n = await notify("subscriptions", subId, "subscription")
+    const n = await notify("subscriptions", subId, "subscription", "Music is billed today")
     expect((await post(actionRef(u, n.id), "skip")).status).toBe(200)
     const [s] = await withUser(u, (tx) => tx.select().from(subscriptions).where(eq(subscriptions.id, subId)))
     expect(s.nextBillingDate > n.scheduledFor.toISOString().slice(0, 10)).toBe(true)
+    // the same old reminder must not skip the next bill too (NTF-04)
+    expect((await post(actionRef(u, n.id), "skip")).status).toBe(409)
   })
 })

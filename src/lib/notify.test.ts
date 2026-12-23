@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { heldUntil, inQuietHours, notificationHref, quietEndsAt, reminderAt, stripMoney, summaryText } from "./notify"
+import { heldUntil, inQuietHours, notificationHref, quietEndsAt, remindsAbout, reminderAt, stripMoney, summaryText } from "./notify"
 
 describe("quiet hours", () => {
   it("wraps past midnight", () => {
@@ -69,4 +69,14 @@ describe("reminderAt (NTF-03)", () => {
     expect(at("2026-12-09", 1, "2026-12-08T17:05:00Z")).toEqual(["2026-12-09", "2026-12-09T01:00:00.000Z"])
   })
   it("is nothing after 8:00 AM on the due day", () => expect(at("2026-12-09", 1, "2026-12-09T02:00:00Z")).toBeNull())
+})
+
+describe("remindsAbout (NTF-04): which bill a sent reminder was about", () => {
+  // weekly bill, reminded 7 days before and on the day: Dec 8 is both
+  it("tells this week's bill from the next one", () => {
+    expect(remindsAbout({ day: "2026-12-08", body: "Gym IDR 50,000 is billed today" }, "2026-12-08", 7)).toBe(true)
+    expect(remindsAbout({ day: "2026-12-08", body: "Gym IDR 50,000 is billed today" }, "2026-12-15", 7)).toBe(false)
+    expect(remindsAbout({ day: "2026-12-08", body: "Gym IDR 50,000 is billed on Tue, Dec 15" }, "2026-12-15", 7)).toBe(true)
+    expect(remindsAbout({ day: "2026-12-08", body: "Gym IDR 50,000 is billed on Tue, Dec 15" }, "2026-12-22", 7)).toBe(false)
+  })
 })

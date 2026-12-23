@@ -1,6 +1,8 @@
 import { and, eq, isNotNull } from "drizzle-orm"
 import { withUser } from "@/db"
 import { notifications, subscriptions, userSettings } from "@/db/schema"
+import { todayIn } from "@/lib/dates"
+import { remindsAbout } from "@/lib/notify"
 import { readActionRef } from "@/lib/notify-action"
 import { markActive } from "@/lib/send-gate"
 import { openDue, settleCharge } from "@/lib/subscriptions-db"
@@ -37,7 +39,8 @@ export async function POST(req: Request) {
     }
     if (n.sourceType === "subscriptions" && action === "skip") {
       const [sub] = await tx.select().from(subscriptions).where(eq(subscriptions.id, n.sourceId))
-      if (sub) done = await settleCharge(tx, ref.userId, tz, sub.id, await openDue(tx, sub), false)
+      const due = sub && (await openDue(tx, sub))
+      if (sub && remindsAbout({ day: todayIn(tz, n.scheduledFor), body: n.body }, due, sub.reminderDaysBefore)) done = await settleCharge(tx, ref.userId, tz, sub.id, due, false)
     }
     if (done.ok) await tx.update(notifications).set({ readAt: new Date() }).where(eq(notifications.id, n.id))
     return { ok: done.ok, status: done.ok ? 200 : 409 }

@@ -45,6 +45,11 @@ export function reminderAt(due: string, daysBefore: number, now: Date, tz: strin
   return null
 }
 
+/** Is a reminder sent on `day` about the bill due on `due`? An old one must not skip the next bill. */
+export function remindsAbout(n: { day: string; body: string }, due: string, daysBefore: number) {
+  return / today$/.test(n.body) ? n.day === due : n.day === addDays(due, -daysBefore)
+}
+
 /** Lock screens never show money: "Spotify Premium IDR 54,990 is billed tomorrow" → "Spotify Premium is billed tomorrow". */
 export function stripMoney(text: string) {
   return text
