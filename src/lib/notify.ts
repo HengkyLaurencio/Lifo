@@ -1,5 +1,7 @@
+import type { LinkKind } from "@/db/schema/links"
 import { addDays, timeIn, todayIn, zonedToUtc } from "./dates"
 import { formatIDR } from "./finance"
+import { itemHref } from "./item-href"
 
 /** AC-10 notification types, as shown in Settings. */
 export const PUSH_TYPES = [
@@ -30,6 +32,26 @@ export function quietEndsAt(now: Date, tz: string, start: string, end: string) {
   return zonedToUtc(endDay, hm(end), tz)
 }
 
+/** When a reminder could first be pushed: the end of quiet hours if it fell inside them, else its own time. */
+export function heldUntil(scheduledFor: Date, tz: string, start: string, end: string) {
+  return inQuietHours(timeIn(tz, scheduledFor), start, end) ? quietEndsAt(scheduledFor, tz, start, end) : scheduledFor
+}
+
+/** 8:00 AM `daysBefore` the due date; when that has passed, the next 8:00 AM up to the due day. null: too late. */
+export function reminderAt(due: string, daysBefore: number, now: Date, tz: string) {
+  for (let i = daysBefore; i >= 0; i--) {
+    const day = addDays(due, -i)
+    const at = zonedToUtc(day, "08:00", tz)
+    if (at > now) return { day, at }
+  }
+  return null
+}
+
+/** Is a reminder sent on `day` about the bill due on `due`? An old one must not skip the next bill. */
+export function remindsAbout(n: { day: string; body: string }, due: string, daysBefore: number) {
+  return / today$/.test(n.body) ? n.day === due : n.day === addDays(due, -daysBefore)
+}
+
 /** Lock screens never show money: "Spotify Premium IDR 54,990 is billed tomorrow" → "Spotify Premium is billed tomorrow". */
 export function stripMoney(text: string) {
   return text
@@ -38,10 +60,15 @@ export function stripMoney(text: string) {
     .trim()
 }
 
-/** Where tapping a notification goes (AC-09). */
-export function notificationHref(sourceType: string | null) {
-  const to: Record<string, string> = { tasks: "/todo", events: "/agenda", subscriptions: "/finance/subscriptions", subscription_charges: "/finance/subscriptions", wallets: "/finance/accounts", debts: "/finance/debts", budgets: "/finance/budgets", summary: "/todo" }
-  return (sourceType && to[sourceType]) || "/"
+const ITEM: Record<string, LinkKind> = { tasks: "task", events: "event", subscriptions: "subscription", debts: "debt", wallets: "wallet" }
+
+/** Where tapping a notification goes (AC-09): the item itself; a repeating event opens on the day the reminder was for. */
+// shortcut: a daily event reminded a day ahead opens on the reminder's own day; store the occurrence with the reminder if that matters
+export function notificationHref(n: { sourceType: string | null; sourceId: string | null; scheduledFor: Date }) {
+  if (n.sourceType === "budgets") return "/finance/budgets"
+  if (n.sourceType === "summary") return "/todo"
+  const kind = n.sourceType && ITEM[n.sourceType]
+  return kind && n.sourceId ? itemHref(kind, n.sourceId, kind === "event" ? n.scheduledFor : undefined) : "/"
 }
 
 /** TY-11: "3 tasks still open · IDR 120,000 spent today"; null when there is nothing to say. */

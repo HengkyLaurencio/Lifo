@@ -1,6 +1,8 @@
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm"
 import { ListChecksIcon, Trash2Icon } from "lucide-react"
 import type { Metadata } from "next"
+import { redirect } from "next/navigation"
+import { z } from "zod"
 import { EmptyState } from "@/components/empty-state"
 import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { withUser } from "@/db"
@@ -39,6 +41,13 @@ export default async function TodoPage({ searchParams }: PageProps<"/todo">) {
     await tx.select().from(taskLists).orderBy(desc(taskLists.isInbox), asc(taskLists.position)),
     await tx.select({ id: labels.id, name: labels.name }).from(labels).orderBy(sql`lower(${labels.name})`),
   ] as const)
+  // SRC-01: an item from search, a link or a reminder shows in its own list; a subtask inside its parent
+  if (z.uuid().safeParse(sp.open).success && !sp.list) {
+    const [t] = await withUser(userId, (tx) =>
+      tx.select({ id: tasks.id, parentId: tasks.parentTaskId, listId: tasks.listId }).from(tasks).where(and(eq(tasks.id, sp.open as string), isNull(tasks.deletedAt))),
+    )
+    if (t) redirect(`/todo?list=${t.listId}&open=${t.parentId ?? t.id}`)
+  }
   const list = allLists.find((l) => l.id === sp.list)
   const label = list ? undefined : allLabels.find((l) => l.id === sp.label)
   const view: View = list || label ? "today" : ((Object.keys(VIEWS) as View[]).find((v) => v === sp.view) ?? "today")

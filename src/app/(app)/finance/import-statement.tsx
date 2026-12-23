@@ -1,8 +1,9 @@
 "use client"
 
 import { FileUpIcon } from "lucide-react"
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { toast } from "sonner"
+import { useActionTransition } from "@/components/use-action-transition"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Switch } from "@/components/ui/switch"
@@ -27,7 +28,7 @@ export function ImportStatementButton({ options }: { options: Options }) {
   const income = options.categories.filter((c) => c.kind === "income")
   const other = (list: typeof expense) => (list.find((c) => /other|lain/i.test(c.name)) ?? list[0])?.id ?? ""
   const [target, setTarget] = useState({ walletId: options.wallets[0]?.id ?? "", expense: other(expense), income: other(income) })
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
 
   const read = async (f: File) => {
     const rows = parseCsv(await f.text())

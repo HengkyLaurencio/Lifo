@@ -1,8 +1,9 @@
 "use client"
 
 import { ExternalLinkIcon } from "lucide-react"
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { toast } from "sonner"
+import { useActionTransition } from "@/components/use-action-transition"
 import { fieldError, fieldLabel, hint } from "@/components/form"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -16,7 +17,7 @@ export function AssistantSettings({ enabled, status, timezone }: { enabled: bool
   const [key, setKey] = useState("")
   const [replacing, setReplacing] = useState(!status.last4)
   const [error, setError] = useState<string>()
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const fmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: timezone })
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, done: string, after?: () => void) =>
     start(async () => {
@@ -32,7 +33,7 @@ export function AssistantSettings({ enabled, status, timezone }: { enabled: bool
       <div className="rounded-sm bg-sunken p-3 text-[13px] leading-[18px] text-ink-muted">
         <p className="font-semibold text-ink">What is sent to Google</p>
         <p className="mt-1">
-          Your messages, the chat so far and the data the Assistant looks up to answer (for example task titles or transaction amounts) go to the Gemini API with your own key. Never your PIN, passkeys, email or push keys. With a free-tier key Google may use them to improve
+          Your messages, what you type in the + sheet&apos;s &ldquo;Type anything&rdquo;, the chat so far and the data the Assistant looks up to answer (for example task titles or transaction amounts) go to the Gemini API with your own key. Never your PIN, passkeys, email or push keys. With a free-tier key Google may use them to improve
           its products and people may review them; with a paid (billing-enabled) project it does not. Every change needs your Confirm tap.
         </p>
       </div>

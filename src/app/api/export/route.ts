@@ -1,59 +1,19 @@
-import { eq } from "drizzle-orm"
+import { eq, getTableColumns, sql } from "drizzle-orm"
+import type { PgColumn, PgTable } from "drizzle-orm/pg-core"
 import { db, withUser } from "@/db"
-import {
-  aiActions,
-  budgets,
-  calendars,
-  categories,
-  debts,
-  eventExceptions,
-  eventReminders,
-  events,
-  goals,
-  labels,
-  noteLabels,
-  notes,
-  notifications,
-  payees,
-  subscriptionCharges,
-  subscriptions,
-  taskLabels,
-  taskLists,
-  tasks,
-  transactionSplits,
-  transactionTemplates,
-  transactions,
-  usageEvents,
-  users,
-  userSettings,
-  wallets,
-} from "@/db/schema"
-import { toCsv, zip } from "@/lib/export"
+import { noteImages, transactions, users } from "@/db/schema"
+import { photoFile, toCsv, zipStream } from "@/lib/export"
+import { EXPORT_TABLES } from "@/lib/export-tables"
 import { checkPin } from "@/lib/pin-check"
 import { getAuthState } from "@/lib/session"
 
-/** Every user-data table, by module. Auth secrets (PIN hash, sessions, OAuth tokens, passkeys, push keys) are left out. */
-const TABLES = {
-  todo: { task_lists: taskLists, tasks, labels, task_labels: taskLabels },
-  agenda: { calendars, events, event_exceptions: eventExceptions, event_reminders: eventReminders },
-  finance: {
-    wallets,
-    categories,
-    payees,
-    transactions,
-    transaction_splits: transactionSplits,
-    transaction_templates: transactionTemplates,
-    budgets,
-    goals,
-    debts,
-    subscriptions,
-    subscription_charges: subscriptionCharges,
-  },
-  notes: { notes, note_labels: noteLabels },
-  settings: { user_settings: userSettings, notifications, usage_events: usageEvents, ai_actions: aiActions },
+/** Photos stored as data URLs, by exported table name. */
+const PHOTOS: Record<string, { column: string; data: PgColumn; id: PgColumn; table: PgTable }> = {
+  transactions: { column: "receiptUrl", data: transactions.receiptUrl, id: transactions.id, table: transactions },
+  note_images: { column: "data", data: noteImages.data, id: noteImages.id, table: noteImages },
 }
 
-/** AC-14: POST { pin } → lifo-export-YYYY-MM-DD.zip with data.json + one UTF-8 CSV per table, grouped by module. */
+/** AC-14: POST { pin } → lifo-export-YYYY-MM-DD.zip with data.json, one UTF-8 CSV per table (grouped by module) and the photos. */
 export async function POST(req: Request) {
   const a = await getAuthState()
   if (!a || a.state !== "unlocked") return Response.json({ error: "Unlock Lifo first" }, { status: 401 })
@@ -65,12 +25,15 @@ export async function POST(req: Request) {
     .select({ id: users.id, name: users.name, email: users.email, nickname: users.nickname, createdAt: users.createdAt })
     .from(users)
     .where(eq(users.id, a.user.id))
-  const data = await withUser(a.user.id, async (tx) => {
+  const userId = a.user.id
+  const data = await withUser(userId, async (tx) => {
     const out: Record<string, Record<string, Record<string, unknown>[]>> = {}
-    for (const [module, tables] of Object.entries(TABLES)) {
+    for (const [module, tables] of Object.entries(EXPORT_TABLES)) {
       out[module] = {}
       for (const [name, table] of Object.entries(tables)) {
-        const rows = (await tx.select().from(table)) as Record<string, unknown>[]
+        // photos become files of their own (below); here only whether there is one
+        const columns = { ...getTableColumns(table), ...(PHOTOS[name] && { [PHOTOS[name].column]: sql<boolean>`${PHOTOS[name].data} is not null` }) }
+        const rows = (await tx.select(columns).from(table)) as Record<string, unknown>[]
         for (const row of rows) delete row.searchVector // derived search index, not data
         out[module][name] = rows
       }
@@ -80,13 +43,32 @@ export async function POST(req: Request) {
 
   const now = new Date()
   const enc = new TextEncoder()
-  const files = [
+  const texts = [
     { name: "data.json", data: enc.encode(JSON.stringify({ exportedAt: now.toISOString(), profile, ...data }, null, 2)) },
     ...Object.entries(data).flatMap(([module, tables]) =>
       Object.entries(tables).map(([name, rows]) => ({ name: `${module}/${name}.csv`, data: enc.encode(toCsv(rows)) })),
     ),
   ]
-  const body = zip(files, now)
+  async function* files() {
+    yield* texts
+    for (const [name, p] of Object.entries(PHOTOS))
+      for (const row of Object.values(data).flatMap((tables) => tables[name] ?? [])) {
+        if (!row[p.column]) continue
+        const [photo] = await withUser(userId, (tx) => tx.select({ url: sql<string | null>`${p.data}` }).from(p.table).where(eq(p.id, row.id as string)))
+        const file = photo?.url && photoFile(`photos/${name}/${row.id}`, photo.url)
+        if (file) yield file
+      }
+  }
+  // streamed: a buffered response has a size limit on Vercel, and photos add up
+  const zip = zipStream(files(), now)
+  const body = new ReadableStream<Uint8Array>({
+    async pull(c) {
+      const { value, done } = await zip.next()
+      if (done) c.close()
+      else c.enqueue(value)
+    },
+    cancel: () => void zip.return(undefined),
+  })
   return new Response(body, {
     headers: {
       "Content-Type": "application/zip",

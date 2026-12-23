@@ -1,8 +1,9 @@
 import "server-only"
-import { and, eq, inArray, isNotNull, notInArray, sql } from "drizzle-orm"
+import { and, eq, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm"
 import { withUser } from "@/db"
-import { calendars, eventExceptions, events } from "@/db/schema"
-import { icsRange, icsToUtc, isGoogleIcsUrl, parseIcs } from "./ics"
+import { calendars, eventExceptions, eventReminders, events, notifications } from "@/db/schema"
+import { syncEventReminders } from "./agenda-db"
+import { icsRange, icsToUtc, icsUntil, isGoogleIcsUrl, parseIcs } from "./ics"
 
 const MAX_BYTES = 2_000_000
 const MAX_EVENTS = 2000
@@ -22,7 +23,8 @@ async function fetchIcs(url: string) {
 
 /**
  * AG-11: one-way import into a Lifo calendar. Events are matched by their iCal UID, so a sync updates
- * them in place; events removed in Google disappear here too. Changes made in Lifo are overwritten.
+ * them in place; events removed in Google disappear here too. They are read-only in Lifo, except
+ * what a sync keeps: reminders, and the notes, tasks and links that point at an event (AGD-03).
  */
 export async function syncIcsCalendar(userId: string, calendarId: string, tz: string): Promise<{ ok: true; count: number } | { ok: false; error: string }> {
   const [cal] = await withUser(userId, (tx) => tx.select().from(calendars).where(eq(calendars.id, calendarId)))
@@ -55,7 +57,7 @@ export async function syncIcsCalendar(userId: string, calendarId: string, tz: st
         endsAt,
         allDay,
         recurrenceRule: e.rrule || null,
-        recurrenceUntil: e.rrule ? e.until : null,
+        recurrenceUntil: e.rrule ? icsUntil(e, tz) : null,
         externalSource: "ics",
         externalId: e.uid.slice(0, 500),
       }))
@@ -81,9 +83,14 @@ export async function syncIcsCalendar(userId: string, calendarId: string, tz: st
       for (const r of saved) ids.set(r.externalId!, r.id)
     }
     // gone from Google → gone here
-    await tx
+    const gone = await tx
       .delete(events)
       .where(and(eq(events.calendarId, calendarId), eq(events.externalSource, "ics"), ids.size ? notInArray(events.id, [...ids.values()]) : undefined))
+      .returning({ id: events.id })
+    if (gone.length)
+      await tx
+        .delete(notifications)
+        .where(and(eq(notifications.sourceType, "events"), inArray(notifications.sourceId, gone.map((g) => g.id)), isNull(notifications.sentAt)))
     // EXDATE and moved/cancelled single occurrences become exceptions, rebuilt on every sync
     const recurring = masters.filter((m) => m.e.rrule && ids.has(m.e.uid))
     if (recurring.length) await tx.delete(eventExceptions).where(inArray(eventExceptions.eventId, recurring.map((m) => ids.get(m.e.uid)!)))
@@ -111,6 +118,9 @@ export async function syncIcsCalendar(userId: string, calendarId: string, tz: st
     }
     const rows = [...exceptions.values()]
     for (let i = 0; i < rows.length; i += 200) await tx.insert(eventExceptions).values(rows.slice(i, i + 200)).onConflictDoNothing()
+    // reminders set in Lifo follow an event that moved in Google
+    const reminded = await tx.selectDistinct({ id: events.id }).from(events).innerJoin(eventReminders, eq(eventReminders.eventId, events.id)).where(eq(events.calendarId, calendarId))
+    for (const e of reminded) await syncEventReminders(tx, e.id, tz)
     await tx.update(calendars).set({ syncedAt: new Date() }).where(eq(calendars.id, calendarId))
     return ids.size
   })

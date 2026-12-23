@@ -48,7 +48,7 @@ Todo holds all of the user's tasks: from ones due at a specific time to small id
 - A task without a time is due at 11:59 PM that day.
 - This week's goal = tasks done Monday–Sunday ÷ tasks due that week, compared with the goal in Settings.
 - Deleting a list moves its tasks to Inbox; they are not deleted with it.
-- Recurring tasks: finishing one occurrence creates a new task with the next deadline; history is kept.
+- Recurring tasks: finishing one occurrence creates a new task with the next deadline; history is kept. A task finished late skips the dates it missed: the next deadline is the first one after today (every x days still counts from the old deadline). Its subtasks are copied, all not done.
 
 ## Acceptance criteria
 

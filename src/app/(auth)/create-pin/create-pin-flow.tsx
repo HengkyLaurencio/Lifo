@@ -2,7 +2,8 @@
 
 import { BellRingIcon, FingerprintIcon } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { useState, useTransition } from "react"
+import { useState } from "react"
+import { useActionTransition } from "@/components/use-action-transition"
 import { PinInput } from "@/components/pin-input"
 import { Button } from "@/components/ui/button"
 import { biometricSupported, enableBiometric } from "@/lib/biometric"
@@ -17,7 +18,7 @@ export function CreatePinFlow() {
   const [first, setFirst] = useState("")
   const [value, setValue] = useState("")
   const [error, setError] = useState<string>()
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
 
   const home = () => router.replace("/")
   // AC-05 step 3; the first finance account (step 2) is asked on Today/Finance until one exists

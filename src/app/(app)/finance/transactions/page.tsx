@@ -1,15 +1,16 @@
-import { and, asc, eq, gte, ilike, lte, or, type SQL } from "drizzle-orm"
+import { and, asc, eq, gte, ilike, isNull, lte, or, type SQL } from "drizzle-orm"
 import { ReceiptIcon } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
+import { redirect } from "next/navigation"
 import { EmptyState } from "@/components/empty-state"
 import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { withUser } from "@/db"
 import { categories, payees, transactions, wallets } from "@/db/schema"
 import { addDays, todayIn, weekday } from "@/lib/dates"
-import { formatIDRCompact, formatMonth, monthEnd, monthOf } from "@/lib/finance"
-import { dailyTotals, formOptions, transactionRows } from "@/lib/finance-db"
+import { formatIDRCompact, formatMonth, monthEnd, monthOf, monthParam } from "@/lib/finance"
+import { dailyTotals, formOptions, inCategory, transactionRows } from "@/lib/finance-db"
 import { cn } from "@/lib/utils"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
@@ -24,14 +25,15 @@ export const instant = false
 
 export const metadata: Metadata = { title: "Transactions · Lifo" }
 
-const LIMIT = 300
+const PAGE = 300
+const MOST = 6000 // shortcut: older ones need a filter; add real paging when a list gets this long
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "")
 const uuid = (v: unknown) => (/^[0-9a-f-]{36}$/i.test(str(v)) ? str(v) : "")
 const date = (v: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(str(v)) && !Number.isNaN(Date.parse(str(v))) ? str(v) : "")
 const field =
   "h-11 w-full rounded-sm border border-line-strong bg-surface px-3 text-[15px] text-ink focus:border-ring focus:outline-2 focus:outline-offset-1 focus:outline-ring"
 
-/** FN-05: history grouped by date, filtered by account, category, type, date range and text. */
+/** FN-05: history grouped by date, filtered by account, category, payee, type, date range and text. */
 export default async function TransactionsPage({ searchParams }: PageProps<"/finance/transactions">) {
   const { userId } = await requireUnlocked()
   const { timezone, weekStart } = await getSettings(userId)
@@ -41,23 +43,32 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
     q: str(sp.q).slice(0, 100),
     wallet: uuid(sp.wallet),
     category: uuid(sp.category),
+    payee: uuid(sp.payee),
     type: (["expense", "income", "transfer"] as const).find((t) => t === sp.type),
     from: date(sp.from),
     to: date(sp.to),
   }
   const calendar = sp.view === "calendar"
-  const month = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) ? `${sp.month}-01` : monthOf(today)
+  const limit = Math.min(Math.max(PAGE, Math.trunc(Number(sp.show)) || 0), MOST)
+  const month = monthParam(sp.month, monthOf(today))
   const like = `%${f.q.replace(/[\\%_]/g, (c) => "\\" + c)}%`
   const where: SQL | undefined = and(
     f.wallet ? or(eq(transactions.walletId, f.wallet), eq(transactions.toWalletId, f.wallet)) : undefined,
-    f.category ? eq(transactions.categoryId, f.category) : undefined,
+    f.category ? inCategory(f.category) : undefined,
+    f.payee ? eq(transactions.payeeId, f.payee) : undefined,
     f.type ? eq(transactions.type, f.type) : undefined,
     f.from ? gte(transactions.occurredOn, f.from) : undefined,
     f.to ? lte(transactions.occurredOn, f.to) : undefined,
     f.q ? or(ilike(transactions.note, like), ilike(categories.name, like), ilike(payees.name, like)) : undefined,
   )
+  // SRC-01: one from search or a link shows among that day's transactions, however old it is
+  const item = uuid(sp.open)
+  if (item && !f.from) {
+    const [t] = await withUser(userId, (tx) => tx.select({ day: transactions.occurredOn }).from(transactions).where(and(eq(transactions.id, item), isNull(transactions.deletedAt))))
+    if (t) redirect(`/finance/transactions?from=${t.day}&to=${t.day}&open=${item}`)
+  }
   const data = await withUser(userId, async (tx) => ({
-    rows: calendar ? [] : await transactionRows(tx, where, LIMIT),
+    rows: calendar ? [] : await transactionRows(tx, where, limit),
     days: calendar ? await dailyTotals(tx, month) : {},
     options: await formOptions(tx),
     allWallets: await tx.select({ id: wallets.id, name: wallets.name }).from(wallets).orderBy(asc(wallets.position)),
@@ -72,6 +83,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
     return g
   }, [])
   const filtered = Object.values(f).some(Boolean)
+  const older = `/finance/transactions?${new URLSearchParams([...Object.entries(f).flatMap(([k, v]) => (v ? [[k, v]] : [])), ["show", String(limit + PAGE)]])}`
 
   return (
     <>
@@ -108,7 +120,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
       <form
         action="/finance/transactions"
         aria-label="Filter transactions"
-        className="grid grid-cols-2 gap-3 rounded-lg bg-surface p-4 shadow-card lg:grid-cols-3 2xl:grid-cols-[2fr_1fr_1fr_1fr_1fr_1fr_auto]"
+        className="grid grid-cols-2 gap-3 rounded-lg bg-surface p-4 shadow-card lg:grid-cols-3 2xl:grid-cols-[2fr_1fr_1fr_1fr_1fr_1fr_1fr_auto]"
       >
         <label className="col-span-2 lg:col-span-3 2xl:col-span-1">
           <span className="sr-only">Search notes and categories</span>
@@ -132,6 +144,17 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
             {data.allCategories.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name} ({c.kind})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span className="sr-only">Payee</span>
+          <select name="payee" defaultValue={f.payee} className={field}>
+            <option value="">All payees</option>
+            {data.options.payees.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
               </option>
             ))}
           </select>
@@ -175,10 +198,14 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
       ) : (
         <div className="flex flex-col gap-4">
           <TransactionList groups={groups} options={data.options} today={today} />
-          {data.rows.length === LIMIT && (
-            // shortcut: shows the newest 300 only; add paging when someone needs older history without filters
-            <p className="text-center text-[13px] text-ink-muted">Showing the latest {LIMIT}. Narrow the dates to see older ones.</p>
-          )}
+          {data.rows.length === limit &&
+            (limit < MOST ? (
+              <Link href={older} scroll={false} className={cn(buttonVariants({ variant: "ghost" }), "self-center")}>
+                Show older
+              </Link>
+            ) : (
+              <p className="text-center text-[13px] text-ink-muted">Showing the latest {limit}. Narrow the dates to see older ones.</p>
+            ))}
         </div>
       )}
       </>

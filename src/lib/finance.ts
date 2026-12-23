@@ -1,4 +1,5 @@
 // Money is whole rupiah (Postgres bigint, mode "number"); months are "YYYY-MM-01" strings.
+import { addDays } from "./dates"
 
 export const WALLET_TYPES = ["cash", "bank", "ewallet", "credit", "other"] as const
 export type WalletType = (typeof WALLET_TYPES)[number]
@@ -73,13 +74,46 @@ export function evalAmount(text: string): number | null {
   return total > 0 && total < 1e15 ? total : null
 }
 
-/** True when the text is more than a plain number (so the form shows "= IDR …"). */
-export const isAmountExpression = (text: string) => /[+\-−x×*]|\d\s*(k|rb|ribu|jt|juta|m)\b/i.test(text.trim().replace(/^-/, ""))
-
 /** 25000 → "25,000" while typing. */
 export function groupDigits(n: number | null) {
   return n == null ? "" : n.toLocaleString("en-US")
 }
+
+const PLAIN = /^[\d.,]*$/
+const GROUPED = /^\d{1,3}([.,]\d{3})+$/
+const bare = (text: string) => text.replace(/\s+|idr|rp/gi, "")
+const regroup = (text: string) => groupDigits(parseAmount(text)) || text.replace(/\D/g, "")
+
+/** True when `next` is `prev` with one run of characters added or removed (not replaced by a paste). */
+function isEdit(prev: string, next: string) {
+  const min = Math.min(prev.length, next.length)
+  let start = 0
+  while (start < min && prev[start] === next[start]) start++
+  let end = 0
+  while (end < min - start && prev.at(-1 - end) === next.at(-1 - end)) end++
+  return start + end === min
+}
+
+/** What an amount field shows after `prev` became `next`: whole numbers are regrouped, an unfinished "1.5" (jt) stays as typed. */
+export function typeAmount(prev: string, next: string) {
+  const s = bare(next)
+  if (!PLAIN.test(s)) return next
+  const separators = (t: string) => t.replace(/\d/g, "").length
+  const digitEdit = prev === regroup(prev) && !s.includes(".") && separators(s) <= separators(prev) && isEdit(prev, s)
+  return !separators(s) || GROUPED.test(s) || digitEdit ? regroup(s) : next
+}
+
+/** The whole-rupiah value of an amount field's text; null while it is unfinished ("1.5" without a unit). */
+export function amountValue(text: string): number | null {
+  const s = bare(text)
+  if (!PLAIN.test(s)) return evalAmount(text)
+  if (/^\d*$/.test(s) || GROUPED.test(s)) return parseAmount(s)
+  // a pasted "25,000.00" has cents; a short "1.50" is still waiting for its unit
+  return s.replace(/[.,]\d{1,2}$/, "").replace(/\D/g, "").length >= 4 ? evalAmount(s) : null
+}
+
+/** `?month=YYYY-MM` as the first day of that month; `fallback` when it isn't a real month. */
+export const monthParam = (v: unknown, fallback: string) => (typeof v === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? `${v}-01` : fallback)
 
 export function monthOf(date: string) {
   return date.slice(0, 7) + "-01"
@@ -108,7 +142,9 @@ export function donutSegments(rows: { name: string; amount: number }[]) {
   const sorted = rows.filter((r) => r.amount > 0).sort((a, b) => b.amount - a.amount)
   const total = sorted.reduce((s, r) => s + r.amount, 0)
   if (!total) return { total: 0, segments: [] }
-  const top = sorted.length > 4 ? [...sorted.slice(0, 3), { name: "Other", amount: sorted.slice(3).reduce((s, r) => s + r.amount, 0) }] : sorted
+  // the user's own "Other" category joins the rest, so the name shows once
+  const named = sorted.filter((r) => r.name !== "Other").slice(0, 3)
+  const top = sorted.length > 4 ? [...named, { name: "Other", amount: total - named.reduce((s, r) => s + r.amount, 0) }] : sorted
   const pcts = top.map((r) => Math.round((r.amount / total) * 100))
   pcts[0] += 100 - pcts.reduce((s, p) => s + p, 0) // rounding remainder goes to the largest
   return { total, segments: top.map((r, i) => ({ ...r, pct: pcts[i] })) }
@@ -135,4 +171,80 @@ export function nextDayOfMonth(today: string, day: number) {
   const [y, m] = [Number(today.slice(0, 4)), Number(today.slice(5, 7))]
   const here = on(y, m)
   return here >= today ? here : m === 12 ? on(y + 1, 1) : on(y, m + 1)
+}
+
+/** FN-22: progress only counts transfers for the goal's account, so changing it would drop what is already saved. */
+export function goalAccountLocked(from: string | null, to: string, hasContributions: boolean) {
+  return hasContributions && from !== null && from !== to
+}
+
+/** FN-10: the CSV's lines, one per split part, so its categories add up to the report. */
+export function reportLines(
+  rows: {
+    occurredOn: string
+    type: string
+    amount: number
+    categoryName: string | null
+    walletName: string
+    toWalletName: string | null
+    note: string | null
+    payee: string | null
+    splits: { name: string; amount: number }[] | null
+  }[],
+) {
+  return rows.flatMap((t) =>
+    (t.splits ?? [{ name: t.categoryName ?? "", amount: t.amount }]).map((p) => ({
+      date: t.occurredOn,
+      type: t.type,
+      amount: p.amount,
+      category: p.name,
+      account: t.walletName,
+      to_account: t.toWalletName ?? "",
+      note: t.note ?? "",
+      payee: t.payee ?? "",
+    })),
+  )
+}
+
+/**
+ * FN-23: what a change does to a debt's settled mark: true = settle, false = reopen, null = leave it.
+ * Only a debt that was fully paid reopens, so one the user settled by hand with money still open stays settled.
+ */
+export function settlementChange(before: { amount: number; paid: number }, after: { amount: number; paid: number }) {
+  if (before.amount === after.amount && before.paid === after.paid) return null
+  if (after.paid >= after.amount) return true
+  return before.paid >= before.amount ? false : null
+}
+
+export type SpendingLine = { type: string; categoryId: string | null; occurredOn: string; splits?: { categoryId: string }[] | null }
+
+/** FN-11: the budgets (category + month) these transactions can push over a limit, each once; a split counts in every part's category. */
+export function budgetLines(lines: SpendingLine[]) {
+  const seen = new Map<string, { categoryId: string; month: string }>()
+  for (const l of lines) {
+    if (l.type !== "expense") continue
+    const month = monthOf(l.occurredOn)
+    for (const categoryId of l.splits?.length ? l.splits.map((s) => s.categoryId) : [l.categoryId])
+      if (categoryId) seen.set(`${categoryId}|${month}`, { categoryId, month })
+  }
+  return [...seen.values()]
+}
+
+/** FN-18: the last closed statement: the day after one statement day up to and including the next; a short month closes on its last day. */
+export function statementPeriod(today: string, day: number) {
+  const closing = (month: string) => {
+    const last = monthEnd(month)
+    const on = `${month.slice(0, 8)}${String(day).padStart(2, "0")}`
+    return on < last ? on : last
+  }
+  const month = monthOf(today)
+  const to = closing(month) <= today ? closing(month) : closing(addMonths(month, -1))
+  return { from: addDays(closing(addMonths(monthOf(to), -1)), 1), to }
+}
+
+/** FN-21: net worth now, from every account's balance (archived ones included); Overview and Accounts both show this. */
+export function netWorth(wallets: { balance: number }[]) {
+  const sum = (sign: 1 | -1) => wallets.reduce((n, w) => n + Math.max(sign * w.balance, 0), 0)
+  const [assets, owed] = [sum(1), sum(-1)]
+  return { assets, owed, net: assets - owed }
 }

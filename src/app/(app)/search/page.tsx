@@ -1,11 +1,11 @@
-import { CalendarDaysIcon, ListChecksIcon, NotebookPenIcon, ReceiptIcon, RepeatIcon, SearchIcon, type LucideIcon } from "lucide-react"
+import { CalendarDaysIcon, HandCoinsIcon, LandmarkIcon, ListChecksIcon, NotebookPenIcon, PiggyBankIcon, ReceiptIcon, RepeatIcon, SearchIcon, TagIcon, type LucideIcon } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { EmptyState } from "@/components/empty-state"
 import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { todayIn } from "@/lib/dates"
 import { formatIDR } from "@/lib/finance"
-import { type Group, searchAll } from "@/lib/search"
+import { type Group, PAGE_LIMIT, searchAll } from "@/lib/search"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { Amount } from "../finance/parts"
@@ -22,13 +22,17 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
   const sp = await searchParams
   const q = (typeof sp.q === "string" ? sp.q : "").trim().slice(0, 100)
   const today = todayIn(tz)
-  const found = await searchAll(userId, q, today, tz)
+  const found = await searchAll(userId, q, today, tz, PAGE_LIMIT)
   const ICON: Record<Group["label"], LucideIcon> = {
     Tasks: ListChecksIcon,
     Events: CalendarDaysIcon,
     Transactions: ReceiptIcon,
     Notes: NotebookPenIcon,
     "Bills & Subscriptions": RepeatIcon,
+    Accounts: LandmarkIcon,
+    Goals: PiggyBankIcon,
+    Debts: HandCoinsIcon,
+    Categories: TagIcon,
   }
   const groups = found.map((g) => ({ ...g, icon: ICON[g.label] }))
 
@@ -52,7 +56,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
       </form>
       {!q ? (
         <div className="rounded-lg bg-surface shadow-card">
-          <EmptyState icon={SearchIcon} title="Search everything" text="Find tasks, events, transactions, notes and subscriptions in one place." />
+          <EmptyState icon={SearchIcon} title="Search everything" text="Find tasks, events, notes and everything in Finance by name, or money by its amount." />
         </div>
       ) : !groups.length ? (
         <div className="rounded-lg bg-surface shadow-card">

@@ -1,8 +1,8 @@
 import { fileURLToPath } from "node:url"
-import { config } from "dotenv"
 import { defineConfig } from "vitest/config"
+import { loadTestEnv } from "./test/env"
 
-config({ path: ".env.local", quiet: true })
+loadTestEnv(process.argv.includes("db.test")) // `pnpm test:db` needs a database; the unit tests don't
 
 export default defineConfig({
   resolve: {
@@ -12,7 +12,7 @@ export default defineConfig({
     },
   },
   test: {
-    include: ["src/**/*.test.ts", "extension/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "test/**/*.test.ts", "extension/**/*.test.ts"],
     testTimeout: 30_000,
   },
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { buildRule, daysOf, expand, formatDuration, parseRule, weekOf, type Series } from "./agenda"
+import { buildRule, daysOf, expand, formatDuration, isSynced, keptRule, moveKey, parseRule, restOfRule, ruleText, seriesEdit, shiftRule, weekOf, type Series, nearestOccurrence } from "./agenda"
 import { zonedToUtc } from "./dates"
 
 const tz = "Asia/Jakarta"
@@ -92,6 +92,108 @@ describe("rules", () => {
   })
 })
 
+describe("rules the form can't express (AGD-04)", () => {
+  const tue = "2026-12-08"
+  it.each(["FREQ=WEEKLY;INTERVAL=2;COUNT=5", "FREQ=MONTHLY;BYDAY=1MO", "FREQ=MONTHLY;BYDAY=-1FR", "FREQ=DAILY;COUNT=3", "FREQ=HOURLY", "FREQ=MONTHLY;BYDAY=MO,TU;BYSETPOS=-1"])(
+    "%s is custom, with days the form can save",
+    (rule) => {
+      expect(parseRule(rule, tue)).toEqual({ freq: "custom", days: ["TU"] })
+      expect(keptRule(rule, tue, "custom", ["TU"])).toBe(rule)
+      expect(keptRule(rule, tue, "weekly", ["MO"])).toBe("FREQ=WEEKLY;BYDAY=MO") // another choice replaces it
+      expect(keptRule(rule, tue, "none", [])).toBeNull()
+    },
+  )
+
+  it("keeps an equal rule exactly as it was written", () => {
+    const google = "FREQ=WEEKLY;WKST=SU;BYDAY=TH,MO"
+    expect(parseRule(google, tue)).toEqual({ freq: "weekly", days: ["MO", "TH"] })
+    expect(keptRule(google, tue, "weekly", ["TH", "MO"])).toBe(google)
+    expect(keptRule("FREQ=WEEKLY", tue, "weekly", ["TU"])).toBe("FREQ=WEEKLY")
+    expect(keptRule(google, tue, "weekly", ["MO"])).toBe("FREQ=WEEKLY;BYDAY=MO")
+    expect(keptRule(null, tue, "daily", ["TU"])).toBe("FREQ=DAILY")
+    expect(keptRule(null, tue, "custom", ["TU"])).toBeNull()
+  })
+
+  it("says the rule in words", () => {
+    expect(ruleText("FREQ=WEEKLY;INTERVAL=2;COUNT=5")).toBe("Every 2 weeks for 5 times")
+    expect(ruleText("FREQ=MONTHLY;BYDAY=1MO")).toBe("Every month on the 1st Monday")
+    expect(ruleText("FREQ=MONTHLY;BYDAY=MO,TU;BYSETPOS=-1")).toBe("Custom repeat") // the words would be wrong
+  })
+
+  it("a series split at an occurrence keeps only the times that are left", () => {
+    const s = { startsAt: at(tue, "09:00") }
+    expect(restOfRule("FREQ=WEEKLY;INTERVAL=2;COUNT=5", s.startsAt, at("2027-01-05", "09:00"), tz)).toBe("FREQ=WEEKLY;INTERVAL=2;COUNT=3")
+    expect(restOfRule("FREQ=WEEKLY;INTERVAL=2", s.startsAt, at("2027-01-05", "09:00"), tz)).toBe("FREQ=WEEKLY;INTERVAL=2")
+  })
+})
+
+describe("synced events (AGD-03)", () => {
+  const url = "https://calendar.google.com/calendar/ical/x/basic.ics"
+  it("are the ones a sync overwrites", () => {
+    expect(isSynced("ics", url)).toBe(true)
+    expect(isSynced(null, url)).toBe(false) // added in Lifo to an imported calendar: a sync leaves it alone
+    expect(isSynced("ics", null)).toBe(false) // "Stop syncing" keeps the events, now editable
+  })
+})
+
+describe("changing all events of a series (AGD-06)", () => {
+  // opened on Dec 22, two weeks after the first one
+  const shown = { title: weekly.title, location: weekly.location, start: at("2026-12-22", "09:00"), end: at("2026-12-22", "10:40") }
+  const row = (patch: object) => ({ title: shown.title, location: shown.location, allDay: false, startsAt: shown.start, endsAt: shown.end, recurrenceRule: "FREQ=WEEKLY;BYDAY=TU", recurrenceUntil: "2027-01-05", ...patch })
+  const tuesdays = { ...weekly, recurrenceRule: "FREQ=WEEKLY;BYDAY=TU", recurrenceUntil: "2027-01-05" }
+
+  it("keeps the first date when only the title or time changes", () => {
+    expect(seriesEdit(tuesdays, shown, row({ title: "Algebra" }), tz)).toMatchObject({ shift: 0, row: { title: "Algebra", startsAt: weekly.startsAt, endsAt: weekly.endsAt } })
+    expect(seriesEdit(tuesdays, shown, row({ startsAt: at("2026-12-22", "13:00"), endsAt: at("2026-12-22", "14:00") }), tz)).toMatchObject({
+      shift: 0,
+      row: { startsAt: at("2026-12-08", "13:00"), endsAt: at("2026-12-08", "14:00"), recurrenceRule: "FREQ=WEEKLY;BYDAY=TU", recurrenceUntil: "2027-01-05" },
+    })
+  })
+
+  it("moves every event by as many days as this one", () => {
+    expect(seriesEdit(tuesdays, shown, row({ startsAt: at("2026-12-24", "09:00"), endsAt: at("2026-12-24", "10:40") }), tz)).toMatchObject({
+      shift: 2,
+      row: { startsAt: at("2026-12-10", "09:00"), endsAt: at("2026-12-10", "10:40"), recurrenceRule: "FREQ=WEEKLY;BYDAY=TH", recurrenceUntil: "2027-01-07" },
+    })
+  })
+
+  it("a cancelled event stays cancelled after the series moves", () => {
+    const edit = seriesEdit(tuesdays, shown, row({ startsAt: at("2026-12-24", "13:00"), endsAt: at("2026-12-24", "14:00") }), tz)!
+    const cancelled = { eventId: "e1", originalStart: moveKey(at("2026-12-15", "09:00"), edit.shift, edit.row.startsAt, tz), isCancelled: true, newStartsAt: null, newEndsAt: null, newTitle: null, newLocation: null }
+    const occ = expand({ ...tuesdays, ...edit.row }, [cancelled], at("2026-12-01", "00:00"), at("2027-01-31", "00:00"), tz)
+    expect(occ.map((o) => o.start)).toEqual(["2026-12-10", "2026-12-24", "2026-12-31", "2027-01-07"].map((d) => at(d, "13:00")))
+  })
+
+  it("all day, and days picked by hand", () => {
+    const r = seriesEdit(tuesdays, shown, row({ allDay: true, startsAt: at("2026-12-22", "00:00"), endsAt: at("2026-12-23", "00:00"), recurrenceRule: "FREQ=WEEKLY;BYDAY=TU,FR" }), tz)
+    expect(r?.row).toMatchObject({ startsAt: at("2026-12-08", "00:00"), endsAt: at("2026-12-09", "00:00"), recurrenceRule: "FREQ=WEEKLY;BYDAY=TU,FR" })
+  })
+
+  it("a changed occurrence passes on only what was edited now", () => {
+    const makeUp = { title: "Make-up class", location: "Lab", start: at("2026-12-23", "13:00"), end: at("2026-12-23", "14:00") }
+    const same = { title: makeUp.title, location: makeUp.location, startsAt: makeUp.start, endsAt: makeUp.end }
+    expect(seriesEdit(tuesdays, makeUp, row(same), tz)?.row).toMatchObject({ title: weekly.title, location: "Room 204", startsAt: weekly.startsAt, endsAt: weekly.endsAt })
+    expect(seriesEdit(tuesdays, makeUp, row({ ...same, location: "Room 1" }), tz)?.row).toMatchObject({ title: weekly.title, location: "Room 1" })
+  })
+
+  it("an event that stops repeating stays on the date it was opened on", () => {
+    expect(seriesEdit(tuesdays, shown, row({ recurrenceRule: null, recurrenceUntil: null }), tz)?.row).toMatchObject({ startsAt: shown.start, recurrenceRule: null })
+  })
+
+  it("shifts a rule by days, or says it can't", () => {
+    expect(shiftRule("FREQ=WEEKLY;BYDAY=FR,SA", 2)).toBe("FREQ=WEEKLY;BYDAY=SU,MO")
+    expect(shiftRule("FREQ=WEEKLY;BYDAY=MO", -8)).toBe("FREQ=WEEKLY;BYDAY=SU")
+    expect(shiftRule("FREQ=DAILY;INTERVAL=3;COUNT=4", 1)).toBe("FREQ=DAILY;INTERVAL=3;COUNT=4")
+    expect(shiftRule("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO", 1)).toBe("FREQ=WEEKLY;INTERVAL=2;BYDAY=TU")
+    expect(shiftRule("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,SU", 1)).toBeNull() // a day would change weeks
+    expect(shiftRule("FREQ=MONTHLY;BYDAY=1MO", 1)).toBeNull()
+    expect(shiftRule("FREQ=MONTHLY;BYMONTHDAY=15", 1)).toBeNull()
+    const firstMonday = { ...weekly, recurrenceRule: "FREQ=MONTHLY;BYDAY=1MO" }
+    const moved = { startsAt: at("2026-12-23", "09:00"), endsAt: at("2026-12-23", "10:00"), recurrenceRule: firstMonday.recurrenceRule }
+    expect(seriesEdit(firstMonday, shown, row(moved), tz)).toBeNull()
+  })
+})
+
 describe("weekOf / formatDuration", () => {
   it("starts the week on the chosen day", () => {
     expect(weekOf("2026-12-08", 1)).toBe("2026-12-07")
@@ -104,4 +206,20 @@ describe("weekOf / formatDuration", () => {
     expect(formatDuration(120 * 60_000)).toBe("2 hr")
     expect(formatDuration(90 * 60_000)).toBe("1 hr 30 min")
   })
+})
+
+describe("nearestOccurrence (SRC-01): the day a search result or reminder opens", () => {
+  const s = (o: object) => ({ id: "e", title: "Gym", location: null, startsAt: new Date("2024-01-01T02:00:00Z"), endsAt: new Date("2024-01-01T03:00:00Z"), allDay: false, recurrenceRule: null, recurrenceUntil: null, ...o })
+  const from = new Date("2026-12-08T04:00:00Z")
+  const at = (o: object, ex: Parameters<typeof nearestOccurrence>[1] = []) => nearestOccurrence(s(o), ex, from, "Asia/Jakarta").toISOString().slice(0, 10)
+  it("is the event itself when it doesn't repeat", () => expect(at({})).toBe("2024-01-01"))
+  it("is the next one of a series, not its first", () => {
+    expect(at({ recurrenceRule: "FREQ=WEEKLY;BYDAY=MO" })).toBe("2026-12-14")
+    expect(at({ recurrenceRule: "FREQ=YEARLY" })).toBe("2027-01-01")
+  })
+  it("skips a cancelled one", () => {
+    const originalStart = new Date("2026-12-14T02:00:00Z")
+    expect(at({ recurrenceRule: "FREQ=WEEKLY;BYDAY=MO" }, [{ eventId: "e", originalStart, isCancelled: true, newStartsAt: null, newEndsAt: null, newTitle: null, newLocation: null }])).toBe("2026-12-21")
+  })
+  it("is the last one of a series that ended", () => expect(at({ recurrenceRule: "FREQ=DAILY", recurrenceUntil: "2024-03-05" })).toBe("2024-03-05"))
 })

@@ -7,7 +7,7 @@ const ALIVE = "/__lifo/alive" // last moment the app was in use while unlocked
 const LOCK_MS = 60_000 // same rule as the server: ≥ 1 minute away → locked
 const AUTH = /^\/(sign-in|unlock|create-pin|restore)(\/|$)/
 const WARM = ["/", "/todo", "/agenda", "/finance", "/finance?new=1", "/finance/subscriptions", "/notes", "/notes/new"]
-let warmedAt = 0
+const WARMED = "/__lifo/warmed" // when those were last refreshed; kept in the cache, since the browser stops an idle worker
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll([OFFLINE, "/icons/icon-192.png"])))
@@ -94,26 +94,46 @@ self.addEventListener("fetch", (e) => {
   )
 })
 
+/** Refresh the main screens, so they can be read offline before they were opened. */
+async function warm() {
+  const last = await (await caches.open(PAGES)).match(WARMED)
+  if (last && Date.now() - Number(await last.text()) < 10 * 60_000) return
+  await (await caches.open(PAGES)).put(WARMED, new Response(String(Date.now())))
+  let reached = 0
+  for (const path of WARM) {
+    const u = new URL(path, self.location.origin).href
+    try {
+      await keep(u, await fetch(u, { credentials: "same-origin" }))
+      reached++
+    } catch {}
+  }
+  if (reached === WARM.length) await prune()
+}
+
+/** Build files of old deploys: over 30 days old and on no saved page. */
+async function prune() {
+  const pages = await caches.open(PAGES)
+  const used = new Set()
+  for (const req of await pages.keys()) {
+    const text = await (await pages.match(req)).text()
+    for (const [path] of text.matchAll(/static\/[\w./~%-]+/g)) used.add("/_next/" + path)
+  }
+  const files = await caches.open(CACHE)
+  for (const req of await files.keys()) {
+    const path = new URL(req.url).pathname
+    if (!path.startsWith("/_next/static/") || used.has(path)) continue
+    const date = Date.parse((await files.match(req)).headers.get("date") || "")
+    if (!(date > Date.now() - 30 * 86_400_000)) await files.delete(req)
+  }
+}
+
 // Messages from LockGuard (components/shell/lock-guard.tsx).
 self.addEventListener("message", (e) => {
   const type = e.data && e.data.type
   if (type === "alive") e.waitUntil(caches.open(PAGES).then((c) => c.put(ALIVE, new Response(String(Date.now())))))
   if (type === "locked") e.waitUntil(caches.open(PAGES).then((c) => c.delete(ALIVE)))
   if (type === "signed-out") e.waitUntil(dropPages())
-  if (type === "warm" && Date.now() - warmedAt > 10 * 60_000) {
-    warmedAt = Date.now()
-    // the main screens, so they can be read offline before they were opened
-    e.waitUntil(
-      WARM.reduce(
-        (p, path) =>
-          p.then(() => {
-            const u = new URL(path, self.location.origin).href
-            return fetch(u, { credentials: "same-origin" }).then((res) => keep(u, res), () => {})
-          }),
-        Promise.resolve(),
-      ),
-    )
-  }
+  if (type === "warm") e.waitUntil(warm())
 })
 
 self.addEventListener("push", (e) => {

@@ -3,8 +3,10 @@
 import { ArrowRightIcon, CheckIcon, FlagIcon, GripVerticalIcon, MoreHorizontalIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useOptimistic, useRef, useState, useTransition } from "react"
+import { useOptimistic, useRef, useState } from "react"
 import { toast } from "sonner"
+import { useRowSheet } from "@/components/use-open-param"
+import { undoAction, useActionTransition } from "@/components/use-action-transition"
 import { Segmented } from "@/components/segmented"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
@@ -101,8 +103,10 @@ export function TaskRow({
   compact?: boolean
 }) {
   const [done, setDone] = useOptimistic(task.status === "done")
-  const [, start] = useTransition()
-  const [open, setOpen] = useState(false)
+  const [, start] = useActionTransition()
+  const [sheet, setSheet] = useRowSheet(task.id, true)
+  const open = !!sheet
+  const setOpen = (o: boolean) => setSheet(o || null)
   const fresh = useJustAdded(task.id)
   const swipe = useSwipe()
   const late = !done && isOverdue(task.dueDate, task.dueTime, today, now)
@@ -124,7 +128,7 @@ export function TaskRow({
       if (!done)
         toast("Task marked done", {
           duration: 5000,
-          action: { label: "Undo", onClick: () => void setTaskDone(task.id, false) },
+          action: { label: "Undo", onClick: () => undoAction(() => setTaskDone(task.id, false)) },
         })
     })
 
@@ -136,7 +140,7 @@ export function TaskRow({
       if (!r.ok) return void toast.error(r.error)
       toast("Moved to tomorrow", {
         duration: 5000,
-        action: { label: "Undo", onClick: () => void bulkUpdateTasks({ ids: [task.id], op: { kind: "date", dueDate: old } }) },
+        action: { label: "Undo", onClick: () => undoAction(() => bulkUpdateTasks({ ids: [task.id], op: { kind: "date", dueDate: old } })) },
       })
     })
   const remove = () =>
@@ -145,7 +149,7 @@ export function TaskRow({
       if (!r.ok) return void toast.error(r.error)
       toast("Task moved to Trash", {
         duration: 5000,
-        action: { label: "Undo", onClick: () => void setTaskDeleted(task.id, false) },
+        action: { label: "Undo", onClick: () => undoAction(() => setTaskDeleted(task.id, false)) },
       })
     })
 
@@ -238,7 +242,7 @@ function TaskSheet({
   })
   const [f, setF] = useState(fresh)
   const [error, setError] = useState<string>()
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const [mode, setMode] = useState<"view" | "edit">("view") // CX-07
   const set = (patch: Partial<typeof f>) => setF({ ...f, ...patch })
   const hasTime = !!f.dueDate && !!f.dueTime
@@ -253,7 +257,7 @@ function TaskSheet({
         priority: f.priority,
         listId: f.listId,
         reminderMinutes: hasTime && f.reminder !== "" ? Number(f.reminder) : null,
-        recurrenceRule: f.dueDate ? buildTaskRule(f, f.dueDate) : null,
+        recurrenceRule: f.dueDate ? buildTaskRule(f, f.dueDate, { rule: task.recurrenceRule, dueDate: task.dueDate }) : null,
         labels: f.labels,
       })
       if (!r.ok) return setError(r.error)
@@ -268,7 +272,7 @@ function TaskSheet({
       onOpenChange(false)
       toast("Task moved to Trash", {
         duration: 5000,
-        action: { label: "Undo", onClick: () => void setTaskDeleted(task.id, false) },
+        action: { label: "Undo", onClick: () => undoAction(() => setTaskDeleted(task.id, false)) },
       })
     })
 
@@ -436,7 +440,7 @@ function TaskSheet({
 }
 
 export function TrashRow({ task }: { task: TaskView }) {
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   return (
     <li className="flex items-center gap-3 rounded-md bg-surface px-4 py-3 shadow-card">
       <div className="min-w-0 flex-1">
@@ -589,7 +593,7 @@ function NewListButton({ iconOnly }: { iconOnly?: boolean }) {
 /** TD-04: rename, reorder, archive. Inbox has no menu. */
 export function ListMenu({ id, name, archived }: { id: string; name: string; archived: boolean }) {
   const [renaming, setRenaming] = useState(false)
-  const [, start] = useTransition()
+  const [, start] = useActionTransition()
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, done?: string) =>
     start(async () => {
       const r = await fn()
@@ -643,7 +647,7 @@ function NameDialog({
 }) {
   const [name, setName] = useState(initial)
   const [error, setError] = useState<string>()
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -677,7 +681,7 @@ function NameDialog({
 /** TD-10: one level of subtasks; checked and added right away (not part of Save). */
 function Subtasks({ task }: { task: TaskView }) {
   const [title, setTitle] = useState("")
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>) =>
     start(async () => {
       const r = await fn()
@@ -759,7 +763,7 @@ function Subtasks({ task }: { task: TaskView }) {
 
 /** TD-12: all of today's unfinished tasks to tomorrow, with Undo. */
 export function MoveToTomorrowButton() {
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   return (
     <Button
       size="sm"
@@ -773,7 +777,7 @@ export function MoveToTomorrowButton() {
           const ids = r.ids ?? []
           toast(`${ids.length} ${ids.length === 1 ? "task" : "tasks"} moved to tomorrow`, {
             duration: 5000,
-            action: ids.length ? { label: "Undo", onClick: () => void moveToTomorrow(ids) } : undefined,
+            action: ids.length ? { label: "Undo", onClick: () => undoAction(() => moveToTomorrow(ids)) } : undefined,
           })
         })
       }
@@ -806,7 +810,7 @@ export function SortableTasks({
   const [order, setOrder] = useState(initial)
   const [dragging, setDragging] = useState<string | null>(null)
   const listRef = useRef<HTMLUListElement>(null)
-  const [, start] = useTransition()
+  const [, start] = useActionTransition()
   const byId = new Map(tasks.map((t) => [t.id, t]))
 
   const save = (next: string[]) => {

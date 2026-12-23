@@ -3,8 +3,10 @@
 import { DownloadIcon, ListTodoIcon, MoreHorizontalIcon, NotebookPenIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { useEffect, useState, useTransition } from "react"
+import { useEffect, useState } from "react"
 import { toast } from "sonner"
+import { useRowSheet } from "@/components/use-open-param"
+import { undoAction, useActionTransition } from "@/components/use-action-transition"
 import { Segmented } from "@/components/segmented"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
@@ -14,7 +16,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { Switch } from "@/components/ui/switch"
 import { WeekdayPicker } from "@/components/weekday-picker"
 import { addDays, daysBetween } from "@/lib/dates"
-import { REMINDER_MINUTES, type Freq, type Weekday } from "@/lib/agenda"
+import { REMINDER_MINUTES, type FormFreq, type Freq, type Weekday } from "@/lib/repeat"
 import { cn } from "@/lib/utils"
 import { DetailView } from "@/components/detail-view"
 import { LinkedItems } from "@/components/linked-items"
@@ -27,12 +29,14 @@ import {
   eventOverlaps,
   importIcsCalendar,
   saveCalendar,
+  restoreEvent,
   setCalendarVisible,
+  setEventReminders,
   stopCalendarSync,
   syncCalendarNow,
   updateEvent,
-  type Scope,
 } from "./actions"
+import type { Scope } from "@/lib/agenda-db"
 import { fieldLabel, formFooter, grabber, hint, select, sheetBody } from "@/components/form"
 import { lastUsed, rememberLast, useFormDraft } from "@/components/use-form-draft"
 
@@ -46,7 +50,7 @@ export type EventForm = {
   startTime: string
   endDate: string
   endTime: string
-  freq: Freq
+  freq: FormFreq
   days: Weekday[]
   until: string
   reminders: number[]
@@ -56,6 +60,10 @@ export type EventView = {
   eventId: string
   originalStart: string | null
   recurring: boolean
+  /** From a Google calendar that is still synced: read-only here (AGD-03). */
+  synced: boolean
+  /** The repeat in words, for a rule the form can't express (AGD-04). */
+  customRepeat: string | null
   tone: "brand" | "peach"
   title: string
   time: string
@@ -95,7 +103,9 @@ const fromFloating = (ms: number) => {
 
 /** AG-02/03: one timeline row; opens the event sheet. */
 export function EventRow({ ev, calendars }: { ev: EventView; calendars: CalendarOption[] }) {
-  const [open, setOpen] = useState(false)
+  const [sheet, setSheet] = useRowSheet(ev.eventId, true)
+  const open = !!sheet
+  const setOpen = (o: boolean) => setSheet(o || null)
   const dot = ev.tone === "peach" ? "border-peach-ink" : "border-brand-ink"
   return (
     <li className="relative pb-4 last:pb-0 [&:not(:last-child)]:before:absolute [&:not(:last-child)]:before:top-[18px] [&:not(:last-child)]:before:bottom-0.5 [&:not(:last-child)]:before:left-[81px] [&:not(:last-child)]:before:w-0.5 [&:not(:last-child)]:before:rounded-full [&:not(:last-child)]:before:bg-line">
@@ -174,7 +184,7 @@ export function EventSheet({
   const [error, setError] = useState<string>()
   const [asking, setAsking] = useState<"save" | "delete" | null>(null)
   const [overlaps, setOverlaps] = useState<string[]>([])
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const [mode, setMode] = useState<"view" | "edit">(event ? "view" : "edit") // CX-07
   const set = (patch: Partial<EventForm>) => (setF({ ...f, ...patch }), setError(undefined))
   const dirty = !event && JSON.stringify(f) !== JSON.stringify(fresh())
@@ -182,13 +192,14 @@ export function EventSheet({
   const draft = useFormDraft(event || initial.title ? null : "event", open, f, dirty, setF)
 
   // AG-13: warn about other events at the same time, without blocking the save
+  const { startDate, startTime, endDate, endTime, allDay } = f
   useEffect(() => {
-    if (!open || f.allDay) return
+    if (!open || mode === "view" || allDay) return
     const t = setTimeout(() => {
-      eventOverlaps(f, event && { eventId: event.eventId, originalStart: event.originalStart }).then(setOverlaps, () => setOverlaps([]))
+      eventOverlaps({ startDate, startTime, endDate, endTime, allDay }, event && { eventId: event.eventId, originalStart: event.originalStart }).then(setOverlaps, () => setOverlaps([]))
     }, 400)
     return () => clearTimeout(t)
-  }, [open, f, event])
+  }, [open, mode, startDate, startTime, endDate, endTime, allDay, event])
 
   /** AG-12: the end follows the picked duration. */
   const setDuration = (minutes: number) => {
@@ -206,14 +217,15 @@ export function EventSheet({
     setF({ ...next, endDate: f.allDay ? addDays(next.startDate, daysBetween(f.startDate, f.endDate)) : end.date, endTime: f.allDay ? f.endTime : end.time })
   }
 
-  const run = (fn: () => Promise<{ ok: boolean; error?: string }>, done: string, another = false) =>
+  const run = (fn: () => Promise<{ ok: boolean; error?: string; undo?: string }>, done: string, another = false) =>
     start(async () => {
       const r = await fn()
       setAsking(null)
       if (!r.ok) return setError(r.error)
       rememberLast("calendar", f.calendarId)
       draft.clear()
-      toast.success(done)
+      const { undo } = r
+      toast.success(done, undo ? { duration: 5000, action: { label: "Undo", onClick: () => undoAction(() => restoreEvent(undo)) } } : undefined)
       onSaved?.()
       // CX-03: same day and calendar for the next one
       if (another) setF({ ...initial, calendarId: f.calendarId, title: "", location: "", description: "" })
@@ -222,6 +234,7 @@ export function EventSheet({
     })
 
   const save = (scope: Scope, another = false) =>
+    pending || // held-down Ctrl+Enter would save again
     run(() => (event ? updateEvent(event.eventId, f, scope, event.originalStart) : createEvent(f)), event ? "Event saved" : "Event added", another)
   const remove = (scope: Scope) => event && run(() => deleteEvent(event.eventId, scope, event.originalStart), "Event deleted")
 
@@ -244,17 +257,20 @@ export function EventSheet({
               ["Date", event.form.startDate === event.form.endDate ? longDate(event.form.startDate) : `${longDate(event.form.startDate)} → ${longDate(event.form.endDate)}`],
               ["Calendar", calendars.find((c) => c.id === event.form.calendarId)?.name],
               ["Where", event.form.location],
-              ["Repeats", event.form.freq !== "none" && FREQ_LABELS.find(([v]) => v === event.form.freq)?.[1]],
-              ["Reminders", event.form.reminders.map((m) => (m === 0 ? "At start" : `${reminderLabel(m)} before`)).join(", ")],
+              ["Repeats", event.form.freq !== "none" && (event.customRepeat ?? FREQ_LABELS.find(([v]) => v === event.form.freq)?.[1])],
+              ["Reminders", !event.synced && event.form.reminders.map((m) => (m === 0 ? "At start" : `${reminderLabel(m)} before`)).join(", ")],
               ["Notes", event.form.description && <span className="font-medium whitespace-pre-wrap">{event.form.description}</span>],
             ]}
             secondary={
-              <Button type="button" variant="ghost" onClick={() => setAsking("delete")} disabled={pending}>
-                <Trash2Icon /> Delete
-              </Button>
+              !event.synced && (
+                <Button type="button" variant="ghost" onClick={() => setAsking("delete")} disabled={pending}>
+                  <Trash2Icon /> Delete
+                </Button>
+              )
             }
-            onEdit={() => setMode("edit")}
+            onEdit={event.synced ? undefined : () => setMode("edit")}
           >
+            {event.synced && <SyncedEvent event={event} />}
             <EventNotes event={event} />
             <LinkedItems kind="event" id={event.eventId} />
           </DetailView>
@@ -335,7 +351,8 @@ export function EventSheet({
             </label>
             <label className="flex flex-col gap-1.5">
               <span className={fieldLabel}>Repeat</span>
-              <select className={select} value={f.freq} onChange={(e) => set({ freq: e.target.value as Freq })}>
+              <select className={select} value={f.freq} onChange={(e) => set({ freq: e.target.value as FormFreq })}>
+                {event?.customRepeat && <option value="custom">{event.customRepeat}</option>}
                 {FREQ_LABELS.map(([v, label]) => (
                   <option key={v} value={v}>
                     {label}
@@ -344,6 +361,7 @@ export function EventSheet({
               </select>
             </label>
           </div>
+          {f.freq === "custom" && <p className={hint}>This event keeps its own repeat. Pick another option under Repeat to replace it.</p>}
           {f.freq === "weekly" && (
             <div className="flex flex-col gap-1.5">
               <span className={fieldLabel}>On</span>
@@ -359,20 +377,7 @@ export function EventSheet({
           )}
           <div className="flex flex-col gap-1.5">
             <span className={fieldLabel}>Reminders</span>
-            <div role="group" aria-label="Reminders" className={track}>
-              {REMINDER_MINUTES.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  aria-pressed={f.reminders.includes(m)}
-                  aria-label={m === 0 ? "At start" : `${reminderLabel(m)} before`}
-                  className={pill}
-                  onClick={() => set({ reminders: f.reminders.includes(m) ? f.reminders.filter((x) => x !== m) : [...f.reminders, m] })}
-                >
-                  {reminderLabel(m)}
-                </button>
-              ))}
-            </div>
+            <ReminderPicker value={f.reminders} onChange={(reminders) => set({ reminders })} />
           </div>
           <label className="flex flex-col gap-1.5">
             <span className={fieldLabel}>Notes</span>
@@ -416,7 +421,50 @@ export function EventSheet({
   )
 }
 
-/** AG-06: "Only this one" or "This and following"; a plain confirmation for one-off deletes. */
+function ReminderPicker({ value, onChange, disabled }: { value: number[]; onChange: (minutes: number[]) => void; disabled?: boolean }) {
+  return (
+    <div role="group" aria-label="Reminders" className={track}>
+      {REMINDER_MINUTES.map((m) => (
+        <button
+          key={m}
+          type="button"
+          disabled={disabled}
+          aria-pressed={value.includes(m)}
+          aria-label={m === 0 ? "At start" : `${reminderLabel(m)} before`}
+          className={pill}
+          onClick={() => onChange(value.includes(m) ? value.filter((x) => x !== m) : [...value, m])}
+        >
+          {reminderLabel(m)}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** AGD-03: what a sync leaves alone (reminders, notes, links) stays open; the rest is read-only. */
+function SyncedEvent({ event }: { event: EventView }) {
+  const [pending, start] = useActionTransition()
+  return (
+    <>
+      <p className={hint}>This event comes from Google Calendar, so you can only change or delete it there. Reminders, notes and links you add here are kept.</p>
+      <div className="flex flex-col gap-1.5">
+        <span className={fieldLabel}>Reminders</span>
+        <ReminderPicker
+          value={event.form.reminders}
+          disabled={pending}
+          onChange={(minutes) =>
+            start(async () => {
+              const r = await setEventReminders(event.eventId, minutes)
+              if (!r.ok) toast.error(r.error)
+            })
+          }
+        />
+      </div>
+    </>
+  )
+}
+
+/** AG-06: "Only this one", "This and following" or "All events"; a plain confirmation for one-off deletes. */
 function ScopeDialog({
   open,
   onOpenChange,
@@ -442,9 +490,9 @@ function ScopeDialog({
         <DialogDescription className="text-sm text-ink-muted">
           {recurring
             ? del
-              ? "Delete only this occurrence, or this one and every one after it."
-              : "Only this one changes its title, place and time; the repeat, calendar, notes and reminders stay with the series."
-            : "This can't be undone."}
+              ? "Delete only this one, this one and every one after it, or the whole series. Undo is offered for a few seconds after."
+              : "Only this one changes its title, place and time; the repeat, calendar, notes and reminders stay with the series. All events changes the past ones too."
+            : "Undo is offered for a few seconds after."}
         </DialogDescription>
         <div className="flex flex-col gap-2">
           {recurring ? (
@@ -454,6 +502,9 @@ function ScopeDialog({
               </Button>
               <Button variant={del ? "destructive" : "default"} disabled={pending} onClick={() => onPick("following")}>
                 This and following
+              </Button>
+              <Button variant={del ? "destructive" : "default"} disabled={pending} onClick={() => onPick("all")}>
+                All events
               </Button>
             </>
           ) : (
@@ -475,7 +526,7 @@ export function CalendarList({ calendars }: { calendars: CalendarOption[] }) {
   const [editing, setEditing] = useState<CalendarOption | "new" | null>(null)
   const [deleting, setDeleting] = useState<CalendarOption | null>(null)
   const [importing, setImporting] = useState(false)
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, done?: string, after?: () => void) =>
     start(async () => {
       const r = await fn()
@@ -563,7 +614,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState("Google Calendar")
   const [url, setUrl] = useState("")
   const [error, setError] = useState<string>()
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
@@ -616,7 +667,7 @@ function CalendarDialog({ calendar, onOpenChange }: { calendar: CalendarOption |
   const [name, setName] = useState(existing?.name ?? "")
   const [tone, setTone] = useState<"brand" | "peach">(existing?.tone ?? "brand")
   const [error, setError] = useState<string>()
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   return (
     <Dialog open={!!calendar} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -649,7 +700,7 @@ function CalendarDialog({ calendar, onOpenChange }: { calendar: CalendarOption |
 /** AG-09: meeting notes linked to this event, and a button to write one. */
 function EventNotes({ event }: { event: EventView }) {
   const router = useRouter()
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   return (
     <div className="flex flex-col gap-1.5">
       <span className={fieldLabel}>Meeting notes</span>

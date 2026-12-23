@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { guessDateFormat, parseAmount, parseCsv, parseDate, toStatementRows } from "./statement"
+import { guessDateFormat, parseAmount, parseCsv, parseDate, toStatementRows, unseenRows } from "./statement"
 
 describe("parseCsv", () => {
   it("reads quoted cells, the delimiter and CRLF", () => {
@@ -64,4 +64,14 @@ describe("toStatementRows", () => {
     const marked = [["01/12/2026", "Transfer in", "100.000", "CR"], ["01/12/2026", "ATM", "100.000", "DB"]]
     expect(toStatementRows(marked, { date: 0, note: 1, amount: 2, type: 3 }, "DD/MM/YYYY", false).rows.map((r) => r.type)).toEqual(["income", "expense"])
   })
+})
+
+describe("unseenRows (FIN-09)", () => {
+  const coffee = { occurredOn: "2026-12-01", type: "expense" as const, amount: 25_000, note: "Coffee" }
+  it("keeps equal rows of one file", () => expect(unseenRows([], [coffee, coffee])).toHaveLength(2))
+  it("adds only what the account does not have yet", () => {
+    expect(unseenRows([coffee], [coffee, coffee, { ...coffee, note: "Tea" }])).toEqual([coffee, { ...coffee, note: "Tea" }])
+    expect(unseenRows([coffee, coffee], [coffee, coffee])).toEqual([])
+  })
+  it("treats a missing note as an empty one", () => expect(unseenRows([{ ...coffee, note: null }], [{ ...coffee, note: "" }])).toEqual([]))
 })

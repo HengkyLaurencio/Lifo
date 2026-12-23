@@ -11,7 +11,12 @@ export type Queued = QueuedInput & { id: string; at: number }
 
 const KEY = "lifo:queue"
 export const OFFLINE_SAVED = "Saved offline · syncs when you're back online"
+/** sessionStorage: the Assistant chat; LockGuard clears it when the app locks. */
+export const CHAT_KEY = "lifo:assistant"
 export const NOTE_DRAFT = "lifo:note:"
+export const NOTE_COPIED = "This note was also changed on another device. Your version was saved as a copy."
+/** A note kept on this device until the server has it. `base`, `copyId` and `sent`: see syncOutcome (existing notes only). */
+export type NoteDraft = { title: string; body: string; at: number; base?: string; copyId?: string; sent?: { title: string; body: string }[] }
 /** Note drafts an open editor is saving itself; the background sync leaves them alone. */
 export const openDrafts = new Set<string>()
 
@@ -26,6 +31,9 @@ const writeQueue = (q: Queued[]) => (q.length ? localStorage.setItem(KEY, JSON.s
 
 /** The request never reached the server (as opposed to the server answering with an error). */
 export const isNetworkError = (e: unknown) => globalThis.navigator?.onLine === false || e instanceof TypeError
+
+/** The server action redirected instead of answering: the app is locked or signed out. */
+export const isRedirect = (e: unknown) => String((e as { digest?: unknown } | null)?.digest).startsWith("NEXT_REDIRECT")
 
 type Result = { ok: true } | { ok: false; error: string }
 
@@ -42,28 +50,31 @@ export async function orQueue(item: QueuedInput, call: (id: string, at: number) 
 }
 
 /**
- * Replay in order. "keep" (still offline) stops the run so the order holds; an item the server
- * refuses is dropped and reported, so one bad item can't block the rest forever.
+ * Replay in order. Still offline or locked stops the run. An item the server refuses is dropped and reported;
+ * one it failed on (a 5xx, a page older than the last deploy) stays for the next run (`stuck`), so nothing is lost.
  */
 export async function drainQueue(run: (q: Queued) => Promise<Result>) {
-  const q = readQueue()
   let synced = 0
   const failed: string[] = []
-  while (q.length) {
+  const stuck = new Set<string>()
+  // read again each time: items can be added while one is on its way
+  const next = () => readQueue().find((x) => !stuck.has(x.id))
+  for (let item = next(); item; item = next()) {
+    const { id } = item
     let r: Result
     try {
-      r = await run(q[0])
+      r = await run(item)
     } catch (e) {
-      if (isNetworkError(e)) break
-      r = { ok: false, error: "Could not be saved" }
+      if (isNetworkError(e) || isRedirect(e)) break
+      stuck.add(id)
+      continue
     }
-    if (!r) break // the server redirected (e.g. locked): try again after unlocking
+    if (!r) break
     if (r.ok) synced++
     else failed.push(r.error)
-    q.shift()
-    writeQueue(q)
+    writeQueue(readQueue().filter((x) => x.id !== id))
   }
-  return { synced, failed, left: q.length }
+  return { synced, failed, left: readQueue().length, stuck: stuck.size }
 }
 
 export function tellServiceWorker(type: "alive" | "locked" | "signed-out" | "warm") {

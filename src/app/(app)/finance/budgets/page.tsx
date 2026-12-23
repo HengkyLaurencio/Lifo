@@ -4,7 +4,7 @@ import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { withUser } from "@/db"
 import { budgets, categories } from "@/db/schema"
 import { todayIn } from "@/lib/dates"
-import { addMonths, budgetProgress, formatIDR, formatMonth, monthOf } from "@/lib/finance"
+import { addMonths, budgetProgress, formatIDR, formatMonth, monthOf, monthParam } from "@/lib/finance"
 import { spendingByCategory } from "@/lib/finance-db"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
@@ -23,7 +23,7 @@ export default async function BudgetsPage({ searchParams }: PageProps<"/finance/
   const { timezone } = await getSettings(userId)
   const sp = await searchParams
   const current = monthOf(todayIn(timezone))
-  const month = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) ? `${sp.month}-01` : current
+  const month = monthParam(sp.month, current)
   const prev = addMonths(month, -1)
   const data = await withUser(userId, async (tx) => {
     const set = await tx.select().from(budgets).where(eq(budgets.month, month))

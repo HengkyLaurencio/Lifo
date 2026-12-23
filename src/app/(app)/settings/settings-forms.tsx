@@ -2,8 +2,9 @@
 
 import { FingerprintIcon, LogOutIcon, MonitorSmartphoneIcon, Trash2Icon } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { useEffect, useState, useTransition } from "react"
+import { useEffect, useState } from "react"
 import { toast } from "sonner"
+import { useActionTransition } from "@/components/use-action-transition"
 import { PinInput } from "@/components/pin-input"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { Button } from "@/components/ui/button"
@@ -12,9 +13,11 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { authClient } from "@/lib/auth-client"
 import { biometricSupported, enableBiometric } from "@/lib/biometric"
+import { clearDeviceData, unsyncedCount } from "@/lib/device-data"
 import { formatDateTime } from "@/lib/format"
 import { tellServiceWorker } from "@/lib/offline"
 import { pinSchema } from "@/lib/pin"
+import { releasePush } from "@/lib/push-client"
 import { cn } from "@/lib/utils"
 import { changePin } from "../../(auth)/actions"
 import { deleteLabel, disableBiometric, renameLabel, revokeSession, saveRegional, saveTheme, saveTodayPrefs, setUsageEvents, updateNickname } from "./actions"
@@ -24,7 +27,7 @@ import { fieldLabel, hint, select } from "@/components/form"
 export function NicknameForm({ nickname }: { nickname: string }) {
   const [value, setValue] = useState(nickname)
   const [error, setError] = useState<string>()
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   return (
     <form
       className="flex flex-col gap-1.5"
@@ -75,7 +78,7 @@ const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"
 export function RegionalForm({ timezone, weekStart, zones }: { timezone: string; weekStart: number; zones: string[] }) {
   const [tz, setTz] = useState(timezone)
   const [ws, setWs] = useState(weekStart)
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   return (
     <form
       className="flex flex-col gap-3"
@@ -88,14 +91,32 @@ export function RegionalForm({ timezone, weekStart, zones }: { timezone: string;
         })
       }}
     >
-      <label className="flex flex-col gap-1.5">
-        <span className={fieldLabel}>Time zone</span>
-        <select className={select} value={tz} onChange={(e) => setTz(e.target.value)}>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="tz" className={fieldLabel}>
+          Time zone
+        </label>
+        {/* selected on focus: typing a city replaces it and filters the list */}
+        <Input id="tz" list="zones" value={tz} autoComplete="off" placeholder="Type a city, e.g. Jakarta" onFocus={(e) => e.target.select()} onChange={(e) => setTz(e.target.value)} />
+        <datalist id="zones">
           {zones.map((z) => (
-            <option key={z}>{z}</option>
+            <option key={z} value={z} />
           ))}
-        </select>
-      </label>
+        </datalist>
+        {!zones.includes(tz) && <p className={hint}>Pick a time zone from the list.</p>}
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="self-start"
+          onClick={() => {
+            const here = Intl.DateTimeFormat().resolvedOptions().timeZone
+            if (zones.includes(here)) setTz(here)
+            else toast.error("This device's time zone isn't in the list. Type a city near you.")
+          }}
+        >
+          Use this device&apos;s time zone
+        </Button>
+      </div>
       <label className="flex flex-col gap-1.5">
         <span className={fieldLabel}>Week starts on</span>
         <select className={select} value={ws} onChange={(e) => setWs(Number(e.target.value))}>
@@ -107,7 +128,7 @@ export function RegionalForm({ timezone, weekStart, zones }: { timezone: string;
         </select>
       </label>
       <p className={hint}>Currency: Indonesian Rupiah (IDR).</p>
-      <Button type="submit" className="self-start" disabled={pending || (tz === timezone && ws === weekStart)}>
+      <Button type="submit" className="self-start" disabled={pending || !zones.includes(tz) || (tz === timezone && ws === weekStart)}>
         Save
       </Button>
     </form>
@@ -121,7 +142,7 @@ export function ChangePin() {
   const [pins, setPins] = useState({ old: "", new: "" })
   const [value, setValue] = useState("")
   const [error, setError] = useState<string>()
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const router = useRouter()
 
   const reset = () => (setStep("old"), setPins({ old: "", new: "" }), setValue(""), setError(undefined))
@@ -164,7 +185,7 @@ export function ChangePin() {
 
 export function BiometricSwitch({ enabled }: { enabled: boolean }) {
   const [supported, setSupported] = useState<boolean | null>(null)
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const router = useRouter()
   useEffect(() => void biometricSupported().then(setSupported), [])
   if (supported === false && !enabled) return null // unsupported device: hide the option
@@ -203,7 +224,7 @@ export function BiometricSwitch({ enabled }: { enabled: boolean }) {
 type Device = { id: string; label: string; current: boolean; biometric: boolean; lastSeen: string }
 
 export function DeviceList({ devices, timezone }: { devices: Device[]; timezone: string }) {
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   return (
     <ul className="flex flex-col">
       {devices.map((d) => (
@@ -248,21 +269,47 @@ function Chip({ children }: { children: React.ReactNode }) {
 
 export function SignOutButton() {
   const router = useRouter()
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
+  const [unsynced, setUnsynced] = useState(0)
+  const signOut = () =>
+    start(async () => {
+      const { error } = await authClient.signOut()
+      if (error) return void toast.error("Couldn't sign out. Check your connection and try again.")
+      await releasePush().catch(() => {})
+      clearDeviceData()
+      tellServiceWorker("signed-out") // drop the pages kept for offline reading
+      router.replace("/sign-in")
+    })
   return (
-    <Button
-      className="self-start"
-      disabled={pending}
-      onClick={() =>
-        start(async () => {
-          await authClient.signOut()
-          tellServiceWorker("signed-out") // drop the pages kept for offline reading
-          router.replace("/sign-in")
-        })
-      }
-    >
-      <LogOutIcon /> Sign out
-    </Button>
+    <>
+      <Button
+        className="self-start"
+        disabled={pending}
+        onClick={() => {
+          const n = unsyncedCount()
+          if (n) setUnsynced(n)
+          else signOut()
+        }}
+      >
+        <LogOutIcon /> Sign out
+      </Button>
+      <Dialog open={unsynced > 0} onOpenChange={(o) => !o && setUnsynced(0)}>
+        <DialogContent className="flex flex-col gap-4">
+          <DialogTitle className="text-xl leading-7 font-bold">Sign out and lose {unsynced === 1 ? "1 change" : `${unsynced} changes`}?</DialogTitle>
+          <DialogDescription className="text-sm text-ink-muted">
+            {unsynced === 1 ? "It was" : "They were"} saved only on this device. Go online and reload Lifo to sync first.
+          </DialogDescription>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setUnsynced(0)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" disabled={pending} onClick={signOut}>
+              Sign out anyway
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }
 
@@ -272,7 +319,7 @@ type TodayPrefs = { weeklyTaskTarget: number; hideBalance: boolean; weeklyGoalKi
 
 export function TodayForm({ prefs, goals }: { prefs: TodayPrefs; goals: { id: string; name: string }[] }) {
   const [f, setF] = useState(prefs)
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const save = (next: TodayPrefs) =>
     start(async () => {
       const r = await saveTodayPrefs(next)
@@ -334,7 +381,7 @@ export function TodayForm({ prefs, goals }: { prefs: TodayPrefs; goals: { id: st
           <p id="hide-balance-label" className="text-sm font-semibold">
             Hide balance
           </p>
-          <p className={hint}>The balance on Today stays masked until you tap the eye.</p>
+          <p className={hint}>Amounts on Today stay masked. Tap the eye on the Money card to show that card.</p>
         </div>
         <Switch
           aria-labelledby="hide-balance-label"
@@ -352,7 +399,7 @@ export function TodayForm({ prefs, goals }: { prefs: TodayPrefs; goals: { id: st
 
 /** AC-24 */
 export function UsageSwitch({ enabled }: { enabled: boolean }) {
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   return (
     <div className="flex items-center gap-3">
       <div className="min-w-0 flex-1">
@@ -378,7 +425,8 @@ export function UsageSwitch({ enabled }: { enabled: boolean }) {
 
 /** Labels shared by Todo and Notes: rename or delete. */
 export function LabelManager({ labels }: { labels: { id: string; name: string; uses: number }[] }) {
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
+  const [asking, setAsking] = useState<(typeof labels)[number] | null>(null)
   if (!labels.length) return <p className={hint}>No labels yet. Type #name when adding a task, or add one to a note.</p>
   return (
     <ul className="flex flex-col">
@@ -408,18 +456,40 @@ export function LabelManager({ labels }: { labels: { id: string; name: string; u
             size="icon"
             aria-label={`Delete label ${l.name}`}
             disabled={pending}
-            onClick={() =>
-              start(async () => {
-                const r = await deleteLabel(l.id)
-                if (r.ok) toast.success(`Label "${l.name}" deleted`)
-                else toast.error(r.error)
-              })
-            }
+            onClick={() => setAsking(l)}
           >
             <Trash2Icon />
           </Button>
         </li>
       ))}
+      {/* deleting takes the label off everything at once, and there is no Undo */}
+      <Dialog open={!!asking} onOpenChange={(o) => !o && setAsking(null)}>
+        <DialogContent className="flex flex-col gap-4">
+          <DialogTitle className="text-xl leading-7 font-bold">Delete the label &ldquo;{asking?.name}&rdquo;?</DialogTitle>
+          <DialogDescription className="text-sm text-ink-muted">
+            {asking?.uses ? `It comes off ${asking.uses === 1 ? "1 item" : `${asking.uses} items`}. The items themselves stay. ` : ""}This can&apos;t be undone.
+          </DialogDescription>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setAsking(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={pending}
+              onClick={() =>
+                start(async () => {
+                  const r = await deleteLabel(asking!.id)
+                  setAsking(null)
+                  if (r.ok) toast.success(`Label "${asking!.name}" deleted`)
+                  else toast.error(r.error)
+                })
+              }
+            >
+              Delete
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </ul>
   )
 }

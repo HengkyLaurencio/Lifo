@@ -2,9 +2,10 @@
 
 import { ArrowLeftIcon, BoldIcon, CalendarDaysIcon, ImageIcon, ItalicIcon, LinkIcon, ListChecksIcon, ListIcon, ListOrderedIcon, PinIcon, Trash2Icon } from "lucide-react"
 import Link from "next/link"
+import { undoAction, useActionTransition } from "@/components/use-action-transition"
 import { LinkedItems } from "@/components/linked-items"
 import { useRouter } from "next/navigation"
-import { useEffect, useRef, useState, useTransition } from "react"
+import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { LabelField } from "@/components/label-field"
 import { Markdown } from "@/components/markdown"
@@ -12,21 +13,20 @@ import { Segmented } from "@/components/segmented"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { imageMarkdown, MAX_BODY, NOTE_TEMPLATES, type NoteTemplate, prefixLines, toggleTask, wrapSelection } from "@/lib/notes"
 import { shrinkPhoto } from "@/lib/photo"
-import { NOTE_DRAFT, openDrafts } from "@/lib/offline"
+import { NOTE_COPIED, NOTE_DRAFT, type NoteDraft, openDrafts } from "@/lib/offline"
 import { cn } from "@/lib/utils"
 import { quickAddTask } from "../todo/actions"
 import { addNoteImage, saveNote, setNoteDeleted, setNoteLabels, setNotePinned, setNoteTone } from "./actions"
 
 type Content = { title: string; body: string }
 type Tone = "none" | "brand" | "peach"
-type Draft = Content & { at: number }
 type Status = "saved" | "saving" | "local" | "error"
 
 // a new note moves to /notes/{id} on its first save; a refresh then remounts the editor, which keeps the mode
 let lastMode: { id: string | null; mode: "write" | "preview" } = { id: null, mode: "write" }
 
 const draftKey = (id: string | null) => `${NOTE_DRAFT}${id ?? "new"}`
-function readDraft(id: string | null): Draft | null {
+function readDraft(id: string | null): NoteDraft | null {
   try {
     return JSON.parse(localStorage.getItem(draftKey(id)) ?? "null")
   } catch {
@@ -69,11 +69,12 @@ export function NoteEditor({
   event?: { title: string; date: string; label: string } | null
 }) {
   const router = useRouter()
-  const [f, setF] = useState<Content>(() => {
+  // a draft that is still here was never confirmed as saved; if the note changed elsewhere, saving it makes a copy
+  const [draft] = useState(() => {
     const d = readDraft(initialId)
-    // a draft newer than the server copy was never saved
-    return d && d.at > savedAt ? { title: d.title, body: d.body } : { title, body }
+    return d && (d.base || d.at > savedAt) ? d : null
   })
+  const [f, setF] = useState<Content>(() => (draft ? { title: draft.title, body: draft.body } : { title, body }))
   const [status, setStatus] = useState<Status>("saved")
   const [error, setError] = useState<string>()
   // CX-07: a saved note opens to read; a new note (or one with an unsaved draft) opens to write
@@ -83,42 +84,67 @@ export function NoteEditor({
   const [pinned, setPinned] = useState(initialPinned)
   const [labels, setLabels] = useState(initialLabels)
   const [tone, setTone] = useState<Tone>(initialTone)
-  const [busy, start] = useTransition()
+  const [busy, start] = useActionTransition()
   const idRef = useRef(initialId)
   const [hasId, setHasId] = useState(!!initialId)
   const latest = useRef(f)
   const saved = useRef(JSON.stringify({ title, body }))
   const queue = useRef(Promise.resolve())
+  // the version this edit started from, an id for a copy, and texts whose answer never arrived (syncOutcome)
+  const version = useRef({ base: draft?.base ?? new Date(savedAt).toISOString(), copyId: draft?.copyId ?? crypto.randomUUID(), sent: draft?.sent ?? [] })
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const area = useRef<HTMLTextAreaElement>(null)
   const photoRef = useRef<HTMLInputElement>(null)
+
+  const keepDraft = () => {
+    const d: NoteDraft = { ...latest.current, at: Date.now(), ...(idRef.current ? version.current : {}) }
+    localStorage.setItem(draftKey(idRef.current), JSON.stringify(d))
+  }
 
   // saves run one after another, so a new note is created once
   const flush = () => {
     clearTimeout(timer.current)
     queue.current = queue.current.then(async () => {
-      const content = latest.current
+      let content = latest.current
+      const { base, copyId, sent } = version.current
       const snapshot = JSON.stringify(content)
       if (snapshot === saved.current) return setStatus("saved")
       setStatus("saving")
       try {
-        const r = await saveNote(idRef.current, content)
+        const r = await saveNote(idRef.current, content, idRef.current ? { base, copyId, sent } : undefined)
         if (!r.ok) {
           setError(r.error)
           return setStatus("error")
         }
-        saved.current = snapshot
-        if (r.id && !idRef.current) {
-          localStorage.removeItem(draftKey(null))
+        if (r.copied) {
+          // go on in the copy; the other device's text stays in the original
+          const { title } = r.copied
+          const typed = latest.current
+          latest.current = { ...typed, title: typed.title === content.title ? title : typed.title }
+          content = { ...content, title }
+          setF(latest.current)
+          setLabels([])
+          setPinned(false)
+          setTone("none")
+          toast.info(NOTE_COPIED)
+        }
+        saved.current = JSON.stringify(content)
+        version.current = { base: r.savedAt ?? base, copyId: crypto.randomUUID(), sent: [] }
+        if (r.id && r.id !== idRef.current) {
+          localStorage.removeItem(draftKey(idRef.current))
           idRef.current = r.id
           openDrafts.add(draftKey(r.id))
           window.history.replaceState(null, "", `/notes/${r.id}`)
           setHasId(true)
         }
-        if (JSON.stringify(latest.current) === snapshot) localStorage.removeItem(draftKey(idRef.current))
+        if (JSON.stringify(latest.current) === saved.current) localStorage.removeItem(draftKey(idRef.current))
+        else keepDraft() // typed meanwhile: the draft now starts from the saved version
         setError(undefined)
         setStatus("saved")
       } catch {
+        // it may have arrived: remember it, so the next try isn't taken for another device's edit
+        version.current.sent = [...sent.filter((s) => s.body !== content.body || s.title !== content.title), content].slice(-3)
+        if (idRef.current) keepDraft()
         setStatus("local") // offline: the draft stays in localStorage and is saved on the next change or visit
       }
     })
@@ -128,7 +154,8 @@ export function NoteEditor({
   const change = (next: Content) => {
     setF(next)
     latest.current = next
-    localStorage.setItem(draftKey(idRef.current), JSON.stringify({ ...next, at: Date.now() }))
+    version.current.copyId = crypto.randomUUID() // a copy always holds the latest text
+    keepDraft()
     clearTimeout(timer.current)
     timer.current = setTimeout(flush, 1000)
   }
@@ -148,6 +175,7 @@ export function NoteEditor({
       window.removeEventListener("online", online)
       void flush().finally(() => [...keys, draftKey(idRef.current)].forEach((k) => openDrafts.delete(k)))
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per open editor; flush reads refs only
   }, [])
 
   const edit = (fn: (text: string, s: number, e: number) => { text: string; start: number; end: number }) => {
@@ -176,7 +204,7 @@ export function NoteEditor({
       if (!r.ok) return void toast.error(r.error)
       localStorage.removeItem(draftKey(id))
       router.push("/notes")
-      toast("Note moved to Trash", { duration: 5000, action: { label: "Undo", onClick: () => void setNoteDeleted(id, false) } })
+      toast("Note moved to Trash", { duration: 5000, action: { label: "Undo", onClick: () => undoAction(() => setNoteDeleted(id, false)) } })
     })
 
   const tool = "size-11"

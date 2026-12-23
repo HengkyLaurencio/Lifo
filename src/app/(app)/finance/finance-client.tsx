@@ -2,8 +2,10 @@
 
 import { CameraIcon, CopyIcon, PlusIcon, SplitIcon, Trash2Icon, XIcon } from "lucide-react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { toast } from "sonner"
+import { useOpenParam } from "@/components/use-open-param"
+import { undoAction, useActionTransition } from "@/components/use-action-transition"
 import { CategoryIcon } from "@/components/category-icon"
 import { Segmented } from "@/components/segmented"
 import { Button } from "@/components/ui/button"
@@ -11,13 +13,7 @@ import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { formatDue } from "@/lib/dates"
 import { OFFLINE_SAVED, orQueue } from "@/lib/offline"
-import {
-  evalAmount,
-  formatIDR,
-  groupDigits,
-  isAmountExpression,
-  parseAmount,
-} from "@/lib/finance"
+import { amountValue, formatIDR, groupDigits, typeAmount } from "@/lib/finance"
 import { shrinkPhoto } from "@/lib/photo"
 import { cn } from "@/lib/utils"
 import {
@@ -63,7 +59,7 @@ export type TxView = {
   occurredOn: string
   note: string | null
   payee?: string | null
-  splits?: { categoryId: string; amount: number }[] | null
+  splits?: { categoryId: string; name: string; amount: number }[] | null
   walletId: string
   walletName: string
   toWalletId: string | null
@@ -81,7 +77,7 @@ const choice =
 
 /** Keeps the run-then-toast boilerplate in one place. */
 export function useAction() {
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const run = (fn: () => Promise<Result>, done?: string, after?: () => void) =>
     start(async () => {
       const r = await fn()
@@ -99,6 +95,25 @@ const KEYPAD = [
   ["000", "Three zeros"],
 ] as const
 
+/** The text of an amount field and its change handler; the text stays as typed until it is a whole number. */
+function useAmountText(value: number | null, onChange: (n: number | null) => void) {
+  const [text, setText] = useState(groupDigits(value))
+  // the value was changed from outside (reset, draft restored): show it
+  if (amountValue(text) !== value) setText(groupDigits(value))
+  const change = (next: string) => {
+    const t = typeAmount(text, next)
+    setText(t)
+    onChange(amountValue(t))
+  }
+  return [text, change] as const
+}
+
+/** A small amount field (split parts) with the same typing rules as AmountInput. */
+function AmountField({ value, onChange, ...props }: { value: number | null; onChange: (n: number | null) => void; "aria-label": string }) {
+  const [text, change] = useAmountText(value, onChange)
+  return <Input inputMode="decimal" placeholder="0" value={text} aria-invalid={text !== "" && value === null} onChange={(e) => change(e.target.value)} {...props} />
+}
+
 /**
  * "Large number keypad" (FN-02) that is also a small calculator (FN-14): "25k+12.5k", "3×15000", "1.5jt".
  * Plain digits are grouped while typing; a calculation shows its result underneath.
@@ -114,20 +129,9 @@ export function AmountInput({
   label?: string
   error?: string
 }) {
-  const [text, setText] = useState(groupDigits(value))
-  // the value was changed from outside (reset, draft restored): show it
-  if ((isAmountExpression(text) ? evalAmount(text) : parseAmount(text)) !== value) setText(groupDigits(value))
-  const change = (t: string) => {
-    if (isAmountExpression(t)) {
-      setText(t)
-      onChange(evalAmount(t))
-    } else {
-      const n = parseAmount(t)
-      setText(groupDigits(n))
-      onChange(n)
-    }
-  }
-  const expression = isAmountExpression(text)
+  const [text, change] = useAmountText(value, onChange)
+  // more than a grouped whole number: show what it comes to
+  const expression = text !== groupDigits(value) && text !== "0"
   return (
     <div className="flex flex-col items-center gap-2 rounded-lg bg-sunken px-4 py-4">
       <label className="flex flex-col items-center gap-1">
@@ -223,7 +227,7 @@ export function TransactionSheet({
   }
   const [f, setF] = useState(blank)
   const [error, setError] = useState<{ message: string; field?: string }>()
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const [mode, setMode] = useState<"view" | "edit">(tx ? "view" : "edit") // CX-07: an existing one opens read-only
   const set = (patch: Partial<typeof f>) => (setF({ ...f, ...patch }), setError(undefined))
   const dirty = !tx && (f.amount !== null || f.note !== "" || f.categoryId !== null)
@@ -277,6 +281,7 @@ export function TransactionSheet({
     })
 
   const save = (another = false) =>
+    pending || // held-down Ctrl+Enter would save again
     start(async () => {
       const input = {
         type: f.type,
@@ -311,7 +316,7 @@ export function TransactionSheet({
       const r = await setTransactionDeleted(tx.id, true)
       if (!r.ok) return setError({ message: r.error ?? "Couldn't delete" })
       onOpenChange(false)
-      toast("Transaction deleted", { duration: 5000, action: { label: "Undo", onClick: () => void setTransactionDeleted(tx.id, false) } })
+      toast("Transaction deleted", { duration: 5000, action: { label: "Undo", onClick: () => undoAction(() => setTransactionDeleted(tx.id, false)) } })
     })
 
   return (
@@ -338,7 +343,7 @@ export function TransactionSheet({
             }
             rows={[
               ["Type", tx.type[0].toUpperCase() + tx.type.slice(1)],
-              ["Category", tx.splits?.length ? tx.splits.map((p) => `${options.categories.find((c) => c.id === p.categoryId)?.name ?? "?"} ${formatIDR(p.amount)}`).join(" · ") : tx.categoryName],
+              ["Category", tx.splits?.length ? tx.splits.map((p) => `${p.name} ${formatIDR(p.amount)}`).join(" · ") : tx.categoryName],
               [tx.type === "transfer" ? "From" : "Account", tx.walletName],
               ["To", tx.toWalletName],
               [tx.type === "income" ? "From (payer)" : "Paid to", tx.payee],
@@ -442,13 +447,7 @@ export function TransactionSheet({
                       </option>
                     ))}
                   </select>
-                  <Input
-                    aria-label={`Part ${i + 1} amount`}
-                    inputMode="numeric"
-                    placeholder="0"
-                    value={groupDigits(p.amount)}
-                    onChange={(e) => setPart(i, { amount: parseAmount(e.target.value) })}
-                  />
+                  <AmountField aria-label={`Part ${i + 1} amount`} value={p.amount} onChange={(amount) => setPart(i, { amount })} />
                   <Button
                     type="button"
                     variant="ghost"
@@ -595,15 +594,39 @@ export function NewTransactionButton({
 
 const txTitle = (tx: TxView) => tx.note || tx.payee || (tx.type === "transfer" ? "Transfer" : tx.categoryName) || "Transaction"
 
-/** One transaction; opens its detail (CX-07), with Duplicate and Delete on the row (CX-08). */
-export function TransactionRow({ tx, options, today }: { tx: TxView; options: Options; today: string }) {
-  const [open, setOpen] = useState(false)
+/** One sheet for a whole list: `open(id)` shows that row's detail (CX-07). A row that leaves the list closes it. */
+export function useTransactionSheet(rows: TxView[], options: Options, today: string) {
+  const [tapped, setTapped] = useState<string | null>(null)
+  const [linked, clearLinked] = useOpenParam()
+  const open = (id: string | null) => (setTapped(id), clearLinked())
+  const tx = rows.find((t) => t.id === linked) ?? rows.find((t) => t.id === tapped)
+  const sheet = tx && <TransactionSheet key={tx.id} open onOpenChange={(o) => !o && open(null)} options={options} today={today} tx={tx} />
+  return [sheet, open] as const
+}
+
+/** A list of transactions with their shared sheet. */
+export function TransactionRows({ rows, options, today }: { rows: TxView[]; options: Options; today: string }) {
+  const [sheet, open] = useTransactionSheet(rows, options, today)
+  return (
+    <>
+      <ul>
+        {rows.map((t) => (
+          <TransactionRow key={t.id} tx={t} today={today} onOpen={() => open(t.id)} />
+        ))}
+      </ul>
+      {sheet}
+    </>
+  )
+}
+
+/** One transaction; opens its detail, with Duplicate and Delete on the row (CX-08). */
+export function TransactionRow({ tx, today, onOpen }: { tx: TxView; today: string; onOpen: () => void }) {
   const [, run] = useAction()
   const swipe = useSwipe()
   const fresh = useJustAdded(tx.id)
   const transfer = tx.type === "transfer"
-  const title = tx.note || (transfer ? "Transfer" : tx.categoryName)
-  const meta = transfer ? `${tx.walletName} → ${tx.toWalletName}` : `${tx.categoryName} · ${tx.walletName}`
+  const title = txTitle(tx)
+  const meta = transfer ? `${tx.walletName} → ${tx.toWalletName}` : `${tx.splits?.map((p) => p.name).join(", ") ?? tx.categoryName} · ${tx.walletName}`
   const duplicate = () =>
     run(
       () =>
@@ -624,11 +647,11 @@ export function TransactionRow({ tx, options, today }: { tx: TxView; options: Op
     run(
       () => setTransactionDeleted(tx.id, true),
       undefined,
-      () => toast("Transaction deleted", { duration: 5000, action: { label: "Undo", onClick: () => void setTransactionDeleted(tx.id, false) } }),
+      () => toast("Transaction deleted", { duration: 5000, action: { label: "Undo", onClick: () => undoAction(() => setTransactionDeleted(tx.id, false)) } }),
     )
   return (
     <li className={cn("group flex items-center gap-2 border-line [&+&]:border-t", fresh && "item-new")} {...swipe.handlers}>
-      <button type="button" onClick={() => setOpen(true)} className="flex min-w-0 flex-1 items-center gap-3 py-3 text-left">
+      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 py-3 text-left">
         <CategoryIcon icon={transfer ? null : tx.icon} tone={transfer ? null : tx.tone} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] leading-[22px] font-semibold">{title}</span>
@@ -642,7 +665,6 @@ export function TransactionRow({ tx, options, today }: { tx: TxView; options: Op
         <RowAction label={`Duplicate: ${title}`} icon={CopyIcon} onClick={duplicate} />
         <RowAction label={`Delete: ${title}`} icon={Trash2Icon} onClick={remove} />
       </RowActions>
-      <TransactionSheet key={String(open)} open={open} onOpenChange={setOpen} options={options} today={today} tx={tx} />
     </li>
   )
 }

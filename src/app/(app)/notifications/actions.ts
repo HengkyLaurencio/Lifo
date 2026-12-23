@@ -1,13 +1,15 @@
 "use server"
 
 import { and, eq, isNull } from "drizzle-orm"
-import { refresh } from "next/cache"
+import { refresh } from "@/lib/refresh"
 import { headers } from "next/headers"
 import { z } from "zod"
 import { withUser } from "@/db"
 import { notifications, pushDevices, userSettings } from "@/db/schema"
 import { deviceLabel } from "@/lib/device"
+import { shown } from "@/lib/notify-db"
 import { requireUnlocked } from "@/lib/session"
+import { getSettings } from "@/lib/settings"
 
 type Result = { ok: true } | { ok: false; error: string }
 
@@ -26,7 +28,9 @@ export async function markNotificationRead(id: string): Promise<Result> {
 
 export async function markAllRead(): Promise<Result> {
   const { userId } = await requireUnlocked()
-  await withUser(userId, (tx) => tx.update(notifications).set({ readAt: new Date() }).where(isNull(notifications.readAt)))
+  const { notifyPrefs } = await getSettings(userId)
+  // only what the page shows: reminders still to come must arrive unread
+  await withUser(userId, (tx) => tx.update(notifications).set({ readAt: new Date() }).where(and(shown(notifyPrefs), isNull(notifications.readAt))))
   refresh()
   return { ok: true }
 }

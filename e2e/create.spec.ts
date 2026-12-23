@@ -1,5 +1,8 @@
 // Create flows (PRD "Quality"): task with chips, transaction with a calculation, event, note.
 import type { Page } from "@playwright/test"
+import { ilike } from "drizzle-orm"
+import { withUser } from "@/db"
+import { events } from "@/db/schema"
 import { expect, test } from "./fixtures"
 
 /** "+": in the top nav on desktop, in the bottom nav on phones. */
@@ -78,4 +81,17 @@ test("writes a note from a template", async ({ page }) => {
   await page.goto("/notes/new")
   await page.getByRole("button", { name: "meeting" }).click()
   await expect(page.getByRole("textbox", { name: "Note" })).toHaveValue(/\*\*Agenda\*\*/)
+})
+
+test("keeps a save when the page is closed right after it", async ({ page, userId }) => {
+  await page.goto("/")
+  await add(page).click()
+  const input = page.getByRole("textbox", { name: "Type anything" })
+  await input.fill("meeting close the window friday 2pm")
+  const sent = page.waitForRequest((r) => !!r.headers()["next-action"] && (r.postData() ?? "").includes("close the window"))
+  await input.press("Enter")
+  await sent
+  await page.goto("about:blank")
+  const saved = () => withUser(userId, (tx) => tx.select({ id: events.id }).from(events).where(ilike(events.title, "%close the window%")))
+  await expect.poll(async () => (await saved()).length).toBe(1)
 })

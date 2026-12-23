@@ -3,7 +3,8 @@
 
 export const MAX_BODY = 100_000
 
-const MD_MARKS = /(\*\*|__|\*|_|`|^#+\s+|^\s*(?:[-*+]|\d+\.)\s+(?:\[[ xX]\]\s?)?)/gm
+// an underscore inside a word (foo_bar) is text, not formatting (NOT-01)
+const MD_MARKS = /(\*\*|\*|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])|`|^#+\s+|^\s*(?:[-*+]|\d+\.)\s+(?:\[[ xX]\]\s?)?)/gmu
 
 /** Markdown → plain text for titles and excerpts. */
 export function plain(md: string) {
@@ -17,6 +18,12 @@ export function displayTitle(title: string | null, body: string) {
   const line = body.split("\n").find((l) => plain(l).trim())
   return line ? plain(line).trim().slice(0, 80) : "Untitled"
 }
+
+/**
+ * Lists load only this much of each body (`left(body, …)`): far more than a title and an excerpt use.
+ * shortcut: a note that starts with some 25 photos or 2,000 blanks gets a shorter excerpt; load more if that shows up.
+ */
+export const BODY_START = 2000
 
 /** Card preview: the body as one line of plain text, minus the line used as the title. */
 export function excerpt(title: string | null, body: string) {
@@ -42,7 +49,7 @@ const SAFE_URL = /^(https?:\/\/|mailto:)/i
 
 export function parseInline(s: string): Inline[] {
   const out: Inline[] = []
-  const re = /\*\*(.+?)\*\*|__(.+?)__|\*(.+?)\*|_(.+?)_|\[([^\]]+)\]\(([^)\s]+)\)/g
+  const re = /\*\*(.+?)\*\*|(?<![\p{L}\p{N}_])__(.+?)__(?![\p{L}\p{N}_])|\*(.+?)\*|(?<![\p{L}\p{N}_])_(.+?)_(?![\p{L}\p{N}_])|\[([^\]]+)\]\(([^)\s]+)\)/gu
   let last = 0
   for (const m of s.matchAll(re)) {
     if (m.index > last) out.push({ t: "text", text: s.slice(last, m.index) })
@@ -150,3 +157,21 @@ export const NOTE_TEMPLATES = {
   checklist: "- [ ] ",
 } as const
 export type NoteTemplate = keyof typeof NOTE_TEMPLATES
+
+type Text = { title: string; body: string }
+const titleOf = (t: { title: string }) => t.title.trim() || null
+
+/**
+ * What to do with an edit of an existing note. `base`: the version (updatedAt) it started from; `sent`: earlier texts
+ * of the same edit that may have arrived already. "copy": the note changed or was deleted meanwhile, so both texts are kept.
+ */
+export function syncOutcome(
+  cur: { title: string | null; body: string; updatedAt: Date; deletedAt: Date | null } | undefined,
+  edit: Text & { base: string | null; sent?: Text[] },
+): "none" | "save" | "copy" {
+  const title = titleOf(edit)
+  if (cur && cur.title === title && cur.body === edit.body) return "none"
+  const ours = cur && ((!!edit.base && cur.updatedAt.getTime() === Date.parse(edit.base)) || edit.sent?.some((s) => titleOf(s) === cur.title && s.body === cur.body))
+  if (cur && !cur.deletedAt && ours) return "save"
+  return title || edit.body.trim() ? "copy" : "none"
+}

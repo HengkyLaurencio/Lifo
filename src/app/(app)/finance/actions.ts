@@ -1,14 +1,15 @@
 "use server"
 
-import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm"
-import { refresh } from "next/cache"
+import { and, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm"
+import { refresh } from "@/lib/refresh"
 import { z } from "zod"
 import { type Tx, withUser } from "@/db"
 import { budgets, categories, payees, transactionSplits, transactionTemplates, transactions, wallets } from "@/db/schema"
 import { addMonths, CATEGORY_ICONS, WALLET_TYPES } from "@/lib/finance"
 import { requireUnlocked } from "@/lib/session"
 import { firstIssue } from "@/lib/result"
-import { ownCategory, ownWallet, upsertPayee, withBudgetAlert } from "@/lib/finance-db"
+import { unseenRows } from "@/lib/statement"
+import { categoryInUse, ownCategory, ownWallet, upsertPayee, withBudgetAlert, withRepaymentCheck } from "@/lib/finance-db"
 
 type Result = { ok: true } | { ok: false; error: string; field?: string }
 
@@ -117,9 +118,8 @@ export async function createTransaction(input: TransactionInput, clientId?: stri
   return withUser(userId, async (tx) => {
     const bad = await checkRefs(tx, v.data)
     if (bad) return { ok: false, error: bad }
-    // shortcut: the budget alert looks at the first split part only; check every part if splits get common
     // split parts are saved inside `write`, so the alert measures the spending after them
-    await withBudgetAlert(tx, userId, v.data.row, async () => {
+    await withBudgetAlert(tx, userId, [{ ...v.data.row, splits: v.data.splits }], async () => {
       const [t] = await tx
         .insert(transactions)
         .values({ id, userId, ...v.data.row })
@@ -140,15 +140,17 @@ export async function updateTransaction(id: string, input: TransactionInput): Pr
   return withUser(userId, async (tx) => {
     const bad = await checkRefs(tx, v.data)
     if (bad) return { ok: false, error: bad }
-    const t = await withBudgetAlert(tx, userId, v.data.row, async () => {
-      const [r] = await tx
-        .update(transactions)
-        .set(v.data.row)
-        .where(and(eq(transactions.id, id), isNull(transactions.deletedAt)))
-        .returning({ id: transactions.id })
-      if (r) await saveExtras(tx, userId, r.id, v.data)
-      return r
-    })
+    const t = await withRepaymentCheck(tx, [id], () =>
+      withBudgetAlert(tx, userId, [{ ...v.data.row, splits: v.data.splits }], async () => {
+        const [r] = await tx
+          .update(transactions)
+          .set(v.data.row)
+          .where(and(eq(transactions.id, id), isNull(transactions.deletedAt)))
+          .returning({ id: transactions.id })
+        if (r) await saveExtras(tx, userId, r.id, v.data)
+        return r
+      }),
+    )
     if (!t) return { ok: false, error: "Transaction not found" }
     refresh()
     return { ok: true }
@@ -168,11 +170,13 @@ export async function bulkSetTransactionsDeleted(list: string[], deleted: boolea
   const v = ids.safeParse(list)
   if (!v.success) return firstIssue(v.error)
   const done = await withUser(userId, (tx) =>
-    tx
-      .update(transactions)
-      .set({ deletedAt: deleted ? new Date() : null })
-      .where(and(inArray(transactions.id, v.data), deleted ? isNull(transactions.deletedAt) : isNotNull(transactions.deletedAt)))
-      .returning({ id: transactions.id }),
+    withRepaymentCheck(tx, v.data, () =>
+      tx
+        .update(transactions)
+        .set({ deletedAt: deleted ? new Date() : null })
+        .where(and(inArray(transactions.id, v.data), deleted ? isNull(transactions.deletedAt) : isNotNull(transactions.deletedAt)))
+        .returning({ id: transactions.id }),
+    ),
   )
   if (!done.length) return { ok: false, error: "Transaction not found" }
   refresh()
@@ -187,18 +191,52 @@ export async function bulkSetCategory(list: string[], categoryId: string): Promi
   return withUser(userId, async (tx) => {
     const kind = await ownCategory(tx, categoryId)
     if (!kind) return { ok: false, error: "Category not found" }
+    const where = and(
+      inArray(transactions.id, v.data),
+      eq(transactions.type, kind),
+      isNull(transactions.deletedAt),
+      sql`not exists (select 1 from transaction_splits s where s.transaction_id = "transactions"."id")`,
+    )
+    const rows = await tx.select({ type: transactions.type, occurredOn: transactions.occurredOn }).from(transactions).where(where)
+    const done = await withBudgetAlert(tx, userId, rows.map((r) => ({ ...r, categoryId })), () =>
+      tx.update(transactions).set({ categoryId }).where(where).returning({ id: transactions.id }),
+    )
+    refresh()
+    return { ok: true, changed: done.length }
+  })
+}
+
+/** FN-25: move many to one account. Transfers stay: they have two accounts, and one of them may be a goal's. */
+export async function bulkSetAccount(list: string[], walletId: string): Promise<Result & { changed?: number }> {
+  const { userId } = await requireUnlocked()
+  const v = ids.safeParse(list)
+  if (!v.success || !z.uuid().safeParse(walletId).success) return { ok: false, error: "Select transactions and an account" }
+  return withUser(userId, async (tx) => {
+    if (!(await ownWallet(tx, walletId))) return { ok: false, error: "Account not found" }
     const done = await tx
       .update(transactions)
-      .set({ categoryId })
-      .where(
-        and(
-          inArray(transactions.id, v.data),
-          eq(transactions.type, kind),
-          isNull(transactions.deletedAt),
-          sql`not exists (select 1 from transaction_splits s where s.transaction_id = ${transactions.id})`,
-        ),
-      )
+      .set({ walletId })
+      .where(and(inArray(transactions.id, v.data), ne(transactions.type, "transfer"), isNull(transactions.deletedAt)))
       .returning({ id: transactions.id })
+    refresh()
+    return { ok: true, changed: done.length }
+  })
+}
+
+/** FN-25: move many to one date. */
+export async function bulkSetDate(list: string[], occurredOn: string): Promise<Result & { changed?: number }> {
+  const { userId } = await requireUnlocked()
+  const v = ids.safeParse(list)
+  if (!v.success || !z.iso.date().safeParse(occurredOn).success) return { ok: false, error: "Select transactions and a date" }
+  return withUser(userId, async (tx) => {
+    const where = and(inArray(transactions.id, v.data), isNull(transactions.deletedAt))
+    const rows = await tx.select({ id: transactions.id, type: transactions.type, categoryId: transactions.categoryId }).from(transactions).where(where)
+    const parts = await tx
+      .select({ transactionId: transactionSplits.transactionId, categoryId: transactionSplits.categoryId })
+      .from(transactionSplits)
+      .where(inArray(transactionSplits.transactionId, v.data))
+    const lines = rows.map((r) => ({ ...r, occurredOn, splits: parts.filter((p) => p.transactionId === r.id) }))
+    const done = await withBudgetAlert(tx, userId, lines, () => tx.update(transactions).set({ occurredOn }).where(where).returning({ id: transactions.id }))
     refresh()
     return { ok: true, changed: done.length }
   })
@@ -240,8 +278,26 @@ export async function deleteTemplate(id: string): Promise<Result> {
   return { ok: true }
 }
 
+/** FN-17: a new name; when another payee has it already, the two become one. */
+export async function renamePayee(id: string, name: string): Promise<Result> {
+  const { userId } = await requireUnlocked()
+  const v = z.object({ id: z.uuid(), name: z.string().trim().min(1, "Add a name").max(80, "At most 80 characters") }).safeParse({ id, name })
+  if (!v.success) return firstIssue(v.error)
+  return withUser(userId, async (tx) => {
+    const [other] = await tx.select({ id: payees.id }).from(payees).where(and(sql`lower(${payees.name}) = lower(${v.data.name})`, ne(payees.id, id)))
+    if (other) {
+      await tx.update(transactions).set({ payeeId: other.id }).where(eq(transactions.payeeId, id))
+      await tx.update(transactionTemplates).set({ payeeId: other.id }).where(eq(transactionTemplates.payeeId, id))
+      await tx.delete(payees).where(eq(payees.id, id))
+    } else await tx.update(payees).set({ name: v.data.name }).where(eq(payees.id, id))
+    refresh()
+    return { ok: true }
+  })
+}
+
 export async function deletePayee(id: string): Promise<Result> {
   const { userId } = await requireUnlocked()
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Payee not found" }
   await withUser(userId, (tx) => tx.delete(payees).where(eq(payees.id, id)))
   refresh()
   return { ok: true }
@@ -281,13 +337,7 @@ export async function deleteCategory(id: string): Promise<Result> {
     const [c] = await tx.select().from(categories).where(eq(categories.id, id))
     if (!c) return { ok: false, error: "Category not found" }
     if (c.isSystem) return { ok: false, error: "This category is built in" }
-    const [used] = await tx
-      .select({ id: transactions.id })
-      .from(transactions)
-      .where(eq(transactions.categoryId, id))
-      .union(tx.select({ id: budgets.id }).from(budgets).where(eq(budgets.categoryId, id)))
-      .limit(1)
-    if (used) return { ok: false, error: "This category is in use; archive it instead" }
+    if (await categoryInUse(tx, id)) return { ok: false, error: "This category is in use; archive it instead" }
     await tx.delete(categories).where(eq(categories.id, id))
     refresh()
     return { ok: true }
@@ -369,7 +419,7 @@ const importInput = z.object({
 
 /**
  * FN-12: transactions parsed from a bank statement CSV on the device. A row the account already has
- * (same date, type, amount and note) is skipped, so importing the same file twice adds nothing.
+ * (same date, type, amount and note) is skipped, so importing the same file twice adds nothing; equal rows are counted.
  */
 export async function importStatement(input: z.input<typeof importInput>): Promise<Result & { added?: number; duplicates?: number }> {
   const { userId } = await requireUnlocked()
@@ -385,26 +435,17 @@ export async function importStatement(input: z.input<typeof importInput>): Promi
       .select({ occurredOn: transactions.occurredOn, type: transactions.type, amount: transactions.amount, note: transactions.note })
       .from(transactions)
       .where(and(eq(transactions.walletId, walletId), isNull(transactions.deletedAt), sql`${transactions.occurredOn} between ${dates[0]} and ${dates.at(-1)}`))
-    const key = (r: { occurredOn: string; type: string; amount: number; note: string | null }) => `${r.occurredOn}|${r.type}|${r.amount}|${r.note ?? ""}`
-    const seen = new Set(existing.map(key))
-    const fresh = rows.filter((r) => {
-      const k = key({ ...r, note: r.note || null })
-      if (seen.has(k)) return false
-      seen.add(k)
-      return true
-    })
-    if (fresh.length)
-      await tx.insert(transactions).values(
-        fresh.map((r) => ({
-          userId,
-          walletId,
-          type: r.type,
-          amount: r.amount,
-          categoryId: r.type === "expense" ? expenseCategoryId : incomeCategoryId,
-          occurredOn: r.occurredOn,
-          note: r.note || null,
-        })),
-      )
+    const fresh = unseenRows(existing, rows)
+    const values = fresh.map((r) => ({
+      userId,
+      walletId,
+      type: r.type,
+      amount: r.amount,
+      categoryId: r.type === "expense" ? expenseCategoryId : incomeCategoryId,
+      occurredOn: r.occurredOn,
+      note: r.note || null,
+    }))
+    if (values.length) await withBudgetAlert(tx, userId, values, () => tx.insert(transactions).values(values))
     refresh()
     return { ok: true, added: fresh.length, duplicates: rows.length - fresh.length }
   })

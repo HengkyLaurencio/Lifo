@@ -22,11 +22,11 @@ export class GeminiError extends Error {
   }
 }
 
-async function call(apiKey: string, path: string, init?: RequestInit) {
+async function call(apiKey: string, path: string, init?: RequestInit, timeoutMs = 60_000) {
   const res = await fetch(`${BASE}${path}`, {
     ...init,
     headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-    signal: AbortSignal.timeout(60_000),
+    signal: AbortSignal.timeout(timeoutMs),
   }).catch((e: unknown) => {
     throw new GeminiError("other", e instanceof Error ? e.message : "Network error")
   })
@@ -46,7 +46,7 @@ export async function testKey(apiKey: string) {
 
 export async function generate(
   apiKey: string,
-  req: { system: string; contents: Content[]; tools?: FunctionDeclaration[]; json?: boolean },
+  req: { system: string; contents: Content[]; tools?: FunctionDeclaration[]; json?: boolean; timeoutMs?: number },
 ): Promise<Content> {
   const body = {
     systemInstruction: { parts: [{ text: req.system }] },
@@ -55,7 +55,7 @@ export async function generate(
     // Gemini 3+ thinks at length by default; short app commands don't need it and it can run past the timeout
     generationConfig: { thinkingConfig: { thinkingLevel: "LOW" }, ...(req.json ? { responseMimeType: "application/json" } : {}) },
   }
-  const r = (await call(apiKey, `/models/${encodeURIComponent(MODEL)}:generateContent`, { method: "POST", body: JSON.stringify(body) })) as {
+  const r = (await call(apiKey, `/models/${encodeURIComponent(MODEL)}:generateContent`, { method: "POST", body: JSON.stringify(body) }, req.timeoutMs)) as {
     candidates?: { content?: Content }[]
   }
   return r.candidates?.[0]?.content ?? { role: "model", parts: [{ text: "" }] }

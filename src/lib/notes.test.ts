@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest"
-import { displayTitle, excerpt, HL_START, HL_STOP, parseInline, parseMarkdown, prefixLines, splitHighlights, toggleTask, toTsQuery, wrapSelection } from "./notes"
+import { BODY_START, displayTitle, excerpt, HL_START, imageMarkdown, HL_STOP, parseInline, parseMarkdown, prefixLines, splitHighlights, toggleTask, toTsQuery, wrapSelection, syncOutcome } from "./notes"
 
 describe("titles and excerpts", () => {
+  it("are the same from the part of the body that lists load (PRF-03)", () => {
+    const link = "- [x] **eggs** and [milk](https://shop.example/a/long/path?with=a-query-string-that-is-long)\n"
+    for (const body of [link.repeat(500), `${imageMarkdown("x".repeat(36))}\n\n`.repeat(10) + "word ".repeat(5000), "One line without a break ".repeat(4000), "short"])
+      for (const title of [null, "Shopping"]) {
+        const start = body.slice(0, BODY_START)
+        expect([displayTitle(title, start), excerpt(title, start)]).toEqual([displayTitle(title, body), excerpt(title, body)])
+      }
+  })
   it("uses the first body line when the title is empty", () => {
     expect(displayTitle(null, "\n**Groceries** for the week\n- eggs")).toBe("Groceries for the week")
     expect(displayTitle("  ", "")).toBe("Untitled")
@@ -101,5 +109,38 @@ describe("images (NT-11)", () => {
   })
   it("leaves images out of titles and excerpts", () => {
     expect(displayTitle(null, `![photo](/api/note-images/${id})\nWhiteboard`)).toBe("Whiteboard")
+  })
+})
+
+describe("syncOutcome (OFF-05): a note edited on two devices", () => {
+  const at = new Date("2026-12-08T10:00:00.123Z")
+  const cur = { title: "Ideas", body: "from the phone", updatedAt: at, deletedAt: null }
+  const edit = { title: "Ideas", body: "from the laptop", base: at.toISOString() }
+  it("saves over the version the edit started from", () => expect(syncOutcome(cur, edit)).toBe("save"))
+  it("keeps both when the note changed meanwhile", () => {
+    expect(syncOutcome(cur, { ...edit, base: "2026-12-08T09:00:00.000Z" })).toBe("copy")
+    expect(syncOutcome(cur, { ...edit, base: "" })).toBe("copy") // a draft from before versions were kept
+    expect(syncOutcome({ ...cur, deletedAt: at }, edit)).toBe("copy")
+  })
+  it("knows its own earlier text when that answer never arrived", () =>
+    expect(syncOutcome(cur, { ...edit, base: "2026-12-08T09:00:00.000Z", sent: [{ title: "Ideas ", body: "from the phone" }] })).toBe("save"))
+  it("has nothing to do for the same text, or an emptied note that changed", () => {
+    expect(syncOutcome(cur, { ...edit, body: "from the phone", base: "" })).toBe("none")
+    expect(syncOutcome(cur, { title: "", body: " ", base: "" })).toBe("none")
+  })
+})
+
+describe("underscores inside words (NOT-01)", () => {
+  it("are kept as written", () => {
+    expect(parseInline("run foo_bar_baz and __a__ or a__b__c")).toEqual([
+      { t: "text", text: "run foo_bar_baz and " },
+      { t: "b", text: "a" },
+      { t: "text", text: " or a__b__c" },
+    ])
+    expect(displayTitle(null, "foo_bar_baz.ts")).toBe("foo_bar_baz.ts")
+  })
+  it("still mark italics at word edges", () => {
+    expect(parseInline("(_foo_bar_)")).toEqual([{ t: "text", text: "(" }, { t: "i", text: "foo_bar" }, { t: "text", text: ")" }])
+    expect(displayTitle(null, "_an_ __old__ note")).toBe("an old note")
   })
 })

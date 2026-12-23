@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { canConfirm, cycleLabel, dueChip, monthlyCost, nextBillingDate, reminderDates, suggestSubscriptions } from "./subscriptions"
+import { anchorDay, canConfirm, cycleLabel, dueChip, monthlyCost, nextBillingDate, reminderDates, suggestSubscriptions, dueSoon } from "./subscriptions"
 
 describe("nextBillingDate", () => {
   it("moves one cycle from the billing date", () => {
@@ -81,4 +81,31 @@ describe("suggestSubscriptions (SB-10)", () => {
     ]
     expect(suggestSubscriptions(rows, ["spotify premium"], "2026-12-09")).toEqual([])
   })
+})
+
+describe("anchorDay (FIN-02)", () => {
+  it("keeps the 31st when an edit doesn't change the date", () => {
+    expect(anchorDay("2027-02-28", { date: "2027-02-28", day: 31 })).toBe(31)
+    expect(anchorDay("2028-02-29", { date: "2028-02-29", day: 30 })).toBe(30)
+  })
+  it("follows a new date, and ignores a day that doesn't fit the date", () => {
+    expect(anchorDay("2027-02-28")).toBe(28)
+    expect(anchorDay("2027-03-15", { date: "2027-02-28", day: 31 })).toBe(15)
+    expect(anchorDay("2027-03-15", { date: "2027-03-15", day: 9 })).toBe(15) // was weekly
+    expect(anchorDay("2027-03-15", { date: "2027-03-15", day: null })).toBe(15)
+  })
+})
+
+describe("dueSoon (FIN-16)", () => {
+  const bill = { id: "a", name: "Rent", kind: "expense", status: "active", amount: 100, nextBillingDate: "2026-12-30" }
+  it("lists active bills up to a week ahead, late ones first", () => {
+    const subs = [bill, { ...bill, id: "b", name: "Wifi", nextBillingDate: "2027-01-20" }, { ...bill, id: "c", name: "Later", nextBillingDate: "2026-12-31" }]
+    // Wifi still has an unpaid December bill
+    expect(dueSoon(subs, [{ subscriptionId: "b", dueDate: "2026-12-20" }], "2026-12-23").map((b) => [b.name, b.due])).toEqual([
+      ["Wifi", "2026-12-20"],
+      ["Rent", "2026-12-30"],
+    ])
+  })
+  it("leaves out income, transfers and paused bills", () =>
+    expect(dueSoon([{ ...bill, kind: "income" }, { ...bill, kind: "transfer" }, { ...bill, status: "paused" }], [], "2026-12-30")).toEqual([]))
 })

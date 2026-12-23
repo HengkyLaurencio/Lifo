@@ -1,8 +1,9 @@
 "use client"
 
 import { BellIcon, CalendarIcon, ChevronDownIcon, ClockIcon, FlagIcon, FolderIcon, PlusIcon, RepeatIcon, TagIcon, XIcon } from "lucide-react"
-import { useMemo, useRef, useState, useTransition } from "react"
+import { useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
+import { useActionTransition } from "@/components/use-action-transition"
 import { fieldError, hint } from "@/components/form"
 import { Button } from "@/components/ui/button"
 import {
@@ -80,7 +81,7 @@ export function TaskComposer({
   const [subtasks, setSubtasks] = useState<string[]>([])
   const [subtask, setSubtask] = useState("")
   const [error, setError] = useState<{ message: string; field?: string }>()
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const input = useRef<HTMLInputElement>(null)
   const mirror = useRef<HTMLDivElement>(null)
   const dateInput = useRef<HTMLInputElement>(null)
@@ -127,6 +128,7 @@ export function TaskComposer({
   }
 
   const save = () =>
+    pending || // held-down Ctrl+Enter would save again
     start(async () => {
       const title = p.title
       if (!title) return setError({ message: "Add a title", field: "title" })

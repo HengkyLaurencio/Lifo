@@ -8,7 +8,7 @@ Source of truth for the schema: `src/db/schema/*.ts` (Drizzle) and the migration
 
 Adjusted to use the standard Better Auth schema and the data isolation supported by Neon + Drizzle.
 
-- **Standard Better Auth tables:** `users`, `sessions`, `accounts` (Google OAuth data), `verifications` (temporary challenges), `passkeys`. Two new tables → 24 tables.
+- **Standard Better Auth tables:** `users`, `sessions`, `accounts` (Google OAuth data), `verifications` (temporary challenges), `passkeys`. Two new tables → 24 tables at the time (37 now, counted in `src/db/schema/`).
 - **Finance `accounts` → `wallets`.** The name `accounts` is used by Better Auth. Columns change with it: `transactions.wallet_id`, `transactions.to_wallet_id`, `subscriptions.wallet_id`. The UI still calls them "Accounts".
 - **`users`:** `full_name` → `name`, `avatar_url` → `image`, added `email_verified`; `google_sub` removed (replaced by a unique `accounts(provider_id = 'google', account_id = sub)`); `email` is `text` (Better Auth lowercases it). Added `pin_verified_at` (the PIN must be typed every 7 days) and `pin_reset_requested_at` (Forgot PIN flow).
 - **`sessions`:** standard Better Auth columns (`token`, `expires_at`, `ip_address`, `user_agent`); `token_hash`, `device_label`, `revoked_at` removed (a revoked session's row is deleted; the device label comes from `user_agent`). `last_unlocked_at` → `unlocked_at` + `last_seen_at` + `unlock_challenge`.

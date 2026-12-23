@@ -2,17 +2,18 @@
 
 import { CameraIcon, CheckIcon, MicIcon, SendIcon, SparklesIcon, Undo2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
-import { useEffect, useRef, useState, useTransition } from "react"
+import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { askAssistant, confirmAiAction, type ProposalCard, undoAiAction } from "@/app/(app)/assistant/actions"
+import { useActionTransition } from "@/components/use-action-transition"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { shrinkPhoto } from "@/lib/photo"
+import { CHAT_KEY } from "@/lib/offline"
 import { cn } from "@/lib/utils"
 
-/** sessionStorage key; LockGuard clears it when the app locks. */
-export const CHAT_KEY = "lifo:assistant"
 
-type Card = ProposalCard & { state: "open" | "done" | "dismissed" | "undone" }
+/** `note`: what Confirm couldn't finish. */
+type Card = ProposalCard & { state: "open" | "done" | "dismissed" | "undone"; note?: string }
 type Msg = { role: "user" | "model"; text: string; photo?: boolean; cards?: Card[]; error?: string; settings?: boolean }
 
 const SUGGESTIONS = ["What's due today?", "Lunch 25k with GoPay", "How much is left in my Food budget?", "Summarize my spending last week"]
@@ -32,7 +33,7 @@ export function AssistantChat({ initial = "", compact = false }: { initial?: str
   const [photo, setPhoto] = useState<string | null>(null)
   const [listening, setListening] = useState(false)
   const [mic, setMic] = useState(false)
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const end = useRef<HTMLDivElement>(null)
   const rec = useRef<Recognition | null>(null)
 
@@ -75,8 +76,8 @@ export function AssistantChat({ initial = "", compact = false }: { initial?: str
     })
   }
 
-  const setCard = (id: string, state: Card["state"]) =>
-    setMsgs((all) => all.map((m) => (m.cards?.some((c) => c.id === id) ? { ...m, cards: m.cards.map((c) => (c.id === id ? { ...c, state } : c)) } : m)))
+  const setCard = (id: string, state: Card["state"], note?: string) =>
+    setMsgs((all) => all.map((m) => (m.cards?.some((c) => c.id === id) ? { ...m, cards: m.cards.map((c) => (c.id === id ? { ...c, state, note } : c)) } : m)))
   const undo = (c: Card) =>
     start(async () => {
       const r = await undoAiAction(c.id)
@@ -88,7 +89,8 @@ export function AssistantChat({ initial = "", compact = false }: { initial?: str
     start(async () => {
       const r = await confirmAiAction(c.id)
       if (!r.ok) return void toast.error(r.error)
-      setCard(c.id, "done")
+      setCard(c.id, "done", r.partial)
+      if (r.partial) return void toast.error(r.partial, { duration: 10_000, action: { label: "Undo", onClick: () => undo(c) } })
       toast.success(c.summary, { duration: 5000, action: { label: "Undo", onClick: () => undo(c) } })
     })
 
@@ -154,6 +156,7 @@ export function AssistantChat({ initial = "", compact = false }: { initial?: str
                       ))}
                     </ul>
                   )}
+                  {c.note && <p className="text-[13px] leading-[18px] text-negative">{c.note}</p>}
                   <div className="flex items-center justify-end gap-2">
                     {c.state === "open" && (
                       <>
@@ -167,7 +170,7 @@ export function AssistantChat({ initial = "", compact = false }: { initial?: str
                     )}
                     {c.state === "done" && (
                       <>
-                        <span className="mr-auto text-[13px] font-semibold text-positive">Done</span>
+                        <span className="mr-auto text-[13px] font-semibold text-positive">{c.note ? "" : "Done"}</span>
                         <Button size="sm" variant="ghost" disabled={pending} onClick={() => undo(c)}>
                           <Undo2Icon /> Undo
                         </Button>
@@ -212,7 +215,12 @@ export function AssistantChat({ initial = "", compact = false }: { initial?: str
             onChange={async (e) => {
               const f = e.target.files?.[0]
               e.target.value = ""
-              if (f) setPhoto(await shrinkPhoto(f))
+              if (!f) return
+              try {
+                setPhoto(await shrinkPhoto(f))
+              } catch {
+                toast.error("This photo can't be read. Try another one.")
+              }
             }}
           />
         </label>

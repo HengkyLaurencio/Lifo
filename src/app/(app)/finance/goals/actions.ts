@@ -1,10 +1,11 @@
 "use server"
 
 import { and, eq, isNull } from "drizzle-orm"
-import { refresh } from "next/cache"
+import { refresh } from "@/lib/refresh"
 import { z } from "zod"
 import { withUser } from "@/db"
 import { goals, transactions } from "@/db/schema"
+import { goalAccountLocked } from "@/lib/finance"
 import { ownWallet } from "@/lib/finance-db"
 import { firstIssue } from "@/lib/result"
 import { requireUnlocked } from "@/lib/session"
@@ -28,6 +29,16 @@ export async function saveGoal(id: string | null, input: GoalInput): Promise<Res
   if (!v.success) return firstIssue(v.error)
   return withUser(userId, async (tx) => {
     if (!(await ownWallet(tx, v.data.walletId))) return { ok: false, error: "Account not found", field: "walletId" }
+    if (id) {
+      const [old] = await tx.select({ walletId: goals.walletId }).from(goals).where(eq(goals.id, id)).for("update")
+      const [moved] = await tx
+        .select({ id: transactions.id })
+        .from(transactions)
+        .where(and(eq(transactions.goalId, id), isNull(transactions.deletedAt)))
+        .limit(1)
+      if (old && goalAccountLocked(old.walletId, v.data.walletId, !!moved))
+        return { ok: false, error: "This goal already has savings in its account. Add a new goal for another account.", field: "walletId" }
+    }
     const [g] = id
       ? await tx.update(goals).set(v.data).where(eq(goals.id, id)).returning({ id: goals.id })
       : await tx.insert(goals).values({ userId, ...v.data }).returning({ id: goals.id })

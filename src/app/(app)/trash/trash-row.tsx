@@ -1,8 +1,9 @@
 "use client"
 
 import { RotateCcwIcon, Trash2Icon } from "lucide-react"
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { toast } from "sonner"
+import { useActionTransition } from "@/components/use-action-transition"
 import { Button } from "@/components/ui/button"
 import { setTransactionDeleted } from "../finance/actions"
 import { setNoteDeleted } from "../notes/actions"
@@ -14,7 +15,7 @@ const RESTORE = { task: setTaskDeleted, transaction: setTransactionDeleted, note
 /** AC-23: one item in Trash; "Delete forever" asks once more inline. */
 export function TrashItem({ kind, id, title, meta }: { kind: keyof typeof RESTORE; id: string; title: string; meta: string }) {
   const [sure, setSure] = useState(false)
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, done: string) =>
     start(async () => {
       const r = await fn()

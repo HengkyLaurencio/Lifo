@@ -1,8 +1,9 @@
 "use client"
 
 import { MoreHorizontalIcon, PlusIcon } from "lucide-react"
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { toast } from "sonner"
+import { useActionTransition } from "@/components/use-action-transition"
 import { CategoryIcon, ICONS } from "@/components/category-icon"
 import { Segmented } from "@/components/segmented"
 import { Button } from "@/components/ui/button"
@@ -79,7 +80,7 @@ function CategoryForm({ category, onDone }: { category?: CategoryOption; onDone:
     tone: category?.tone ?? ("brand" as Tone),
   })
   const [error, setError] = useState<string>()
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const set = (patch: Partial<typeof f>) => setF({ ...f, ...patch })
   return (
     <form

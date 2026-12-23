@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, getTableColumns, gte, isNotNull, isNull, lt, lte, or, type SQL, sql } from "drizzle-orm"
 import { CrosshairIcon, WalletIcon } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
@@ -11,7 +11,7 @@ import { daysOf, formatDuration, wallClock, weekOf } from "@/lib/agenda"
 import { occurrencesBetween } from "@/lib/agenda-db"
 import { addDays, formatDue, formatTime, timeIn, todayIn, zonedToUtc } from "@/lib/dates"
 import { budgetProgress, formatIDR, monthOf } from "@/lib/finance"
-import { goalSaved, spendingByCategory, walletsWithBalance } from "@/lib/finance-db"
+import { debtPaid, goalSaved, spendingByCategory, walletsWithBalance } from "@/lib/finance-db"
 import { eventsSummary, eventWhen } from "@/lib/day-arc"
 import { greeting, hourIn } from "@/lib/format"
 import { requireUnlocked } from "@/lib/session"
@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils"
 import { TaskRow } from "./todo/todo-client"
 import { ShowMore } from "./show-more"
 import { type TodayCard, TodayCards } from "./today-cards"
-import { type AttentionItem, GettingStarted, MoneyCard, NeedsAttention, TodayTaskAdd } from "./today-client"
+import { type AttentionItem, GettingStarted, MoneyCard, NeedsAttention, ScheduleCheck, TodayTaskAdd } from "./today-client"
 import { TodayScene } from "./today-scene"
 import { card, cardGrid, cardHead, cardMeta, cardTitle, onGround } from "./today-styles"
 import { setupProgress } from "@/lib/today-db"
@@ -41,7 +41,7 @@ const sum = (expr: ReturnType<typeof sql>) => sql<number>`coalesce(sum(${expr}),
 const linkCls = "tap relative text-sm leading-5 text-ink-muted hover:text-ink hover:underline"
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`
 
-type Line = { key: string; time: string; title: string; meta: string; href: string; tone: "brand" | "peach"; isNow?: boolean; done?: boolean }
+type Line = { key: string; time: string; title: string; meta: string; href: string; tone: "brand" | "peach"; isNow?: boolean; done?: boolean; taskId?: string }
 
 /** Read-only summary of every module (TY-01…17); writes happen in the source modules or through their actions. */
 export default async function TodayPage({ searchParams }: PageProps<"/">) {
@@ -71,18 +71,23 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
 
   // one transaction for the whole page: each extra one costs database round trips
   const d = await withUser(userId, async (tx) => {
-    const done = (from: string, to: string) =>
-      tx
-        .select({ n: count })
+    // both weeks in one query each
+    const lastWeek = async () => {
+      const lastStart = zonedToUtc(lastFrom, "00:00", tz)
+      const [t] = await tx
+        .select({
+          done: sql<number>`count(*) filter (where ${gte(tasks.completedAt, lastStart)})`.mapWith(Number),
+          donePrev: sql<number>`count(*) filter (where ${lt(tasks.completedAt, lastStart)})`.mapWith(Number),
+        })
         .from(tasks)
-        .where(and(isNull(tasks.deletedAt), isNull(tasks.parentTaskId), gte(tasks.completedAt, zonedToUtc(from, "00:00", tz)), lt(tasks.completedAt, zonedToUtc(to, "00:00", tz))))
-        .then((r) => r[0].n)
-    const spent = (from: string, to: string) =>
-      tx
-        .select({ n: sql<number>`coalesce(sum(${transactions.amount}), 0)`.mapWith(Number) })
+        .where(and(isNull(tasks.deletedAt), isNull(tasks.parentTaskId), gte(tasks.completedAt, zonedToUtc(prevFrom, "00:00", tz)), lt(tasks.completedAt, weekFrom)))
+      const spentIf = (when: SQL) => sql<number>`coalesce(sum(${transactions.amount}) filter (where ${when}), 0)`.mapWith(Number)
+      const [s] = await tx
+        .select({ spent: spentIf(gte(transactions.occurredOn, lastFrom)), spentPrev: spentIf(lt(transactions.occurredOn, lastFrom)) })
         .from(transactions)
-        .where(and(isNull(transactions.deletedAt), eq(transactions.type, "expense"), gte(transactions.occurredOn, from), lt(transactions.occurredOn, to)))
-        .then((r) => r[0].n)
+        .where(and(notDeleted, eq(transactions.type, "expense"), gte(transactions.occurredOn, prevFrom), lt(transactions.occurredOn, week)))
+      return { ...t, ...s }
+    }
     // open tasks up to a week ahead (overdue, today, coming up) and the ones checked off today
     // shortcut: capped at 300 rows; a backlog bigger than that leaves the farthest ones out of Coming up
     const taskRows = await tx
@@ -107,10 +112,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
     const timed = (t: (typeof taskRows)[number]) => t.dueDate === today && !!t.dueTime
     const cardRows = taskRows.filter((t) => !timed(t) && (t.status === "done" || (t.dueDate && t.dueDate <= today)))
     return {
-      lastWeek:
-        today !== week
-          ? null
-          : { done: await done(lastFrom, week), donePrev: await done(prevFrom, lastFrom), spent: await spent(lastFrom, week), spentPrev: await spent(prevFrom, lastFrom) },
+      lastWeek: today === week ? await lastWeek() : null,
       lists: await tx.select().from(taskLists).orderBy(desc(taskLists.isInbox), asc(taskLists.position)),
       taskRows,
       cardTasks: await withTaskDetails(tx, cardRows),
@@ -143,13 +145,15 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
       byCategory: await spendingByCategory(tx, month),
       budgets: await tx.select({ categoryId: budgets.categoryId, amount: budgets.amount }).from(budgets).where(eq(budgets.month, month)),
       occurrences: await occurrencesBetween(tx, weekFrom, occTo, tz),
-      subs: await tx.select().from(subscriptions).where(eq(subscriptions.status, "active")),
-      pending: await tx
-        .select({ subscriptionId: subscriptionCharges.subscriptionId, dueDate: subscriptionCharges.dueDate })
-        .from(subscriptionCharges)
-        .where(eq(subscriptionCharges.status, "pending")),
+      // with each bill's oldest unpaid charge
+      subs: await tx
+        .select({ ...getTableColumns(subscriptions), pending: sql<string | null>`min(${subscriptionCharges.dueDate})` })
+        .from(subscriptions)
+        .leftJoin(subscriptionCharges, and(eq(subscriptionCharges.subscriptionId, subscriptions.id), eq(subscriptionCharges.status, "pending")))
+        .where(eq(subscriptions.status, "active"))
+        .groupBy(subscriptions.id),
       debts: await tx
-        .select({ id: debts.id, person: debts.person, amount: debts.amount, direction: debts.direction, dueDate: debts.dueDate })
+        .select({ id: debts.id, person: debts.person, amount: debts.amount, paid: debtPaid, direction: debts.direction, dueDate: debts.dueDate })
         .from(debts)
         .where(and(isNull(debts.settledAt), isNotNull(debts.dueDate), lte(debts.dueDate, horizon)))
         .orderBy(asc(debts.dueDate)),
@@ -162,14 +166,18 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
     }
   })
 
+  // AC-17: the setting hides every amount here; the Money card has its own eye to show them
+  const idr = hideBalance ? () => "IDR ••••" : formatIDR
   const lists = d.lists.map((l) => ({ id: l.id, name: l.name, isInbox: l.isInbox, archived: !!l.archivedAt }))
   const openRows = d.taskRows.filter((t) => t.status === "open")
   const overdue = openRows.filter((t) => t.dueDate! < today || (t.dueDate === today && t.dueTime && t.dueTime.slice(0, 5) < nowTime.slice(0, 5)))
 
+  const openDebts = d.debts.map((x) => ({ ...x, left: Math.max(x.amount - x.paid, 0) }))
+
   // bills: active expenses due within 7 days or late, nearest first (TY-04, TY-16, TY-17)
   const due = d.subs
     .map((s) => {
-      const date = dueOf(s.nextBillingDate, d.pending.filter((c) => c.subscriptionId === s.id).map((c) => c.dueDate))
+      const date = dueOf(s.nextBillingDate, s.pending ? [s.pending] : [])
       return { ...s, date, chip: dueChip(date, today) }
     })
     .filter((s) => s.chip && s.kind === "expense")
@@ -205,19 +213,19 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
     })),
     ...due
       .filter((s) => s.chip!.tone === "danger")
-      .map((s) => ({ key: `bill:${s.id}:${s.date}`, kind: "bill" as const, id: s.id, title: `${s.name}, ${formatIDR(s.amount)}`, name: s.name, meta: `Due ${s.chip!.label.toLowerCase()}`.replace("Due overdue", "Overdue"), href: "/finance/subscriptions", due: s.date })),
+      .map((s) => ({ key: `bill:${s.id}:${s.date}`, kind: "bill" as const, id: s.id, title: `${s.name}, ${idr(s.amount)}`, name: s.name, meta: `Due ${s.chip!.label.toLowerCase()}`.replace("Due overdue", "Overdue"), href: "/finance/subscriptions", due: s.date })),
     ...d.budgets.flatMap((b) => {
       const c = d.byCategory.find((x) => x.categoryId === b.categoryId)
       return c && c.amount > b.amount
-        ? [{ key: `budget:${b.categoryId}:${month}`, kind: "budget" as const, id: b.categoryId, title: `${c.name} is over budget`, meta: `${formatIDR(c.amount - b.amount)} over`, href: "/finance/budgets" }]
+        ? [{ key: `budget:${b.categoryId}:${month}`, kind: "budget" as const, id: b.categoryId, title: `${c.name} is over budget`, meta: `${idr(c.amount - b.amount)} over`, href: "/finance/budgets" }]
         : []
     }),
-    ...d.debts.map((x) => ({
+    ...openDebts.map((x) => ({
       key: `debt:${x.id}:${x.dueDate}`,
       kind: "debt" as const,
       id: x.id,
       title: x.direction === "i_owe" ? `You owe ${x.person}` : `${x.person} owes you`,
-      meta: `${formatIDR(x.amount)} · ${formatDue(x.dueDate!, null, today)}`,
+      meta: `${idr(x.left)} · ${formatDue(x.dueDate!, null, today)}`,
       href: "/finance/debts",
     })),
   ]
@@ -229,7 +237,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
   const schedule: (Line & { sort: string })[] = [
     ...due
       .filter((s) => s.date === today)
-      .map((s) => ({ key: `bill:${s.id}`, sort: "00:00", time: "Bill", title: s.name, meta: formatIDR(s.amount), href: "/finance/subscriptions", tone: "peach" as const })),
+      .map((s) => ({ key: `bill:${s.id}`, sort: "00:00", time: "Bill", title: s.name, meta: idr(s.amount), href: "/finance/subscriptions", tone: "peach" as const })),
     ...todays.map((o) => {
       const s = wallClock(o.start, tz)
       return {
@@ -254,6 +262,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
         href: "/todo",
         tone: "brand" as const,
         done: t.status === "done",
+        taskId: t.id,
       })),
   ].sort((a, b) => a.sort.localeCompare(b.sort))
 
@@ -265,8 +274,8 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
         .filter((o) => wallClock(o.start, tz).date === date)
         .map((o) => ({ key: `${o.eventId}:${o.start.toISOString()}`, title: o.title, meta: o.allDay ? "All day" : formatTime(wallClock(o.start, tz).time), href: `/agenda?date=${date}` })),
       ...openRows.filter((t) => t.dueDate === date).map((t) => ({ key: `task:${t.id}`, title: t.title, meta: t.dueTime ? formatTime(t.dueTime) : "Task", href: "/todo?view=upcoming" })),
-      ...due.filter((s) => s.date === date).map((s) => ({ key: `bill:${s.id}`, title: s.name, meta: formatIDR(s.amount), href: "/finance/subscriptions" })),
-      ...d.debts.filter((x) => x.dueDate === date).map((x) => ({ key: `debt:${x.id}`, title: `${x.person} (debt)`, meta: formatIDR(x.amount), href: "/finance/debts" })),
+      ...due.filter((s) => s.date === date).map((s) => ({ key: `bill:${s.id}`, title: s.name, meta: idr(s.amount), href: "/finance/subscriptions" })),
+      ...openDebts.filter((x) => x.dueDate === date).map((x) => ({ key: `debt:${x.id}`, title: `${x.person} (debt)`, meta: idr(x.left), href: "/finance/debts" })),
     ].map((i) => ({ ...i, day }))
   })
 
@@ -274,9 +283,9 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
   const goalKind = weeklyGoalKind === "savings" && !d.savings ? "tasks" : weeklyGoalKind
   const goal =
     goalKind === "budget"
-      ? budgetGoal(budgeted, limit, name, formatIDR)
+      ? budgetGoal(budgeted, limit, name, idr)
       : goalKind === "savings" && d.savings
-        ? savingsGoal(d.savings.saved, d.savings.target, d.savings.name, name, formatIDR)
+        ? savingsGoal(d.savings.saved, d.savings.target, d.savings.name, name, idr)
         : weekGoal(d.weekTasks.done, d.weekTasks.total, name, weeklyTaskTarget)
   const goalLink = {
     tasks: { href: "/todo?view=upcoming", label: "View this week's tasks", bar: "Tasks done this week" },
@@ -467,7 +476,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
     ...(d.setup.done < d.setup.steps.length || sampleData
       ? [{ id: "start", label: "Getting started", span: 3 as const, dismissible: true, order: 0, node: <GettingStarted steps={d.setup.steps} sample={!!sampleData} /> }]
       : []),
-    ...(d.lastWeek ? [{ id: "weekly", label: "Last week", span: 3 as const, order: 7, node: <WeeklySummary {...d.lastWeek} /> }] : []),
+    ...(d.lastWeek ? [{ id: "weekly", label: "Last week", span: 3 as const, order: 7, node: <WeeklySummary idr={idr} {...d.lastWeek} /> }] : []),
   ]
 
   const date = fmt(today, { weekday: "long", month: "long", day: "numeric" })
@@ -542,21 +551,26 @@ function Timeline({ lines, label }: { lines: Line[]; label: string }) {
           key={ev.key}
           className="relative pb-4 last:pb-0 [&:not(:last-child)]:before:absolute [&:not(:last-child)]:before:top-[18px] [&:not(:last-child)]:before:bottom-0.5 [&:not(:last-child)]:before:left-[81px] [&:not(:last-child)]:before:w-0.5 [&:not(:last-child)]:before:rounded-full [&:not(:last-child)]:before:bg-line"
         >
-          <Link href={ev.href} className="grid grid-cols-[64px_12px_1fr] gap-x-3 rounded-sm" aria-label={`${ev.title}, ${ev.time}${ev.isNow ? ", happening now" : ""}`}>
+          <div className="relative grid grid-cols-[64px_12px_1fr] gap-x-3">
             <span className="text-[13px] leading-5 font-semibold text-ink-muted tabular-nums">{ev.time}</span>
-            <span
-              aria-hidden="true"
-              className={cn(
-                "mt-1 size-3 rounded-full border-[3px]",
-                ev.tone === "peach" ? "border-peach-ink" : "border-brand-ink",
-                ev.isNow && (ev.tone === "peach" ? "bg-peach-ink" : "bg-brand-ink"),
-              )}
-            />
-            <span className="min-w-0">
+            {ev.taskId ? (
+              <ScheduleCheck id={ev.taskId} title={ev.title} done={!!ev.done} />
+            ) : (
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "mt-1 size-3 rounded-full border-[3px]",
+                  ev.tone === "peach" ? "border-peach-ink" : "border-brand-ink",
+                  ev.isNow && (ev.tone === "peach" ? "bg-peach-ink" : "bg-brand-ink"),
+                )}
+              />
+            )}
+            {/* the whole line is the link; a task's checkbox sits above it */}
+            <Link href={ev.href} className="min-w-0 rounded-sm after:absolute after:inset-0" aria-label={`${ev.title}, ${ev.time}${ev.isNow ? ", happening now" : ""}`}>
               <span className={cn("block truncate text-[15px] leading-5 font-semibold", ev.done && "text-ink-muted line-through")}>{ev.title}</span>
               {ev.meta && <span className="block truncate text-[13px] leading-[18px] text-ink-muted">{ev.meta}</span>}
-            </span>
-          </Link>
+            </Link>
+          </div>
         </li>
       ))}
     </ul>
@@ -564,10 +578,10 @@ function Timeline({ lines, label }: { lines: Line[]; label: string }) {
 }
 
 /** TY-12: last week's finished tasks and spending, each against the week before. */
-function WeeklySummary({ done, donePrev, spent, spentPrev }: { done: number; donePrev: number; spent: number; spentPrev: number }) {
+function WeeklySummary({ idr, done, donePrev, spent, spentPrev }: { idr: (n: number) => string; done: number; donePrev: number; spent: number; spentPrev: number }) {
   const rows = [
     { label: "Tasks finished", value: String(done), change: weekChange(done, donePrev), good: (n: number) => n >= 0 },
-    { label: "Spent", value: formatIDR(spent), change: weekChange(spent, spentPrev), good: (n: number) => n <= 0 },
+    { label: "Spent", value: idr(spent), change: weekChange(spent, spentPrev), good: (n: number) => n <= 0 },
   ]
   return (
     <section aria-labelledby="weekly-title" className={card}>

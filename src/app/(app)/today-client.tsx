@@ -3,6 +3,7 @@
 import {
   ArrowRightIcon,
   CheckCircle2Icon,
+  CheckIcon,
   CircleIcon,
   EllipsisVerticalIcon,
   EyeIcon,
@@ -11,12 +12,14 @@ import {
   SkipForwardIcon,
 } from "lucide-react"
 import Link from "next/link"
-import { useState, useSyncExternalStore, useTransition } from "react"
+import { useOptimistic, useState, useSyncExternalStore } from "react"
 import { toast } from "sonner"
+import { undoAction, useActionTransition } from "@/components/use-action-transition"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { addDays } from "@/lib/dates"
 import { formatIDR } from "@/lib/finance"
+import { OFFLINE_SAVED, orQueue } from "@/lib/offline"
 import { cn } from "@/lib/utils"
 import { resolveCharge, undoCharge } from "./finance/subscriptions/actions"
 import { card, cardHead, cardMeta, cardTitle } from "./today-styles"
@@ -154,7 +157,7 @@ export function NeedsAttention({ items, today }: { items: AttentionItem[]; today
   const [changed, setDismissed] = useState<string[] | null>(null)
   const dismissed: string[] = changed ?? parseList(stored)
   const [all, setAll] = useState(false)
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const keep = (next: string[]) => {
     setDismissed(next)
     try {
@@ -171,13 +174,13 @@ export function NeedsAttention({ items, today }: { items: AttentionItem[]; today
     start(async () => {
       const r = await fn()
       if (!r.ok) return void toast.error(r.error ?? "Something went wrong")
-      toast(done, { duration: 5000, action: { label: "Undo", onClick: () => void undo() } })
+      toast(done, { duration: 5000, action: { label: "Undo", onClick: () => undoAction(undo) } })
     })
   const charge = (i: AttentionItem, paid: boolean) =>
     start(async () => {
       const r = await resolveCharge(i.id, i.due!, paid)
       if (!r.ok) return void toast.error(r.error)
-      toast(`${i.name} ${paid ? "paid" : "skipped"}`, { duration: 5000, action: r.chargeId ? { label: "Undo", onClick: () => void undoCharge(r.chargeId!) } : undefined })
+      toast(`${i.name} ${paid ? "paid" : "skipped"}`, { duration: 5000, action: r.chargeId ? { label: "Undo", onClick: () => undoAction(() => undoCharge(r.chargeId!)) } : undefined })
     })
 
   return (
@@ -259,9 +262,34 @@ export function NeedsAttention({ items, today }: { items: AttentionItem[]; today
 }
 
 /** TY-05: "Add a task for today" right on the Tasks card. */
+/** A timed task on the schedule's line: its dot is a checkbox (TDO-04). */
+export function ScheduleCheck({ id, title, done: saved }: { id: string; title: string; done: boolean }) {
+  const [done, setDone] = useOptimistic(saved)
+  const [, start] = useActionTransition()
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={done}
+      aria-label={`Done: ${title}`}
+      onClick={() =>
+        start(async () => {
+          setDone(!done)
+          const r = await setTaskDone(id, !done)
+          if (!r.ok) return void toast.error(r.error)
+          if (!done) toast("Task marked done", { duration: 5000, action: { label: "Undo", onClick: () => undoAction(() => setTaskDone(id, false)) } })
+        })
+      }
+      className="press relative z-10 -mx-1 grid size-5 place-items-center rounded-full border-2 border-line-strong bg-surface text-transparent after:absolute after:-inset-3 aria-checked:border-action aria-checked:bg-action aria-checked:text-on-action"
+    >
+      <CheckIcon className="size-3" strokeWidth={2.5} />
+    </button>
+  )
+}
+
 export function TodayTaskAdd() {
   const [text, setText] = useState("")
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   return (
     <form
       className="relative flex h-12 flex-none items-center"
@@ -270,10 +298,11 @@ export function TodayTaskAdd() {
         const t = text.trim()
         if (!t) return
         start(async () => {
-          const r = await quickAddTask(t, null, "today")
+          const r = await orQueue({ kind: "task", text: t, listId: null, day: "today" }, (id, at) => quickAddTask(t, null, "today", { id, at }))
           if (!r.ok) return void toast.error(r.error)
           setText("")
-          toast.success("Task added")
+          if (r.queued) toast(OFFLINE_SAVED)
+          else toast.success("Task added")
         })
       }}
     >
@@ -300,7 +329,7 @@ export function TodayTaskAdd() {
 
 /** TY-15: checklist for new users (gone when every step is done) and one-tap sample data. */
 export function GettingStarted({ steps, sample }: { steps: { id: string; label: string; href: string; done: boolean }[]; sample: boolean }) {
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const left = steps.filter((s) => !s.done).length
   const run = (fn: () => Promise<{ ok: boolean; error?: string; kept?: boolean }>, done: string) =>
     start(async () => {

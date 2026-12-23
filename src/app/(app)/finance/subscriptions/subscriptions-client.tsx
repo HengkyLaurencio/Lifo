@@ -1,8 +1,10 @@
 "use client"
 
 import { PlusIcon, Trash2Icon } from "lucide-react"
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { toast } from "sonner"
+import { useRowSheet } from "@/components/use-open-param"
+import { undoAction, useActionTransition } from "@/components/use-action-transition"
 import { Segmented } from "@/components/segmented"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
@@ -64,8 +66,10 @@ const REMIND = [
 
 /** SubscriptionList row (.hr-sub): initial logo, name, cycle + date, amount, due chip; Paid/Skip near the bill. */
 export function SubscriptionRow({ sub, choices, today }: { sub: SubView; choices: Choices; today: string }) {
-  const [open, setOpen] = useState(false)
-  const [pending, start] = useTransition()
+  const [sheet, setSheet] = useRowSheet(sub.id, true)
+  const open = !!sheet
+  const setOpen = (o: boolean) => setSheet(o || null)
+  const [pending, start] = useActionTransition()
   const muted = sub.status !== "active"
   const resolve = (paid: boolean) =>
     sub.confirmDue &&
@@ -74,7 +78,7 @@ export function SubscriptionRow({ sub, choices, today }: { sub: SubView; choices
       if (!r.ok) return void toast.error(r.error)
       toast(paid ? `${sub.name} ${DONE[sub.form.kind].toLowerCase()} · ${formatIDR(sub.amount)}` : `${sub.name} skipped`, {
         duration: 5000,
-        action: r.chargeId ? { label: "Undo", onClick: () => void undoCharge(r.chargeId!) } : undefined,
+        action: r.chargeId ? { label: "Undo", onClick: () => undoAction(() => undoCharge(r.chargeId!)) } : undefined,
       })
     })
   return (
@@ -158,7 +162,7 @@ function SubscriptionSheet({
   const [cancelling, setCancelling] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [endedOn, setEndedOn] = useState(today)
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const [mode, setMode] = useState<"view" | "edit">(sub ? "view" : "edit") // CX-07
   const viewing = !!sub && mode === "view"
   const set = (patch: Partial<SubForm>) => setF({ ...f, ...patch })

@@ -133,14 +133,15 @@ Open <http://localhost:3000>, sign in and choose a PIN. **Try with sample data**
 | `pnpm build`, `pnpm start` | Production build, then serve it |
 | `pnpm lint`, `pnpm typecheck` | ESLint and TypeScript |
 | `pnpm test` | Unit tests |
-| `pnpm test:db` | Tests against the database in `.env.local` |
+| `pnpm test:db` | Tests against the database in `.env.test.local` |
 | `pnpm e2e` | Playwright tests, desktop and mobile |
 | `pnpm db:generate`, `pnpm db:migrate` | Create and apply migrations |
 | `pnpm db:studio` | Browse the database |
 | `pnpm ext:build`, `pnpm ext:dev` | Build the new tab extension, or rebuild on every change |
 
 > [!WARNING]
-> `pnpm test:db` and `pnpm e2e` write test data to the database in `.env.local`. Point it at a development branch, never at production.
+> `pnpm test:db` and `pnpm e2e` write test data. They refuse to start until `.env.test.local` has the `DATABASE_URL` of a development branch, with the migrations applied. Never use production.
+> `pnpm e2e` starts its own server, so stop `pnpm dev` first.
 
 Before the first `pnpm e2e`, run `pnpm exec playwright install chromium`.
 

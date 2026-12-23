@@ -6,7 +6,7 @@ import { labels, notifications, taskLabels, taskLists, tasks } from "@/db/schema
 import { addDays, formatDue, todayIn, zonedToUtc } from "./dates"
 import { labelIds } from "./labels-db"
 import { parseQuickAdd } from "./quick-add"
-import { buildTaskRule, nextDue } from "./todo"
+import { buildTaskRule, copySubtasks, nextDue } from "./todo"
 
 type Task = typeof tasks.$inferSelect
 
@@ -40,27 +40,34 @@ export async function labelNames(tx: Tx) {
   return (await tx.select({ name: labels.name }).from(labels).orderBy(sql`lower(${labels.name})`)).map((l) => l.name)
 }
 
-/** TD-08: one pending reminder per task, rescheduled whenever the task changes. */
-export async function syncReminder(tx: Tx, t: Task, tz: string) {
-  await tx
-    .delete(notifications)
-    .where(and(eq(notifications.sourceType, "tasks"), eq(notifications.sourceId, t.id), isNull(notifications.sentAt)))
-  if (t.status !== "open" || t.deletedAt || !t.dueDate || !t.dueTime || t.reminderMinutes == null) return
-  const at = new Date(zonedToUtc(t.dueDate, t.dueTime, tz).getTime() - t.reminderMinutes * 60_000)
-  if (at.getTime() <= Date.now()) return
-  await tx
-    .insert(notifications)
-    .values({
+/** TD-08: one pending reminder per task, rescheduled whenever the task changes. Two statements for any number of tasks. */
+export async function syncReminders(tx: Tx, changed: Task[], tz: string) {
+  if (!changed.length) return
+  await tx.delete(notifications).where(
+    and(
+      eq(notifications.sourceType, "tasks"),
+      inArray(notifications.sourceId, changed.map((t) => t.id)),
+      isNull(notifications.sentAt),
+    ),
+  )
+  const rows = changed.flatMap((t) => {
+    if (t.status !== "open" || t.deletedAt || !t.dueDate || !t.dueTime || t.reminderMinutes == null) return []
+    const at = new Date(zonedToUtc(t.dueDate, t.dueTime, tz).getTime() - t.reminderMinutes * 60_000)
+    if (at.getTime() <= Date.now()) return []
+    return {
       userId: t.userId,
-      type: "task",
+      type: "task" as const,
       sourceType: "tasks",
       sourceId: t.id,
       title: t.title,
       body: `Due ${formatDue(t.dueDate, t.dueTime, todayIn(tz, at))}`,
       scheduledFor: at,
-    })
-    .onConflictDoNothing()
+    }
+  })
+  if (rows.length) await tx.insert(notifications).values(rows).onConflictDoNothing()
 }
+
+export const syncReminder = (tx: Tx, t: Task, tz: string) => syncReminders(tx, [t], tz)
 
 export async function nextPosition(tx: Tx, listId: string) {
   const [r] = await tx
@@ -147,12 +154,15 @@ export async function markTaskDone(tx: Tx, userId: string, tz: string, id: strin
       .where(eq(tasks.id, id))
       .returning()
     await syncReminder(tx, t, tz)
-    if (t.recurrenceRule && t.dueDate) {
+    const finished = done ? t.completedAt : before.completedAt
+    if (t.recurrenceRule && t.dueDate && finished) {
+      // from the day it was finished, so Undo finds the same date on a later day too
+      const dueDate = nextDue(t.recurrenceRule, t.dueDate, todayIn(tz, finished))
       const next = and(
         eq(tasks.listId, t.listId),
         eq(tasks.title, t.title),
         eq(tasks.recurrenceRule, t.recurrenceRule),
-        eq(tasks.dueDate, nextDue(t.recurrenceRule, t.dueDate)),
+        eq(tasks.dueDate, dueDate),
         eq(tasks.status, "open"),
         isNull(tasks.deletedAt),
       )
@@ -167,7 +177,7 @@ export async function markTaskDone(tx: Tx, userId: string, tz: string, id: strin
               eventId: t.eventId,
               title: t.title,
               notes: t.notes,
-              dueDate: nextDue(t.recurrenceRule, t.dueDate),
+              dueDate,
               dueTime: t.dueTime,
               priority: t.priority,
               reminderMinutes: t.reminderMinutes,
@@ -177,12 +187,19 @@ export async function markTaskDone(tx: Tx, userId: string, tz: string, id: strin
             .returning()
           const own = await tx.select({ labelId: taskLabels.labelId }).from(taskLabels).where(eq(taskLabels.taskId, t.id))
           if (own.length) await tx.insert(taskLabels).values(own.map((l) => ({ taskId: n.id, labelId: l.labelId })))
+          const subtasks = await tx
+            .select({ title: tasks.title, notes: tasks.notes, priority: tasks.priority })
+            .from(tasks)
+            .where(and(eq(tasks.parentTaskId, t.id), isNull(tasks.deletedAt)))
+            .orderBy(asc(tasks.position))
+          if (subtasks.length) await tx.insert(tasks).values(copySubtasks(subtasks, n))
           await syncReminder(tx, n, tz)
         }
-      } else if (before.completedAt) {
+      } else {
+        // its copied subtasks go with it (parent_task_id cascades)
         const gone = await tx
           .delete(tasks)
-          .where(and(next, gte(tasks.createdAt, before.completedAt)))
+          .where(and(next, gte(tasks.createdAt, finished)))
           .returning({ id: tasks.id })
         if (gone.length)
           await tx
@@ -194,3 +211,29 @@ export async function markTaskDone(tx: Tx, userId: string, tz: string, id: strin
   }
 }
 
+const idsOf = (rows: { id: string }[]) => rows.map((r) => r.id)
+
+/** TD-20: many tasks at once. Only repeating ones need their own steps (the next occurrence). Returns the ones that changed, so Undo leaves the rest alone (AI-5). */
+export async function markTasksDone(tx: Tx, userId: string, tz: string, ids: string[], done: boolean) {
+  const rows = await tx
+    .select({ id: tasks.id, status: tasks.status, repeats: sql<boolean>`${tasks.recurrenceRule} is not null and ${tasks.dueDate} is not null` })
+    .from(tasks)
+    .where(and(inArray(tasks.id, ids), isNull(tasks.deletedAt)))
+    .orderBy(asc(tasks.dueDate), asc(tasks.id))
+    .for("update")
+  const target = done ? "done" : "open"
+  const changed = rows.filter((r) => r.status !== target)
+  const plain = idsOf(changed.filter((r) => !r.repeats))
+  if (plain.length)
+    await syncReminders(
+      tx,
+      await tx
+        .update(tasks)
+        .set({ status: target, completedAt: done ? sql`now()` : null })
+        .where(inArray(tasks.id, plain))
+        .returning(),
+      tz,
+    )
+  for (const r of changed) if (r.repeats) await markTaskDone(tx, userId, tz, r.id, done)
+  return idsOf(changed)
+}

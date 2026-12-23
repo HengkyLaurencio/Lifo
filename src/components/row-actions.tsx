@@ -2,6 +2,7 @@
 
 import type { LucideIcon } from "lucide-react"
 import { useRef, useState } from "react"
+import { swipeOf } from "@/lib/swipe"
 import { cn } from "@/lib/utils"
 
 /**
@@ -10,17 +11,17 @@ import { cn } from "@/lib/utils"
  */
 export function useSwipe() {
   const [open, setOpen] = useState(false)
-  const x = useRef<number | null>(null)
+  const from = useRef<{ x: number; y: number } | null>(null)
   return {
     open,
     handlers: {
-      onTouchStart: (e: React.TouchEvent) => void (x.current = e.touches[0].clientX),
+      onTouchStart: (e: React.TouchEvent) => void (from.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }),
       onTouchEnd: (e: React.TouchEvent) => {
-        if (x.current == null) return
-        const dx = e.changedTouches[0].clientX - x.current
-        x.current = null
-        if (dx < -40) setOpen(true)
-        else if (dx > 40) setOpen(false)
+        if (!from.current) return
+        const { clientX, clientY } = e.changedTouches[0]
+        const swipe = swipeOf(clientX - from.current.x, clientY - from.current.y)
+        from.current = null
+        if (swipe) setOpen(swipe === "open")
       },
     },
   }

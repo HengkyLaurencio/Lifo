@@ -14,6 +14,16 @@ export function nextBillingDate(date: string, unit: CycleUnit, count: number, an
   return `${year}-${String(month).padStart(2, "0")}-${String(Math.min(anchorDay, last)).padStart(2, "0")}`
 }
 
+/**
+ * The day of month a monthly item repeats on. An edit that keeps the date keeps the day too:
+ * a bill for the 31st that is now due on Feb 28 goes back to the 31st in March.
+ */
+export function anchorDay(date: string, prev?: { date: string | null; day: number | null }) {
+  const [y, m, day] = date.split("-").map(Number)
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  return prev?.day && prev.date === date && Math.min(prev.day, last) === day ? prev.day : day
+}
+
 /** SB-03: cost per month of one subscription (yearly ÷ 12, weekly × 52 ÷ 12), unrounded. */
 export function monthlyCost(amount: number, unit: CycleUnit, count: number) {
   return (unit === "week" ? (amount * 52) / 12 : unit === "year" ? amount / 12 : amount) / count
@@ -82,4 +92,17 @@ export function suggestSubscriptions(rows: SpendRow[], subscriptionNames: string
     out.push({ name: latest.note!.trim(), amount: latest.amount, cycleUnit: unit, nextBillingDate: next, walletId: latest.walletId, categoryId: latest.categoryId, times: dates.length })
   }
   return out.sort((a, b) => b.nextBillingDate.localeCompare(a.nextBillingDate))
+}
+
+/** Active bills that can be paid now (a week ahead or late), the oldest first; an older pending charge comes before the next date. */
+export function dueSoon<T extends { id: string; kind: string; status: string; nextBillingDate: string }>(
+  subs: T[],
+  pending: { subscriptionId: string; dueDate: string }[],
+  today: string,
+) {
+  return subs
+    .filter((s) => s.status === "active" && s.kind === "expense")
+    .map((s) => ({ ...s, due: dueOf(s.nextBillingDate, pending.filter((c) => c.subscriptionId === s.id).map((c) => c.dueDate)) }))
+    .filter((s) => canConfirm(s.due, today))
+    .sort((a, b) => a.due.localeCompare(b.due))
 }

@@ -23,7 +23,7 @@ Finance is a main page (Today, Todo, Agenda, Notes, Finance), also reached from 
 
 | Section | Route | Contents |
 | --- | --- | --- |
-| Overview | `/finance` | Total balance, net worth, this month in/out, budget summary, bills due soon, goals summary |
+| Overview | `/finance` | Total balance; cards for this month in/out, net worth, budgets, bills due within 7 days and goals, each linking to its section; charts, recent transactions, accounts |
 | Transactions | `/finance/transactions` | History (list or calendar view), filters, search, bulk actions |
 | Budgets | `/finance/budgets` | Monthly budget per category |
 | Bills & Subscriptions | `/finance/subscriptions` | Recurring bills, recurring income and recurring transfers |
@@ -51,13 +51,13 @@ The old `/subscriptions` route redirects to `/finance/subscriptions`.
 | FN-08 | Transfers between accounts | One transfer transaction with source and destination accounts; not counted as spending | P1 |
 | FN-09 | Receipt photo | Attach 1 photo per transaction | P1 |
 | FN-10 | Monthly report | Summary of income, spending, difference, biggest categories; CSV export | P1 |
-| FN-11 | Budget alerts | Notification when a category reaches 80% and 100% | P1 |
-| FN-12 | Statement import | Import a bank statement CSV with column mapping | P2 |
+| FN-11 | Budget alerts | Notification when a category reaches 80% and 100%, whatever added the spending (form, split part, bill, import, debt repayment, bulk change) | P1 |
+| FN-12 | Statement import | Import a bank statement CSV with column mapping; rows the account already has are skipped, equal rows are counted | P2 |
 | FN-13 | Finance menu | Finance's sections in a side menu on desktop and a scrolling tab row on phones; month switcher + "New transaction" on the page (see Navigation). Replaces the section dropdown (v1.2) | P0 |
 | FN-14 | Calculator keypad | The amount field accepts `25000+12000`, `25k`, `1.5m`, `1.5jt`; the result is shown before saving | P1 |
 | FN-15 | Templates | Save a transaction as a template ("Lunch · 25,000 · Food · Cash"); one tap logs it with today's date | P1 |
 | FN-16 | Smart defaults | The form remembers the last account; the 5 most-used categories are on top | P1 |
-| FN-17 | Payees | Optional payee/merchant per transaction with autocomplete; picking a payee suggests its last category | P1 |
+| FN-17 | Payees | Optional payee/merchant per transaction with autocomplete; picking a payee suggests its last category. The Categories page lists them to rename (a name that exists merges the two) or delete | P1 |
 | FN-18 | Credit card accounts | Credit card type with statement day and due day; "Statement balance" and a reminder before the due day | P1 |
 | FN-19 | Calendar view | Month grid of Transactions with the daily total in/out; tap a day → that day's transactions | P1 |
 | FN-20 | Statistics per period | Report for week, month, year or a custom range: income vs spending, by category, by payee, by account | P1 |
@@ -65,7 +65,7 @@ The old `/subscriptions` route redirects to `/finance/subscriptions`.
 | FN-22 | Savings goals | Name, target amount, optional target date, linked account; progress from transfers/contributions to the goal | P1 |
 | FN-23 | Debts & loans | "I owe" / "Owed to me": person, amount, due date; partial or full repayments are transactions linked to the debt | P1 |
 | FN-24 | Split transaction | One transaction split across several categories (e.g. a supermarket receipt); budgets count each part | P2 |
-| FN-25 | Bulk actions | Select several transactions → change category, account or date, or delete (with Undo) | P2 |
+| FN-25 | Bulk actions | Select several transactions → change category (not split ones), account (not transfers) or date, or delete (with Undo) | P2 |
 | FN-26 | Receipt scan (AI) | From a receipt photo, the assistant fills amount, date and payee; the user reviews before saving (see 08 Assistant) | P2 |
 
 ### Bills & Subscriptions (recurring)
@@ -88,7 +88,7 @@ Every recurring money movement: bills (Spotify, Netflix, rent, internet), recurr
 ## Main flows
 
 1. + button (or "New transaction" in the Finance header) → Log transaction → type the amount (or pick a template) → pick a category (most used on top) → Save. Balance, budget and Today update immediately. Or type "25k kopi" in the universal input → preview Food · IDR 25,000 → `Enter` (CX-06).
-2. Tap a transaction, bill, goal, debt or account → read-only detail (CX-07) with its primary action (bill: Paid / Skip; goal: Add money; debt: Record payment), Edit and Delete. Row actions (CX-08): transaction Duplicate / Delete, bill Paid / Skip.
+2. Tap a transaction, bill, goal, debt or account → read-only detail (CX-07) with its primary action (bill: Paid / Skip; goal: Add money; debt: Record payment), Edit and Delete (goals and accounts: Archive). Goals and debts list their money movements there, an account links to its transactions. Row actions (CX-08): transaction Duplicate / Delete, bill Paid / Skip.
 3. Start of the month: banner "Set December budget" → copy from November → adjust as needed.
 4. A bill is confirmed (in the app or from the notification) → a transaction in its category is created in the chosen account.
 5. Salary arrives → "Received" on the recurring income → an income transaction; the next date moves one month.
@@ -100,13 +100,13 @@ Every recurring money movement: bills (Spotify, Netflix, rent, internet), recurr
 - Amounts are stored as whole rupiah integers (`bigint`), always positive; the direction comes from `type` (`income`, `expense`, `transfer`).
 - Expenses are shown with a − sign in the normal text color; red is only for an exceeded budget and negative balances.
 - Budgets are computed from `expense` transactions (or split parts) with the same category in the same calendar month; transfers are not counted.
-- A category that has been used cannot be deleted, only archived.
+- A category that has been used (by a transaction, split part, budget or recurring item) cannot be deleted, only archived.
 - An account balance may be negative (e.g. a credit card), shown in red.
-- Credit card: the statement balance = expenses − payments between the last two statement days; paying the card is a transfer from another account.
+- Credit card: the statement balance = expenses − payments between the last two statement days (the statement day closes its period); paying the card is a transfer from another account.
 - Recurring items: each date becomes one `subscription_charges` row with status `pending`, created when it enters the reminder window. The next date is computed from the charge date, not the confirmation date; a charge on the 31st falls on the last day of shorter months. A `pending` charge more than 3 days past is "Overdue" (red chip) and can still be confirmed. Paused or cancelled items are not in the total and create no new charges. A transaction from a charge is linked to it; deleting the transaction returns the charge to `pending`.
-- Goals: progress = sum of contributions (transfers linked to the goal) − withdrawals; reaching the target shows "Goal reached" but does not close the goal automatically.
-- Debts: remaining = amount − linked repayments; net worth subtracts open "I owe" debts and adds open "Owed to me" debts.
-- Split transaction: the parts must add up exactly to the transaction amount.
+- Goals: progress = sum of contributions (transfers linked to the goal) − withdrawals; reaching the target shows "Goal reached" but does not close the goal automatically. The account of a goal with contributions cannot be changed.
+- Debts: remaining = amount − linked repayments. A debt settles when it is fully repaid and reopens when a repayment is deleted or edited, or its amount changes, so that it no longer is; one marked settled by hand with money still open stays settled; net worth subtracts open "I owe" debts and adds open "Owed to me" debts.
+- Split transaction: the parts must add up exactly to the transaction amount. The category filter finds a transaction by any of its parts, and the CSV has one line per part.
 
 ## Acceptance criteria
 
@@ -115,7 +115,7 @@ Every recurring money movement: bills (Spotify, Netflix, rent, internet), recurr
 - [ ] Budget progress changes after a transaction is saved, without reloading.
 - [ ] The 6-month chart shows the same numbers as the report.
 - [ ] Every Finance section is reachable from the side menu on desktop and from the tab row on phones; the main nav stays the same on every page; `/subscriptions` redirects.
-- [ ] Finance has no entry in the main nav; it opens from the Money card on Today and from `Ctrl/⌘+K`.
+- [ ] Finance is in the main nav (top on desktop, bottom on phones), and also opens from the Money card on Today and from `Ctrl/⌘+K`.
 - [ ] The monthly total is correct for a mix of weekly, monthly and yearly cycles.
 - [ ] Confirming creates exactly one transaction and moves the date forward exactly one cycle.
 - [ ] Reminders 1 day before and on the day are sent for every active recurring item.
@@ -126,4 +126,4 @@ Every recurring money movement: bills (Spotify, Netflix, rent, internet), recurr
 
 ## Data
 
-Tables `wallets`, `categories`, `transactions`, `budgets`, `subscriptions`, `subscription_charges`, and planned `payees`, `transaction_splits`, `transaction_templates`, `goals`, `debts` (see the ERD).
+Tables `wallets`, `categories`, `transactions`, `budgets`, `subscriptions`, `subscription_charges`, `payees`, `transaction_splits`, `transaction_templates`, `goals` and `debts` (see the ERD).

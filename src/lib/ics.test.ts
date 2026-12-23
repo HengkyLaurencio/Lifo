@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { icsRange, isGoogleIcsUrl, parseIcs } from "./ics"
+import { icsRange, icsUntil, isGoogleIcsUrl, parseIcs } from "./ics"
 
 const FILE = [
   "BEGIN:VCALENDAR",
@@ -40,7 +40,7 @@ describe("AG-11 parseIcs", () => {
   const [a, b, c, ...rest] = parseIcs(FILE)
   it("reads events, skips ones without a UID, ignores alarms", () => {
     expect(rest).toEqual([])
-    expect(a).toMatchObject({ uid: "a@google.com", title: "Team sync, weekly", location: "Room 1", rrule: "FREQ=WEEKLY;BYDAY=WE", until: "2027-03-01" })
+    expect(a).toMatchObject({ uid: "a@google.com", title: "Team sync, weekly", location: "Room 1", rrule: "FREQ=WEEKLY;BYDAY=WE" })
     expect(a.exdates).toEqual([{ date: "2026-12-16", time: "10:00", tz: "Asia/Jakarta" }])
     expect(b.title).toBe("Holiday with a very long title that is folded")
     expect(c.cancelled).toBe(true)
@@ -50,6 +50,21 @@ describe("AG-11 parseIcs", () => {
     expect(icsRange(b, "Asia/Jakarta")).toEqual({ allDay: true, startsAt: new Date("2026-12-24T17:00:00Z"), endsAt: new Date("2026-12-25T17:00:00Z") })
     expect(icsRange(c, "Asia/Jakarta").endsAt).toEqual(new Date("2026-12-10T04:00:00Z"))
   })
+})
+
+describe("icsUntil (AGD-02): the last local date of a series", () => {
+  const jkt = "Asia/Jakarta"
+  const until = (start: string, end: string) => icsUntil(parseIcs(["BEGIN:VEVENT", "UID:x", `DTSTART${start}`, `RRULE:FREQ=DAILY;UNTIL=${end}`, "END:VEVENT"].join("\n"))[0], jkt)
+  it("keeps the last early-morning occurrence", () => {
+    // Mar 3, 5:00 in Jakarta is still Mar 2 in UTC
+    expect(until(";TZID=Asia/Jakarta:20270301T050000", "20270302T220000Z")).toBe("2027-03-03")
+  })
+  it("doesn't add an occurrence later on the last day", () => {
+    expect(until(";TZID=Asia/Jakarta:20270301T100000", "20270302T170000Z")).toBe("2027-03-02")
+    expect(until(";TZID=Asia/Jakarta:20270301T100000", "20270302T165959Z")).toBe("2027-03-02")
+  })
+  it("takes a plain date as it is", () => expect(until(";VALUE=DATE:20270301", "20270303")).toBe("2027-03-03"))
+  it("is null without an end", () => expect(icsUntil(parseIcs("BEGIN:VEVENT\nUID:x\nDTSTART:20270301T050000Z\nEND:VEVENT")[0], jkt)).toBeNull())
 })
 
 describe("isGoogleIcsUrl", () => {

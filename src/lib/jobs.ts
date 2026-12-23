@@ -1,13 +1,15 @@
 import { timingSafeEqual } from "node:crypto"
-import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm"
+import { and, asc, eq, getTableColumns, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm"
 import { sendNotification, type WebPushError } from "web-push"
 import { db, type Tx, withUser } from "@/db"
 import {
+  aiActions,
   budgets,
   calendars,
   debts,
   eventReminders,
   events,
+  links,
   notes,
   notifications,
   pushDevices,
@@ -20,14 +22,15 @@ import {
   users,
   userSettings,
 } from "@/db/schema"
+import { LINK_KINDS, type LinkKind } from "@/db/schema/links"
 import { syncEventReminders } from "./agenda-db"
 import { addDays, daysBetween, formatDue, timeIn, todayIn, zonedToUtc } from "./dates"
 import { formatIDR, nextDayOfMonth } from "./finance"
-import { walletsWithBalance } from "./finance-db"
+import { debtPaid, walletsWithBalance } from "./finance-db"
 import { syncIcsCalendar } from "./ics-sync"
 import { actionRef, pushActions } from "./notify-action"
 import { recordUsage } from "./usage"
-import { inQuietHours, notificationHref, quietEndsAt, stripMoney, summaryText } from "./notify"
+import { heldUntil, inQuietHours, notificationHref, quietEndsAt, reminderAt, stripMoney, summaryText } from "./notify"
 
 const DAY = 86_400_000
 /** A reminder this late is only kept in the notification center, not pushed. */
@@ -119,7 +122,7 @@ export async function runSend(now = new Date(), only?: string[]) {
             .where(and(inArray(notifications.id, ready.map((n) => n.id)), isNull(notifications.sentAt)))
             .returning()
         : []
-      const fresh = claimed.filter((n) => now.getTime() - n.scheduledFor.getTime() < STALE_MS)
+      const fresh = claimed.filter((n) => now.getTime() - heldUntil(n.scheduledFor, s.timezone, s.quietStart, s.quietEnd).getTime() < STALE_MS)
       const devices = fresh.length ? await tx.select().from(pushDevices) : []
       // AC-22: "Open notes" on an event reminder goes to the event's first note
       const eventIds = fresh.filter((n) => n.sourceType === "events" && n.sourceId).map((n) => n.sourceId!)
@@ -151,7 +154,7 @@ export async function runSend(now = new Date(), only?: string[]) {
       const payload = JSON.stringify({
         title: n.title,
         body: stripMoney(n.body),
-        url: notificationHref(n.sourceType),
+        url: notificationHref(n),
         tag: n.id,
         ...(ref ? { ref, actions: pushActions(n.sourceType, !!note) } : {}),
         ...(note ? { notesUrl: `/notes/${note.id}` } : {}),
@@ -240,7 +243,7 @@ export async function runBills(now = new Date(), only?: string[]) {
         .filter((x) => daysBetween(today, x.nextBillingDate) <= x.reminderDaysBefore)
         .map((x) => ({ userId: u.id, subscriptionId: x.id, dueDate: x.nextBillingDate, amount: x.amount }))
       if (rows.length) charges += (await tx.insert(subscriptionCharges).values(rows).onConflictDoNothing().returning({ id: subscriptionCharges.id })).length
-      await queueMoneyReminders(tx, u.id, today, tz)
+      await queueMoneyReminders(tx, u.id, today, tz, now)
       // AC-24: a bill still unpaid the day after it was due counts as missed (once: the job runs daily)
       const missed = await tx
         .select({ id: subscriptionCharges.id })
@@ -265,43 +268,71 @@ const CARD_DAYS_BEFORE = 3
 
 /**
  * FN-18/23: 8:00 AM reminders, 3 days before a credit card payment is due (when the card owes money)
- * and the day before a debt is due. One per due date: the unique index ignores repeats on later runs.
+ * and the day before a debt is due; one that was added later than that is reminded the next morning. One per due date.
  */
-async function queueMoneyReminders(tx: Tx, userId: string, today: string, tz: string) {
+async function queueMoneyReminders(tx: Tx, userId: string, today: string, tz: string, now: Date) {
   const rows: (typeof notifications.$inferInsert)[] = []
+  const had = await tx
+    .select({ id: notifications.sourceId, at: notifications.scheduledFor })
+    .from(notifications)
+    .where(and(inArray(notifications.sourceType, ["wallets", "debts"]), gte(notifications.scheduledFor, zonedToUtc(addDays(today, -CARD_DAYS_BEFORE), "00:00", tz))))
+  const plan = (id: string, due: string, daysBefore: number) => {
+    const from = zonedToUtc(addDays(due, -daysBefore), "00:00", tz)
+    return had.some((n) => n.id === id && n.at >= from) ? null : reminderAt(due, daysBefore, now, tz)
+  }
+  const dayWord = (due: string, day: string) => {
+    const when = formatDue(due, null, day)
+    return /^(Today|Tomorrow)$/.test(when) ? when.toLowerCase() : `on ${when}`
+  }
   for (const w of await walletsWithBalance(tx)) {
     if (w.type !== "credit" || !w.dueDay || w.archivedAt || w.balance >= 0) continue
     const due = nextDayOfMonth(today, w.dueDay)
     if (daysBetween(today, due) > CARD_DAYS_BEFORE) continue
-    const when = formatDue(due, null, today)
+    const r = plan(w.id, due, CARD_DAYS_BEFORE)
+    if (!r) continue
     rows.push({
       userId,
       type: "credit_card",
       sourceType: "wallets",
       sourceId: w.id,
       title: `${w.name} payment`,
-      body: `${formatIDR(-w.balance)} is due ${/^(Today|Tomorrow)$/.test(when) ? when.toLowerCase() : `on ${when}`}`,
-      scheduledFor: zonedToUtc(addDays(due, -CARD_DAYS_BEFORE), "08:00", tz),
+      body: `${formatIDR(-w.balance)} is due ${dayWord(due, r.day)}`,
+      scheduledFor: r.at,
     })
   }
-  const open = await tx.select().from(debts).where(and(isNull(debts.settledAt), isNotNull(debts.dueDate)))
+  const open = await tx.select({ ...getTableColumns(debts), paid: debtPaid }).from(debts).where(and(isNull(debts.settledAt), isNotNull(debts.dueDate)))
   for (const d of open) {
     const days = daysBetween(today, d.dueDate!)
     if (days > 1 || days < 0) continue
+    const r = plan(d.id, d.dueDate!, 1)
+    if (!r) continue
     rows.push({
       userId,
       type: "debt",
       sourceType: "debts",
       sourceId: d.id,
       title: d.direction === "i_owe" ? `Pay back ${d.person}` : `${d.person} owes you`,
-      body: `${formatIDR(d.amount)} is due ${d.dueDate === today ? "today" : "tomorrow"}`,
-      scheduledFor: zonedToUtc(addDays(d.dueDate!, -1), "08:00", tz),
+      body: `${formatIDR(Math.max(d.amount - d.paid, 0))} is due ${dayWord(d.dueDate!, r.day)}`,
+      scheduledFor: r.at,
     })
   }
   if (rows.length) await tx.insert(notifications).values(rows).onConflictDoNothing()
 }
 
-/** Daily: Trash older than 30 days, expired sessions, and accounts deleted 30+ days ago (AC-15). */
+const LINK_TABLES: Record<LinkKind, string> = { task: "tasks", event: "events", note: "notes", transaction: "transactions", subscription: "subscriptions", goal: "goals", debt: "debts", wallet: "wallets" }
+
+/** CX-09 links have no foreign keys, so the ones to deleted records go here. */
+const purgeLinks = (tx: Tx) =>
+  tx.delete(links).where(
+    or(
+      ...LINK_KINDS.flatMap((kind) => {
+        const gone = (id: typeof links.aId | typeof links.bId) => sql`not exists (select 1 from ${sql.identifier(LINK_TABLES[kind])} t where t.id = ${id})`
+        return [and(eq(links.aKind, kind), gone(links.aId)), and(eq(links.bKind, kind), gone(links.bId))]
+      }),
+    ),
+  )
+
+/** Daily: Trash older than 30 days, notifications and Assistant actions older than 90, links to deleted records, expired sessions, and accounts deleted 30+ days ago (AC-15). */
 export async function runPurge(now = new Date(), only?: string[]) {
   const cutoff = new Date(now.getTime() - 30 * DAY)
   for (const u of await activeUsers(only))
@@ -310,6 +341,10 @@ export async function runPurge(now = new Date(), only?: string[]) {
       await tx.delete(notes).where(lt(notes.deletedAt, cutoff))
       await tx.delete(transactions).where(lt(transactions.deletedAt, cutoff))
       await tx.delete(usageEvents).where(lt(usageEvents.occurredAt, new Date(now.getTime() - 396 * DAY))) // 13 months
+      const old = new Date(now.getTime() - 90 * DAY)
+      await tx.delete(notifications).where(lt(notifications.scheduledFor, old))
+      await tx.delete(aiActions).where(lt(aiActions.createdAt, old))
+      await purgeLinks(tx)
     })
   const gone = await db
     .select({ id: users.id })

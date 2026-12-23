@@ -1,10 +1,11 @@
 // Jobs on a throwaway user: types turned off are never sent, quiet hours hold pushes, bills create
 // pending charges, and purge removes a deleted account with all its data. `pnpm test:db`.
-import { eq } from "drizzle-orm"
+import { eq, inArray } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { sendNotification } from "web-push"
 import { db, withUser } from "@/db"
-import { categories, notifications, pushDevices, subscriptionCharges, subscriptions, transactions, users, userSettings, wallets } from "@/db/schema"
+import { categories, debts, links, notifications, pushDevices, subscriptionCharges, subscriptions, taskLists, tasks, transactions, users, userSettings, wallets } from "@/db/schema"
+import { dropMovedCharge } from "./subscriptions-db"
 import { purgeUser, runBills, runPurge, runSend } from "./jobs"
 
 vi.mock("web-push", () => ({ sendNotification: vi.fn() }))
@@ -88,6 +89,16 @@ describe("send job: next due time and retries", () => {
     expect((await runSend(night, [u])).nextDue).toBe(Date.parse("2026-12-08T23:00:00Z")) // 06:00 WIB
   })
 
+  it("pushes what quiet hours held, once they end (NTF-01)", async () => {
+    await clear()
+    send.mockReset()
+    await task(new Date(night.getTime() - 60_000))
+    await runSend(night, [u])
+    expect(send).not.toHaveBeenCalled()
+    await runSend(new Date("2026-12-08T23:00:30Z"), [u]) // 06:00 WIB
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
   it("retries a push that failed on every device for a temporary reason", async () => {
     await clear()
     failWith(503)
@@ -117,10 +128,69 @@ describe("bills job", () => {
     const c = await withUser(u, (tx) => tx.select().from(subscriptionCharges))
     expect(c.map((x) => [x.dueDate, x.status])).toEqual([["2026-12-09", "pending"]])
   })
+
+  it("reminds about what is left of a debt, once, also when it was added late (FIN-05, NTF-03)", async () => {
+    const remind = async () => (await rows()).filter((n) => n.type === "debt").map((n) => [n.body, n.scheduledFor.toISOString()])
+    await withUser(u, async (tx) => {
+      const [d] = await tx.insert(debts).values({ userId: u, direction: "i_owe", person: "Budi", amount: 100_000, dueDate: "2026-12-09" }).returning()
+      const [t] = await tx.select().from(transactions)
+      await tx.insert(transactions).values({ userId: u, walletId: t.walletId, categoryId: t.categoryId, type: "expense", amount: 40_000, occurredOn: "2026-12-08", debtId: d.id })
+    })
+    await runBills(noon, [u]) // 12:00 on Dec 8: 8:00 AM today has passed
+    expect(await remind()).toEqual([["IDR 60,000 is due today", "2026-12-09T01:00:00.000Z"]])
+    await runBills(new Date("2026-12-08T17:05:00Z"), [u])
+    expect(await remind()).toHaveLength(1)
+  })
+
+  it("reminds about a credit card's balance once, and not when it is paid off", async () => {
+    const [card, clear] = await withUser(u, (tx) =>
+      tx
+        .insert(wallets)
+        .values(["Visa", "Paid card"].map((name, i) => ({ userId: u, name, type: "credit" as const, openingBalance: i ? 0 : -750_000, dueDay: 10 })))
+        .returning(),
+    )
+    await runBills(noon, [u])
+    await runBills(noon, [u])
+    const r = (await rows()).filter((n) => n.sourceType === "wallets")
+    expect(r.map((n) => n.sourceId)).toEqual([card.id])
+    expect(r[0].body).toContain("IDR 750,000 is due")
+    await withUser(u, (tx) => tx.delete(wallets).where(inArray(wallets.id, [card.id, clear.id])))
+  })
+  it("moving the bill drops the unpaid charge on its old date, and only that one (FIN-06)", async () => {
+    const left = await withUser(u, async (tx) => {
+      const [s] = await tx.select().from(subscriptions)
+      await tx.insert(subscriptionCharges).values({ userId: u, subscriptionId: s.id, dueDate: "2026-11-09", amount: s.amount })
+      const [moved] = await tx.update(subscriptions).set({ nextBillingDate: "2026-12-20" }).where(eq(subscriptions.id, s.id)).returning()
+      await dropMovedCharge(tx, moved, "2026-12-09")
+      return tx.select().from(subscriptionCharges)
+    })
+    expect(left.map((x) => x.dueDate)).toEqual(["2026-11-09"])
+  })
 })
 
 describe("purge job", () => {
-  it("permanently deletes an account 30 days after deletion", async () => {
+  it("clears old notifications and links to deleted records (NTF-08)", async () => {
+    const left = await withUser(u, async (tx) => {
+      const [w] = await tx.select().from(wallets)
+      const [t] = await tx.select().from(transactions)
+      await tx.delete(notifications)
+      await tx.insert(notifications).values([91, 89].map((days) => ({ userId: u, type: "task" as const, title: `${days} days`, body: "", scheduledFor: new Date(noon.getTime() - days * 86_400_000) })))
+      await tx.insert(links).values([
+        { userId: u, aKind: "transaction", aId: t.id, bKind: "wallet", bId: w.id },
+        { userId: u, aKind: "task", aId: crypto.randomUUID(), bKind: "wallet", bId: w.id },
+      ])
+    }).then(async () => {
+      await runPurge(noon, [u])
+      return withUser(u, async (tx) => ({ n: await tx.select().from(notifications), l: await tx.select().from(links) }))
+    })
+    expect(left.n.map((n) => n.title)).toEqual(["89 days"])
+    expect(left.l.map((l) => l.aKind)).toEqual(["transaction"])
+  })
+  it("permanently deletes an account 30 days after deletion, tasks included", async () => {
+    await withUser(u, async (tx) => {
+      const [list] = await tx.insert(taskLists).values({ userId: u, name: "Inbox", isInbox: true, position: 0 }).returning()
+      await tx.insert(tasks).values({ userId: u, listId: list.id, title: "Call mom", position: 0 })
+    })
     await db.update(users).set({ deletedAt: new Date(noon.getTime() - 31 * 86_400_000) }).where(eq(users.id, u))
     expect(await runPurge(noon, [u])).toEqual({ users: 1 })
     expect(await db.select().from(users).where(eq(users.id, u))).toEqual([])

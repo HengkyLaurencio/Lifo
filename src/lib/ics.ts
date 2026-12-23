@@ -1,5 +1,5 @@
 // AG-11: a small iCalendar (RFC 5545) reader for one-way import of a Google Calendar secret address.
-import { addDays, zonedToUtc } from "./dates"
+import { addDays, timeIn, todayIn, zonedToUtc } from "./dates"
 
 /** A date (all-day when `time` is null) with the zone it was written in: "UTC", a TZID, or null (floating). */
 export type IcsTime = { date: string; time: string | null; tz: string | null }
@@ -12,7 +12,7 @@ export type IcsEvent = {
   end: IcsTime | null
   durationMs: number | null
   rrule: string | null
-  until: string | null
+  until: IcsTime | null
   exdates: IcsTime[]
   recurrenceId: IcsTime | null
   cancelled: boolean
@@ -87,7 +87,7 @@ export function parseIcs(text: string): IcsEvent[] {
         // UNTIL is kept apart (events.recurrence_until), the rest stays an RRULE for the rrule library
         const parts = value.split(";").filter(Boolean)
         const until = parts.find((p) => p.startsWith("UNTIL="))
-        cur.until = until ? (parseTime(until.slice(6), {})?.date ?? null) : null
+        cur.until = until ? parseTime(until.slice(6), {}) : null
         cur.rrule = parts.filter((p) => !p.startsWith("UNTIL=")).join(";")
         break
       }
@@ -141,4 +141,16 @@ export function isGoogleIcsUrl(raw: string) {
   } catch {
     return false
   }
+}
+
+/**
+ * AGD-02: the last date a series can occur on in the user's zone (events.recurrence_until keeps a date, not a time).
+ * A day the series ends on before the event's time of day doesn't count.
+ */
+export function icsUntil(e: Pick<IcsEvent, "start" | "until">, userTz: string) {
+  if (!e.until) return null
+  if (!e.until.time) return e.until.date
+  const end = icsToUtc(e.until, userTz)
+  const date = todayIn(userTz, end)
+  return timeIn(userTz, end) < timeIn(userTz, icsToUtc(e.start, userTz)) ? addDays(date, -1) : date
 }
