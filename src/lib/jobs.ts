@@ -355,10 +355,9 @@ export async function runPurge(now = new Date(), only?: string[]) {
   return { users: gone.length }
 }
 
-/** Permanently delete one user. Rows that RESTRICT lists, wallets or categories go first, then the cascade does the rest. */
+/** Permanently delete one user. Rows that RESTRICT wallets/categories go first, then the cascade does the rest. */
 export async function purgeUser(userId: string) {
   await withUser(userId, async (tx) => {
-    await tx.delete(tasks).where(sql`true`)
     await tx.delete(transactions).where(sql`true`)
     await tx.delete(subscriptions).where(sql`true`)
     await tx.delete(budgets).where(sql`true`)
