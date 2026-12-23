@@ -408,6 +408,7 @@ export function UsageSwitch({ enabled }: { enabled: boolean }) {
 /** Labels shared by Todo and Notes: rename or delete. */
 export function LabelManager({ labels }: { labels: { id: string; name: string; uses: number }[] }) {
   const [pending, start] = useActionTransition()
+  const [asking, setAsking] = useState<(typeof labels)[number] | null>(null)
   if (!labels.length) return <p className={hint}>No labels yet. Type #name when adding a task, or add one to a note.</p>
   return (
     <ul className="flex flex-col">
@@ -437,18 +438,40 @@ export function LabelManager({ labels }: { labels: { id: string; name: string; u
             size="icon"
             aria-label={`Delete label ${l.name}`}
             disabled={pending}
-            onClick={() =>
-              start(async () => {
-                const r = await deleteLabel(l.id)
-                if (r.ok) toast.success(`Label "${l.name}" deleted`)
-                else toast.error(r.error)
-              })
-            }
+            onClick={() => setAsking(l)}
           >
             <Trash2Icon />
           </Button>
         </li>
       ))}
+      {/* deleting takes the label off everything at once, and there is no Undo */}
+      <Dialog open={!!asking} onOpenChange={(o) => !o && setAsking(null)}>
+        <DialogContent className="flex flex-col gap-4">
+          <DialogTitle className="text-xl leading-7 font-bold">Delete the label &ldquo;{asking?.name}&rdquo;?</DialogTitle>
+          <DialogDescription className="text-sm text-ink-muted">
+            {asking?.uses ? `It comes off ${asking.uses === 1 ? "1 item" : `${asking.uses} items`}. The items themselves stay. ` : ""}This can&apos;t be undone.
+          </DialogDescription>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setAsking(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={pending}
+              onClick={() =>
+                start(async () => {
+                  const r = await deleteLabel(asking!.id)
+                  setAsking(null)
+                  if (r.ok) toast.success(`Label "${asking!.name}" deleted`)
+                  else toast.error(r.error)
+                })
+              }
+            >
+              Delete
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </ul>
   )
 }
