@@ -1,13 +1,13 @@
 "use server"
 
-import { and, eq, inArray, isNull, or } from "drizzle-orm"
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm"
 import { refresh } from "next/cache"
 import { z } from "zod"
 import { type Tx, withUser } from "@/db"
 import { debts, events, goals, LINK_KINDS, type LinkKind, links, notes, subscriptions, tasks, transactions, wallets } from "@/db/schema"
 import { todayIn } from "@/lib/dates"
 import { formatIDR } from "@/lib/finance"
-import { displayTitle } from "@/lib/notes"
+import { BODY_START, displayTitle } from "@/lib/notes"
 import { searchAll } from "@/lib/search"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
@@ -30,7 +30,7 @@ async function describe(tx: Tx, refs: Ref[], tz: string): Promise<Linked[]> {
     out.push({ kind: "task", id: t.id, title: t.title, meta: t.status === "done" ? "Task · done" : "Task", href: `/todo?list=${t.listId}` })
   for (const e of await some("event", (l) => tx.select({ id: events.id, title: events.title, startsAt: events.startsAt }).from(events).where(inArray(events.id, l))))
     out.push({ kind: "event", id: e.id, title: e.title, meta: "Event", href: `/agenda?date=${todayIn(tz, e.startsAt)}` })
-  for (const n of await some("note", (l) => tx.select({ id: notes.id, title: notes.title, body: notes.body }).from(notes).where(and(inArray(notes.id, l), isNull(notes.deletedAt)))))
+  for (const n of await some("note", (l) => tx.select({ id: notes.id, title: notes.title, body: sql<string>`left(${notes.body}, ${BODY_START})` }).from(notes).where(and(inArray(notes.id, l), isNull(notes.deletedAt)))))
     out.push({ kind: "note", id: n.id, title: displayTitle(n.title, n.body), meta: "Note", href: `/notes/${n.id}` })
   for (const t of await some("transaction", (l) => tx.select({ id: transactions.id, note: transactions.note, amount: transactions.amount, occurredOn: transactions.occurredOn }).from(transactions).where(and(inArray(transactions.id, l), isNull(transactions.deletedAt)))))
     out.push({ kind: "transaction", id: t.id, title: t.note || "Transaction", meta: `${formatIDR(t.amount)} · ${t.occurredOn}`, href: "/finance/transactions" })
