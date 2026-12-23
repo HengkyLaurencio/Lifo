@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { moveToTomorrow } from "@/app/(app)/todo/actions"
-import { useActionTransition } from "@/components/use-action-transition"
+import { undoAction, useActionTransition } from "@/components/use-action-transition"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
 import { FINANCE_NAV, NAV } from "./nav-items"
@@ -118,7 +118,7 @@ export function CommandPalette() {
           if (!r.ok) return void toast.error(r.error)
           const ids = r.ids ?? []
           toast(ids.length ? `${ids.length} moved to tomorrow` : "Nothing left for today", {
-            action: ids.length ? { label: "Undo", onClick: () => void moveToTomorrow(ids) } : undefined,
+            action: ids.length ? { label: "Undo", onClick: () => undoAction(() => moveToTomorrow(ids)) } : undefined,
           })
         }),
     },

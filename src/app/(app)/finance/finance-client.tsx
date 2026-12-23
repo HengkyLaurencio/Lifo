@@ -4,7 +4,7 @@ import { CameraIcon, CopyIcon, PlusIcon, SplitIcon, Trash2Icon, XIcon } from "lu
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useState } from "react"
 import { toast } from "sonner"
-import { useActionTransition } from "@/components/use-action-transition"
+import { undoAction, useActionTransition } from "@/components/use-action-transition"
 import { CategoryIcon } from "@/components/category-icon"
 import { Segmented } from "@/components/segmented"
 import { Button } from "@/components/ui/button"
@@ -314,7 +314,7 @@ export function TransactionSheet({
       const r = await setTransactionDeleted(tx.id, true)
       if (!r.ok) return setError({ message: r.error ?? "Couldn't delete" })
       onOpenChange(false)
-      toast("Transaction deleted", { duration: 5000, action: { label: "Undo", onClick: () => void setTransactionDeleted(tx.id, false) } })
+      toast("Transaction deleted", { duration: 5000, action: { label: "Undo", onClick: () => undoAction(() => setTransactionDeleted(tx.id, false)) } })
     })
 
   return (
@@ -621,7 +621,7 @@ export function TransactionRow({ tx, options, today }: { tx: TxView; options: Op
     run(
       () => setTransactionDeleted(tx.id, true),
       undefined,
-      () => toast("Transaction deleted", { duration: 5000, action: { label: "Undo", onClick: () => void setTransactionDeleted(tx.id, false) } }),
+      () => toast("Transaction deleted", { duration: 5000, action: { label: "Undo", onClick: () => undoAction(() => setTransactionDeleted(tx.id, false)) } }),
     )
   return (
     <li className={cn("group flex items-center gap-2 border-line [&+&]:border-t", fresh && "item-new")} {...swipe.handlers}>

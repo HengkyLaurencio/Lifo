@@ -3,7 +3,7 @@
 import { CheckSquareIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
-import { useActionTransition } from "@/components/use-action-transition"
+import { undoAction, useActionTransition } from "@/components/use-action-transition"
 import { select } from "@/components/form"
 import { Button } from "@/components/ui/button"
 import { formatDue } from "@/lib/dates"
@@ -28,7 +28,7 @@ export function TransactionList({ groups, options, today }: { groups: [string, T
       const r = await bulkSetTransactionsDeleted(ids, true)
       if (!r.ok) return void toast.error(r.error)
       done()
-      toast(`${ids.length} deleted`, { duration: 5000, action: { label: "Undo", onClick: () => void bulkSetTransactionsDeleted(ids, false) } })
+      toast(`${ids.length} deleted`, { duration: 5000, action: { label: "Undo", onClick: () => undoAction(() => bulkSetTransactionsDeleted(ids, false)) } })
     })
   const recategorize = () =>
     start(async () => {

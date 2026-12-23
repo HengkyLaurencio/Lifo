@@ -5,7 +5,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useOptimistic, useRef, useState } from "react"
 import { toast } from "sonner"
-import { useActionTransition } from "@/components/use-action-transition"
+import { undoAction, useActionTransition } from "@/components/use-action-transition"
 import { Segmented } from "@/components/segmented"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
@@ -125,7 +125,7 @@ export function TaskRow({
       if (!done)
         toast("Task marked done", {
           duration: 5000,
-          action: { label: "Undo", onClick: () => void setTaskDone(task.id, false) },
+          action: { label: "Undo", onClick: () => undoAction(() => setTaskDone(task.id, false)) },
         })
     })
 
@@ -137,7 +137,7 @@ export function TaskRow({
       if (!r.ok) return void toast.error(r.error)
       toast("Moved to tomorrow", {
         duration: 5000,
-        action: { label: "Undo", onClick: () => void bulkUpdateTasks({ ids: [task.id], op: { kind: "date", dueDate: old } }) },
+        action: { label: "Undo", onClick: () => undoAction(() => bulkUpdateTasks({ ids: [task.id], op: { kind: "date", dueDate: old } })) },
       })
     })
   const remove = () =>
@@ -146,7 +146,7 @@ export function TaskRow({
       if (!r.ok) return void toast.error(r.error)
       toast("Task moved to Trash", {
         duration: 5000,
-        action: { label: "Undo", onClick: () => void setTaskDeleted(task.id, false) },
+        action: { label: "Undo", onClick: () => undoAction(() => setTaskDeleted(task.id, false)) },
       })
     })
 
@@ -269,7 +269,7 @@ function TaskSheet({
       onOpenChange(false)
       toast("Task moved to Trash", {
         duration: 5000,
-        action: { label: "Undo", onClick: () => void setTaskDeleted(task.id, false) },
+        action: { label: "Undo", onClick: () => undoAction(() => setTaskDeleted(task.id, false)) },
       })
     })
 
@@ -774,7 +774,7 @@ export function MoveToTomorrowButton() {
           const ids = r.ids ?? []
           toast(`${ids.length} ${ids.length === 1 ? "task" : "tasks"} moved to tomorrow`, {
             duration: 5000,
-            action: ids.length ? { label: "Undo", onClick: () => void moveToTomorrow(ids) } : undefined,
+            action: ids.length ? { label: "Undo", onClick: () => undoAction(() => moveToTomorrow(ids)) } : undefined,
           })
         })
       }

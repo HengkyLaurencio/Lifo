@@ -2,7 +2,7 @@
 
 import { ArrowLeftIcon, BoldIcon, CalendarDaysIcon, ImageIcon, ItalicIcon, LinkIcon, ListChecksIcon, ListIcon, ListOrderedIcon, PinIcon, Trash2Icon } from "lucide-react"
 import Link from "next/link"
-import { useActionTransition } from "@/components/use-action-transition"
+import { undoAction, useActionTransition } from "@/components/use-action-transition"
 import { LinkedItems } from "@/components/linked-items"
 import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
@@ -177,7 +177,7 @@ export function NoteEditor({
       if (!r.ok) return void toast.error(r.error)
       localStorage.removeItem(draftKey(id))
       router.push("/notes")
-      toast("Note moved to Trash", { duration: 5000, action: { label: "Undo", onClick: () => void setNoteDeleted(id, false) } })
+      toast("Note moved to Trash", { duration: 5000, action: { label: "Undo", onClick: () => undoAction(() => setNoteDeleted(id, false)) } })
     })
 
   const tool = "size-11"

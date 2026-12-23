@@ -10,7 +10,7 @@ import { createTransaction, setTransactionDeleted } from "@/app/(app)/finance/ac
 import { TransactionSheet } from "@/app/(app)/finance/finance-client"
 import { quickAddTask, setTaskDeleted } from "@/app/(app)/todo/actions"
 import { type ComposerOptions, TaskComposer } from "@/app/(app)/todo/task-composer"
-import { useActionTransition } from "@/components/use-action-transition"
+import { undoAction, useActionTransition } from "@/components/use-action-transition"
 import { AssistantChat } from "@/components/assistant-chat"
 import { grabber, sheetTitle } from "@/components/form"
 import { Segmented } from "@/components/segmented"
@@ -197,7 +197,7 @@ export function QuickAdd({ variant }: { variant: "nav" | "bar" }) {
           done = { ...r, message: `Event added · ${eventWhen(d.date!, d.time!)}`, undo: async () => r.id && deleteEvent(r.id, "all", null) }
         }
         if (!done.ok) return void toast.error(done.error ?? "Something went wrong")
-        toast.success(done.message, { duration: 5000, action: { label: "Undo", onClick: () => void done.undo() } })
+        toast.success(done.message, { duration: 5000, action: { label: "Undo", onClick: () => undoAction(done.undo) } })
         saved(d.kind)
         close()
       } catch {

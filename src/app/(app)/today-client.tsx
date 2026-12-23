@@ -13,7 +13,7 @@ import {
 import Link from "next/link"
 import { useState, useSyncExternalStore } from "react"
 import { toast } from "sonner"
-import { useActionTransition } from "@/components/use-action-transition"
+import { undoAction, useActionTransition } from "@/components/use-action-transition"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { addDays } from "@/lib/dates"
@@ -173,13 +173,13 @@ export function NeedsAttention({ items, today }: { items: AttentionItem[]; today
     start(async () => {
       const r = await fn()
       if (!r.ok) return void toast.error(r.error ?? "Something went wrong")
-      toast(done, { duration: 5000, action: { label: "Undo", onClick: () => void undo() } })
+      toast(done, { duration: 5000, action: { label: "Undo", onClick: () => undoAction(undo) } })
     })
   const charge = (i: AttentionItem, paid: boolean) =>
     start(async () => {
       const r = await resolveCharge(i.id, i.due!, paid)
       if (!r.ok) return void toast.error(r.error)
-      toast(`${i.name} ${paid ? "paid" : "skipped"}`, { duration: 5000, action: r.chargeId ? { label: "Undo", onClick: () => void undoCharge(r.chargeId!) } : undefined })
+      toast(`${i.name} ${paid ? "paid" : "skipped"}`, { duration: 5000, action: r.chargeId ? { label: "Undo", onClick: () => undoAction(() => undoCharge(r.chargeId!)) } : undefined })
     })
 
   return (

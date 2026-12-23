@@ -3,7 +3,7 @@
 import { PlusIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
-import { useActionTransition } from "@/components/use-action-transition"
+import { undoAction, useActionTransition } from "@/components/use-action-transition"
 import { Segmented } from "@/components/segmented"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
@@ -75,7 +75,7 @@ export function SubscriptionRow({ sub, choices, today }: { sub: SubView; choices
       if (!r.ok) return void toast.error(r.error)
       toast(paid ? `${sub.name} ${DONE[sub.form.kind].toLowerCase()} · ${formatIDR(sub.amount)}` : `${sub.name} skipped`, {
         duration: 5000,
-        action: r.chargeId ? { label: "Undo", onClick: () => void undoCharge(r.chargeId!) } : undefined,
+        action: r.chargeId ? { label: "Undo", onClick: () => undoAction(() => undoCharge(r.chargeId!)) } : undefined,
       })
     })
   return (

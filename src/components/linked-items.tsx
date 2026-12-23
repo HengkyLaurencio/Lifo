@@ -4,7 +4,7 @@ import { LinkIcon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
-import { useActionTransition } from "@/components/use-action-transition"
+import { undoAction, useActionTransition } from "@/components/use-action-transition"
 import { fieldLabel } from "@/components/form"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
@@ -35,7 +35,7 @@ export function LinkedItems({ kind, id }: { kind: LinkKind; id: string }) {
       await load()
       toast("Link removed", {
         duration: 5000,
-        action: { label: "Undo", onClick: () => void linkItems(self, o).then(load) },
+        action: { label: "Undo", onClick: () => undoAction(() => linkItems(self, o).then(load)) },
       })
     })
 
