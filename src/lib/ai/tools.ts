@@ -7,7 +7,7 @@ import { bulkSetTransactionsDeleted, createTransaction, setBudget } from "@/app/
 import { saveGoal } from "@/app/(app)/finance/goals/actions"
 import { deleteSubscription, saveSubscription } from "@/app/(app)/finance/subscriptions/actions"
 import { saveNote, setNoteDeleted } from "@/app/(app)/notes/actions"
-import { createTask, setTaskDeleted, setTaskDone, updateTask } from "@/app/(app)/todo/actions"
+import { createTask, setTaskDeleted, updateTask } from "@/app/(app)/todo/actions"
 import { type Tx, withUser } from "@/db"
 import type { AiAffected } from "@/db/schema"
 import { budgets, calendars, categories, debts, goals, notes, subscriptions, taskLists, tasks, transactions, wallets } from "@/db/schema"
@@ -17,7 +17,8 @@ import { addDays, zonedToUtc } from "../dates"
 import { formatIDR, monthOf } from "../finance"
 import { debtPaid, periodTotals, spendingBetween, spentInCategory, transactionRows, walletsWithBalance } from "../finance-db"
 import { requireUnlocked } from "../session"
-import { withTaskDetails } from "../todo-db"
+import { getSettings } from "../settings"
+import { markTaskDone, withTaskDetails } from "../todo-db"
 import type { FunctionDeclaration } from "./gemini"
 
 // AI-02/03: thin wrappers over existing queries and server actions. Read tools return data; write tools
@@ -42,6 +43,37 @@ export async function names(tx: Tx) {
 }
 
 export class ToolError extends Error {}
+/** A write over several items that stopped part-way: `done` is saved, the rest is not. */
+export class PartialError extends Error {
+  constructor(
+    readonly done: AiAffected,
+    readonly total: number,
+    readonly reason: string,
+  ) {
+    super(reason)
+  }
+}
+/** One item at a time, for server actions that each have their own transaction. */
+async function each<T>(items: T[], fn: (x: T) => Promise<AiAffected[number]>) {
+  const done: AiAffected = []
+  for (const x of items) {
+    try {
+      done.push(await fn(x))
+    } catch (e) {
+      if (!done.length) throw e
+      throw new PartialError(done, items.length, e instanceof ToolError ? e.message : "Something went wrong")
+    }
+  }
+  return done
+}
+/** All tasks or none, in one transaction. */
+async function markTasks(list: string[], done: boolean) {
+  const { userId } = await requireUnlocked()
+  const { timezone } = await getSettings(userId)
+  await withUser(userId, async (tx) => {
+    for (const id of list) fail(await markTaskDone(tx, userId, timezone, id, done))
+  })
+}
 const pick = <T extends { name: string }>(rows: T[], name: string | undefined, what: string) => {
   const n = name?.trim().toLowerCase()
   const options = `Options: ${rows.map((r) => r.name).join(", ") || "none"}`
@@ -55,6 +87,8 @@ const fail = (r: { ok: boolean; error?: string }) => {
   if (!r.ok) throw new ToolError(r.error ?? "That didn't work")
 }
 const idr = (n: number) => formatIDR(n)
+/** The ids in the order the card lists them, so "the first 2" means the same there. */
+const idsOf = (rows: { id: string }[]) => rows.map((r) => r.id)
 const date = z.iso.date()
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM (24h)")
 const amount = z.number().int().positive().max(1e15)
@@ -288,22 +322,23 @@ export const TOOLS: Record<string, Tool> = {
       return {
         summary: `Move ${rows.length} task${rows.length > 1 ? "s" : ""} to ${a.dueDate ?? "no date"}`,
         lines: rows.map((t) => `${t.title}: ${t.dueDate ?? "no date"} → ${a.dueDate ?? "no date"}`),
-        input: a,
+        input: { ...a, taskIds: idsOf(rows) },
       }
     },
     execute: async (input: { taskIds: string[]; dueDate: string | null }) => {
-      const out: AiAffected = []
       const { userId } = await requireUnlocked()
-      for (const id of input.taskIds) {
+      return each(input.taskIds, async (id) => {
         const f = await withUser(userId, (tx) => taskForm(tx, id))
         const next = input.dueDate ? f : { ...f, dueTime: null, reminderMinutes: null, recurrenceRule: null }
         fail(await updateTask(id, { ...next, dueDate: input.dueDate }))
-        out.push({ table: "tasks", id, before: f })
-      }
-      return out
+        return { table: "tasks", id, before: f }
+      })
     },
     undo: async (a) => {
-      for (const x of a) fail(await updateTask(x.id, x.before as Parameters<typeof updateTask>[1]))
+      await each(a, async (x) => {
+        fail(await updateTask(x.id, x.before as Parameters<typeof updateTask>[1]))
+        return x
+      })
     },
   },
   complete_tasks: {
@@ -315,12 +350,10 @@ export const TOOLS: Record<string, Tool> = {
       return { summary: `Complete ${rows.length} task${rows.length > 1 ? "s" : ""}`, lines: rows.map((t) => t.title), input: a }
     },
     execute: async (input: { taskIds: string[] }) => {
-      for (const id of input.taskIds) fail(await setTaskDone(id, true))
+      await markTasks(input.taskIds, true)
       return input.taskIds.map((id) => ({ table: "tasks", id }))
     },
-    undo: async (a) => {
-      for (const x of a) fail(await setTaskDone(x.id, false))
-    },
+    undo: async (a) => markTasks(idsOf(a), false),
   },
   delete_tasks: {
     kind: "write",
@@ -328,14 +361,18 @@ export const TOOLS: Record<string, Tool> = {
     args: z.object({ taskIds: ids }),
     propose: async (tx, a: { taskIds: string[] }) => {
       const rows = await taskTitles(tx, a.taskIds)
-      return { summary: `Delete ${rows.length} task${rows.length > 1 ? "s" : ""}`, lines: rows.map((t) => t.title), input: a }
+      return { summary: `Delete ${rows.length} task${rows.length > 1 ? "s" : ""}`, lines: rows.map((t) => t.title), input: { taskIds: idsOf(rows) } }
     },
-    execute: async (input: { taskIds: string[] }) => {
-      for (const id of input.taskIds) fail(await setTaskDeleted(id, true))
-      return input.taskIds.map((id) => ({ table: "tasks", id }))
-    },
+    execute: async (input: { taskIds: string[] }) =>
+      each(input.taskIds, async (id) => {
+        fail(await setTaskDeleted(id, true))
+        return { table: "tasks", id }
+      }),
     undo: async (a) => {
-      for (const x of a) fail(await setTaskDeleted(x.id, false))
+      await each(a, async (x) => {
+        fail(await setTaskDeleted(x.id, false))
+        return x
+      })
     },
   },
   create_event: {
@@ -468,14 +505,18 @@ export const TOOLS: Record<string, Tool> = {
     propose: async (tx, a: { noteIds: string[] }) => {
       const rows = await tx.select({ id: notes.id, title: notes.title }).from(notes).where(and(inArray(notes.id, a.noteIds), isNull(notes.deletedAt)))
       if (rows.length !== a.noteIds.length) throw new ToolError("Some of those notes don't exist")
-      return { summary: `Delete ${rows.length} note${rows.length > 1 ? "s" : ""}`, lines: rows.map((r) => r.title || "Untitled"), input: a }
+      return { summary: `Delete ${rows.length} note${rows.length > 1 ? "s" : ""}`, lines: rows.map((r) => r.title || "Untitled"), input: { noteIds: idsOf(rows) } }
     },
-    execute: async (input: { noteIds: string[] }) => {
-      for (const id of input.noteIds) fail(await setNoteDeleted(id, true))
-      return input.noteIds.map((id) => ({ table: "notes", id }))
-    },
+    execute: async (input: { noteIds: string[] }) =>
+      each(input.noteIds, async (id) => {
+        fail(await setNoteDeleted(id, true))
+        return { table: "notes", id }
+      }),
     undo: async (a) => {
-      for (const x of a) fail(await setNoteDeleted(x.id, false))
+      await each(a, async (x) => {
+        fail(await setNoteDeleted(x.id, false))
+        return x
+      })
     },
   },
   create_recurring: {

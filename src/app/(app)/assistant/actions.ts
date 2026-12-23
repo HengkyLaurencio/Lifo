@@ -7,7 +7,7 @@ import { withUser } from "@/db"
 import { aiActions, aiUsage, type AiAffected, userAiKeys, userSettings } from "@/db/schema"
 import { decryptKey, encryptKey } from "@/lib/ai/crypto"
 import { type Content, GeminiError, generate, type Part, testKey } from "@/lib/ai/gemini"
-import { type Ctx, declarations, names, runTool, ToolError, TOOLS } from "@/lib/ai/tools"
+import { type Ctx, declarations, names, PartialError, runTool, ToolError, TOOLS } from "@/lib/ai/tools"
 import { todayIn, weekday } from "@/lib/dates"
 import { recordUsage } from "@/lib/usage"
 import { requireUnlocked } from "@/lib/session"
@@ -143,8 +143,8 @@ export async function askAssistant(input: z.input<typeof chatInput>): Promise<As
   }
 }
 
-/** AI-04: only the user's tap runs a proposal, once, before it expires. */
-export async function confirmAiAction(id: string): Promise<Result> {
+/** AI-04: only the user's tap runs a proposal, once, before it expires. `partial`: it stopped half-way; Undo covers the part that was done. */
+export async function confirmAiAction(id: string): Promise<Result & { partial?: string }> {
   const { userId } = await context()
   if (!z.uuid().safeParse(id).success) return { ok: false, error: "This proposal is gone" }
   // claim it first so a double tap can't run it twice
@@ -158,18 +158,25 @@ export async function confirmAiAction(id: string): Promise<Result> {
   if (!a) return { ok: false, error: "This proposal expired. Ask again." }
   const tool = TOOLS[a.tool]
   if (tool?.kind !== "write") return { ok: false, error: "Unknown action" }
+  let affected: AiAffected
+  let partial: string | undefined
   try {
-    const affected = await tool.execute(a.input as never)
-    await withUser(userId, async (tx) => {
-      await tx.update(aiActions).set({ affected }).where(eq(aiActions.id, id))
-      await recordUsage(tx, userId, "ai_confirmed", { tool: a.tool })
-    })
-    refresh()
-    return { ok: true }
+    affected = await tool.execute(a.input as never)
   } catch (e) {
-    await withUser(userId, (tx) => tx.update(aiActions).set({ status: "proposed", confirmedAt: null, expiresAt: new Date() }).where(eq(aiActions.id, id)))
-    return { ok: false, error: e instanceof ToolError ? e.message : "Couldn't do that. Nothing was changed." }
+    if (!(e instanceof PartialError)) {
+      await withUser(userId, (tx) => tx.update(aiActions).set({ status: "proposed", confirmedAt: null, expiresAt: new Date() }).where(eq(aiActions.id, id)))
+      return { ok: false, error: e instanceof ToolError ? `Nothing was changed: ${e.message}` : "Couldn't do that. Nothing was changed." }
+    }
+    affected = e.done
+    partial = `Only the first ${e.done.length} of ${e.total} were done, then it stopped: ${e.reason}. Undo takes back ${e.done.length > 1 ? `those ${e.done.length}` : "that one"}.`
   }
+  // outside the try: the write is saved, so a failure here must not be reported as "nothing was changed"
+  await withUser(userId, async (tx) => {
+    await tx.update(aiActions).set({ affected }).where(eq(aiActions.id, id))
+    await recordUsage(tx, userId, "ai_confirmed", { tool: a.tool })
+  })
+  refresh()
+  return { ok: true, ...(partial ? { partial } : {}) }
 }
 
 /** AI-05 */
@@ -189,7 +196,13 @@ export async function undoAiAction(id: string): Promise<Result> {
   try {
     await tool.undo(a.affected as AiAffected, a.input as never)
   } catch (e) {
-    await withUser(userId, (tx) => tx.update(aiActions).set({ status: "confirmed", undoneAt: null }).where(eq(aiActions.id, id)))
+    const undone = e instanceof PartialError ? e.done.map((x) => x.id) : []
+    const affected = a.affected.filter((x) => !undone.includes(x.id))
+    await withUser(userId, (tx) => tx.update(aiActions).set({ status: "confirmed", undoneAt: null, affected }).where(eq(aiActions.id, id)))
+    if (e instanceof PartialError) {
+      refresh()
+      return { ok: false, error: `Took back ${e.done.length} of ${e.total}, then it stopped: ${e.reason}. Tap Undo again for the rest.` }
+    }
     return { ok: false, error: e instanceof ToolError ? e.message : "Couldn't undo" }
   }
   await withUser(userId, (tx) => recordUsage(tx, userId, "ai_undone", { tool: a.tool }))
