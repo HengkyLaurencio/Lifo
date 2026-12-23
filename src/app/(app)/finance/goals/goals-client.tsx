@@ -6,6 +6,8 @@ import { toast } from "sonner"
 import { useActionTransition } from "@/components/use-action-transition"
 import { fieldError, fieldLabel, grabber, select, sheetBody } from "@/components/form"
 import { Segmented } from "@/components/segmented"
+import { DetailAmount, DetailView } from "@/components/detail-view"
+import { LinkedItems } from "@/components/linked-items"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
@@ -15,6 +17,7 @@ import { formatIDR } from "@/lib/finance"
 import { cn } from "@/lib/utils"
 import { AmountInput } from "../finance-client"
 import { MoneyDialog } from "../money-dialog"
+import { type HistoryItem, ItemHistory } from "../parts"
 import { moveGoalMoney, saveGoal, setGoalArchived } from "./actions"
 import { Pop } from "@/components/pop"
 
@@ -29,6 +32,7 @@ export type GoalView = {
   tone: Tone
   saved: number
   archived: boolean
+  history: HistoryItem[]
 }
 
 export function NewGoalButton({ wallets }: { wallets: Wallet[] }) {
@@ -43,11 +47,17 @@ export function NewGoalButton({ wallets }: { wallets: Wallet[] }) {
   )
 }
 
-/** FN-22: progress bar, what is left, and per month needed to reach the date. */
+/** FN-22: progress bar, what is left, and per month needed to reach the date; opens its detail (CX-07). */
 export function GoalRow({ goal, wallets, today }: { goal: GoalView; wallets: Wallet[]; today: string }) {
-  const [editing, setEditing] = useState(false)
+  const [sheet, setSheet] = useState<"view" | "edit" | null>(null)
   const [moving, setMoving] = useState<"in" | "out" | null>(null)
-  const [, start] = useActionTransition()
+  const [pending, start] = useActionTransition()
+  const archive = () =>
+    start(async () => {
+      await setGoalArchived(goal.id, !goal.archived)
+      setSheet(null)
+      toast.success(goal.archived ? "Goal restored" : "Goal archived")
+    })
   const pct = Math.min(100, Math.round((Math.max(goal.saved, 0) / goal.targetAmount) * 100))
   const left = Math.max(goal.targetAmount - goal.saved, 0)
   const months = goal.targetDate ? Math.max(1, (Number(goal.targetDate.slice(0, 4)) - Number(today.slice(0, 4))) * 12 + Number(goal.targetDate.slice(5, 7)) - Number(today.slice(5, 7))) : null
@@ -56,13 +66,13 @@ export function GoalRow({ goal, wallets, today }: { goal: GoalView; wallets: Wal
   return (
     <li className={cn("flex flex-col gap-2 py-4 [&+&]:border-t [&+&]:border-line", goal.archived && "opacity-60")}>
       <div className="flex items-center gap-3">
-        <span className="min-w-0 flex-1">
+        <button type="button" onClick={() => setSheet("view")} className="min-w-0 flex-1 text-left">
           <span className="block truncate text-[15px] leading-[22px] font-semibold">{goal.name}</span>
           <span className="block text-[13px] leading-[18px] text-ink-muted">
             In {account}
             {goal.targetDate ? ` · by ${formatDue(goal.targetDate, null, today)}` : ""}
           </span>
-        </span>
+        </button>
         <span className="text-right">
           <span className="block text-[15px] font-bold tabular-nums"><Pop value={formatIDR(goal.saved)} /></span>
           <span className="block text-xs text-ink-muted tabular-nums">of {formatIDR(goal.targetAmount)}</span>
@@ -72,18 +82,9 @@ export function GoalRow({ goal, wallets, today }: { goal: GoalView; wallets: Wal
             <MoreHorizontalIcon />
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-44">
-            <DropdownMenuItem onClick={() => setEditing(true)}>Edit</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setSheet("edit")}>Edit</DropdownMenuItem>
             {!goal.archived && goal.saved > 0 && <DropdownMenuItem onClick={() => setMoving("out")}>Take money out</DropdownMenuItem>}
-            <DropdownMenuItem
-              onClick={() =>
-                start(async () => {
-                  await setGoalArchived(goal.id, !goal.archived)
-                  toast.success(goal.archived ? "Goal restored" : "Goal archived")
-                })
-              }
-            >
-              {goal.archived ? "Restore" : "Archive"}
-            </DropdownMenuItem>
+            <DropdownMenuItem onClick={archive}>{goal.archived ? "Restore" : "Archive"}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -107,7 +108,35 @@ export function GoalRow({ goal, wallets, today }: { goal: GoalView; wallets: Wal
           </Button>
         )}
       </div>
-      <GoalSheet key={String(editing)} open={editing} onOpenChange={setEditing} wallets={wallets} goal={goal} />
+      <GoalSheet
+        key={String(sheet)}
+        open={!!sheet}
+        onOpenChange={(o) => !o && setSheet(null)}
+        wallets={wallets}
+        goal={goal}
+        startIn={sheet ?? "view"}
+        rows={[
+          ["Target", formatIDR(goal.targetAmount)],
+          ["Progress", left === 0 ? "Goal reached" : `${pct}% · ${formatIDR(left)} to go`],
+          ["Saved in", account],
+          ["By", goal.targetDate && formatDue(goal.targetDate, null, today)],
+          ["Status", goal.archived && "Archived"],
+        ]}
+        today={today}
+        primary={
+          !goal.archived &&
+          goal.walletId && (
+            <Button type="button" variant="primary" disabled={!others.length} onClick={() => (setSheet(null), setMoving("in"))}>
+              Add money
+            </Button>
+          )
+        }
+        secondary={
+          <Button type="button" variant="ghost" disabled={pending} onClick={archive}>
+            {goal.archived ? "Restore" : "Archive"}
+          </Button>
+        }
+      />
       {moving && (
         <MoneyDialog
           open
@@ -127,14 +156,37 @@ export function GoalRow({ goal, wallets, today }: { goal: GoalView; wallets: Wal
   )
 }
 
-function GoalSheet({ open, onOpenChange, wallets, goal }: { open: boolean; onOpenChange: (o: boolean) => void; wallets: Wallet[]; goal?: GoalView }) {
-  const [f, setF] = useState({
+/** The form, and for an existing goal its read-only detail (`rows`, `primary` and `secondary` are for that view). */
+function GoalSheet({
+  open,
+  onOpenChange,
+  wallets,
+  goal,
+  startIn = "edit",
+  rows = [],
+  today = "",
+  primary,
+  secondary,
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  wallets: Wallet[]
+  goal?: GoalView
+  startIn?: "view" | "edit"
+  rows?: [string, React.ReactNode][]
+  today?: string
+  primary?: React.ReactNode
+  secondary?: React.ReactNode
+}) {
+  const saved = () => ({
     name: goal?.name ?? "",
     targetAmount: goal?.targetAmount ?? (null as number | null),
     targetDate: goal?.targetDate ?? "",
     walletId: goal?.walletId ?? wallets[0]?.id ?? "",
     tone: goal?.tone ?? ("brand" as Tone),
   })
+  const [f, setF] = useState(saved)
+  const [mode, setMode] = useState(startIn)
   const [error, setError] = useState<{ text?: string; field?: string }>({})
   const [pending, start] = useActionTransition()
   const set = (p: Partial<typeof f>) => (setF({ ...f, ...p }), setError({}))
@@ -143,8 +195,20 @@ function GoalSheet({ open, onOpenChange, wallets, goal }: { open: boolean; onOpe
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="bottom" className={sheetBody}>
         {grabber}
-        <SheetTitle className="text-xl leading-7 font-bold text-ink">{goal ? "Edit goal" : "New goal"}</SheetTitle>
+        <SheetTitle className="text-xl leading-7 font-bold text-ink">{!goal ? "New goal" : mode === "view" ? goal.name : "Edit goal"}</SheetTitle>
         <SheetDescription className="sr-only">Name, target amount, date and the account the savings sit in</SheetDescription>
+        {goal && mode === "view" ? (
+          <DetailView
+            hero={<DetailAmount>{formatIDR(goal.saved)}</DetailAmount>}
+            rows={rows}
+            primary={primary}
+            secondary={secondary}
+            onEdit={() => (setF(saved()), setMode("edit"))}
+          >
+            <ItemHistory title="Money in and out" items={goal.history} today={today} />
+            <LinkedItems kind="goal" id={goal.id} />
+          </DetailView>
+        ) : (
         <form
           className="flex flex-col gap-4"
           onSubmit={(e) => {
@@ -152,7 +216,8 @@ function GoalSheet({ open, onOpenChange, wallets, goal }: { open: boolean; onOpe
             start(async () => {
               const r = await saveGoal(goal?.id ?? null, { ...f, targetAmount: f.targetAmount ?? 0 })
               if (!r.ok) return setError({ text: r.error, field: r.field })
-              onOpenChange(false)
+              if (goal) setMode("view")
+              else onOpenChange(false)
               toast.success(goal ? "Goal saved" : "Goal added")
             })
           }}
@@ -187,10 +252,18 @@ function GoalSheet({ open, onOpenChange, wallets, goal }: { open: boolean; onOpe
           <p role="alert" className="min-h-4 text-xs text-negative">
             {error.field ? null : error.text}
           </p>
-          <Button type="submit" variant="primary" disabled={pending || !f.name.trim() || !f.targetAmount}>
-            Save
-          </Button>
+          <div className="flex gap-2">
+            {goal && (
+              <Button type="button" variant="ghost" disabled={pending} onClick={() => (setError({}), setMode("view"))}>
+                Cancel
+              </Button>
+            )}
+            <Button type="submit" variant="primary" className="flex-1" disabled={pending || !f.name.trim() || !f.targetAmount}>
+              Save
+            </Button>
+          </div>
         </form>
+        )}
       </SheetContent>
     </Sheet>
   )

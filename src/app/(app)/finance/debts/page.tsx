@@ -1,10 +1,10 @@
-import { asc, isNull, sql } from "drizzle-orm"
+import { and, asc, desc, isNotNull, isNull, sql } from "drizzle-orm"
 import { HandCoinsIcon } from "lucide-react"
 import type { Metadata } from "next"
 import { EmptyState } from "@/components/empty-state"
 import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { withUser } from "@/db"
-import { debts, wallets } from "@/db/schema"
+import { debts, transactions, wallets } from "@/db/schema"
 import { todayIn } from "@/lib/dates"
 import { formatIDR } from "@/lib/finance"
 import { debtPaid } from "@/lib/finance-db"
@@ -37,9 +37,18 @@ export default async function DebtsPage() {
       })
       .from(debts)
       .orderBy(sql`${debts.settledAt} is not null`, sql`${debts.dueDate} nulls last`, asc(debts.createdAt)),
+    repayments: await tx
+      .select({ id: transactions.id, debtId: transactions.debtId, date: transactions.occurredOn, amount: transactions.amount })
+      .from(transactions)
+      .where(and(isNotNull(transactions.debtId), isNull(transactions.deletedAt)))
+      .orderBy(desc(transactions.occurredOn), desc(transactions.createdAt)),
     wallets: await tx.select({ id: wallets.id, name: wallets.name }).from(wallets).where(isNull(wallets.archivedAt)).orderBy(asc(wallets.position)),
   }))
-  const views: DebtView[] = data.debts.map(({ settledAt, ...d }) => ({ ...d, settled: !!settledAt }))
+  const views: DebtView[] = data.debts.map(({ settledAt, ...d }) => ({
+    ...d,
+    settled: !!settledAt,
+    history: data.repayments.filter((r) => r.debtId === d.id).slice(0, 24).map(({ id, date, amount }) => ({ id, date, amount })),
+  }))
   const open = views.filter((d) => !d.settled)
   const left = (dir: DebtView["direction"]) => open.filter((d) => d.direction === dir).reduce((n, d) => n + Math.max(d.amount - d.paid, 0), 0)
   const sections = [

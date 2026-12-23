@@ -88,7 +88,7 @@ Every recurring money movement: bills (Spotify, Netflix, rent, internet), recurr
 ## Main flows
 
 1. + button (or "New transaction" in the Finance header) → Log transaction → type the amount (or pick a template) → pick a category (most used on top) → Save. Balance, budget and Today update immediately. Or type "25k kopi" in the universal input → preview Food · IDR 25,000 → `Enter` (CX-06).
-2. Tap a transaction, bill, goal, debt or account → read-only detail (CX-07) with its primary action (bill: Paid / Skip; goal: Add money; debt: Record payment), Edit and Delete. Row actions (CX-08): transaction Duplicate / Delete, bill Paid / Skip.
+2. Tap a transaction, bill, goal, debt or account → read-only detail (CX-07) with its primary action (bill: Paid / Skip; goal: Add money; debt: Record payment), Edit and Delete (goals and accounts: Archive). Goals and debts list their money movements there, an account links to its transactions. Row actions (CX-08): transaction Duplicate / Delete, bill Paid / Skip.
 3. Start of the month: banner "Set December budget" → copy from November → adjust as needed.
 4. A bill is confirmed (in the app or from the notification) → a transaction in its category is created in the chosen account.
 5. Salary arrives → "Received" on the recurring income → an income transaction; the next date moves one month.

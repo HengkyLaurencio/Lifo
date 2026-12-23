@@ -1,12 +1,15 @@
 "use client"
 
-import { MoreHorizontalIcon, PlusIcon } from "lucide-react"
+import { MoreHorizontalIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 import { useActionTransition } from "@/components/use-action-transition"
 import { fieldError, fieldLabel, grabber, select, sheetBody } from "@/components/form"
 import { Segmented } from "@/components/segmented"
+import { DetailAmount, DetailView } from "@/components/detail-view"
+import { LinkedItems } from "@/components/linked-items"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
@@ -16,6 +19,7 @@ import { dueChip } from "@/lib/subscriptions"
 import { cn } from "@/lib/utils"
 import { AmountInput } from "../finance-client"
 import { MoneyDialog } from "../money-dialog"
+import { type HistoryItem, ItemHistory } from "../parts"
 import { deleteDebt, recordRepayment, saveDebt, setDebtSettled } from "./actions"
 
 type Direction = "i_owe" | "owed_to_me"
@@ -29,6 +33,7 @@ export type DebtView = {
   note: string | null
   paid: number
   settled: boolean
+  history: HistoryItem[]
 }
 
 export function NewDebtButton() {
@@ -43,11 +48,12 @@ export function NewDebtButton() {
   )
 }
 
-/** FN-23: who, how much is left, due chip; record a repayment, settle, edit, delete. */
+/** FN-23: who, how much is left, due chip; opens its detail (CX-07); record a repayment, settle, edit, delete. */
 export function DebtRow({ debt, wallets, today }: { debt: DebtView; wallets: Wallet[]; today: string }) {
-  const [editing, setEditing] = useState(false)
+  const [sheet, setSheet] = useState<"view" | "edit" | null>(null)
   const [paying, setPaying] = useState(false)
-  const [, start] = useActionTransition()
+  const [deleting, setDeleting] = useState(false)
+  const [pending, start] = useActionTransition()
   const left = Math.max(debt.amount - debt.paid, 0)
   const chip = !debt.settled && debt.dueDate ? dueChip(debt.dueDate, today) : null
   const owe = debt.direction === "i_owe"
@@ -59,14 +65,14 @@ export function DebtRow({ debt, wallets, today }: { debt: DebtView; wallets: Wal
   return (
     <li className={cn("flex flex-col gap-2 py-3 [&+&]:border-t [&+&]:border-line", debt.settled && "opacity-60")}>
       <div className="flex items-center gap-3">
-        <span className="min-w-0 flex-1">
+        <button type="button" onClick={() => setSheet("view")} className="min-w-0 flex-1 text-left">
           <span className="block truncate text-[15px] leading-[22px] font-semibold">{debt.person}</span>
           <span className="block truncate text-[13px] leading-[18px] text-ink-muted">
             {debt.settled ? "Settled" : debt.paid ? `${formatIDR(debt.paid)} of ${formatIDR(debt.amount)} paid back` : formatIDR(debt.amount)}
             {!debt.settled && debt.dueDate ? ` · due ${formatDue(debt.dueDate, null, today)}` : ""}
             {debt.note ? ` · ${debt.note}` : ""}
           </span>
-        </span>
+        </button>
         <span className="flex flex-col items-end gap-1">
           <span className="text-[15px] font-bold tabular-nums">{formatIDR(left)}</span>
           {chip && (
@@ -85,11 +91,11 @@ export function DebtRow({ debt, wallets, today }: { debt: DebtView; wallets: Wal
             <MoreHorizontalIcon />
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-44">
-            <DropdownMenuItem onClick={() => setEditing(true)}>Edit</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setSheet("edit")}>Edit</DropdownMenuItem>
             <DropdownMenuItem onClick={() => act(() => setDebtSettled(debt.id, !debt.settled), debt.settled ? "Reopened" : "Marked as settled")}>
               {debt.settled ? "Reopen" : "Mark as settled"}
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => act(() => deleteDebt(debt.id), "Debt deleted")}>Delete</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setDeleting(true)}>Delete</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -100,7 +106,41 @@ export function DebtRow({ debt, wallets, today }: { debt: DebtView; wallets: Wal
           </Button>
         </div>
       )}
-      <DebtSheet key={String(editing)} open={editing} onOpenChange={setEditing} debt={debt} />
+      <DebtSheet
+        key={String(sheet)}
+        open={!!sheet}
+        onOpenChange={(o) => !o && setSheet(null)}
+        debt={debt}
+        startIn={sheet ?? "view"}
+        today={today}
+        primary={
+          !debt.settled &&
+          wallets.length > 0 && (
+            <Button type="button" variant="primary" onClick={() => (setSheet(null), setPaying(true))}>
+              Record payment
+            </Button>
+          )
+        }
+        secondary={
+          <Button type="button" variant="ghost" onClick={() => (setSheet(null), setDeleting(true))}>
+            <Trash2Icon /> Delete
+          </Button>
+        }
+      />
+      <Dialog open={deleting} onOpenChange={setDeleting}>
+        <DialogContent>
+          <DialogTitle className="text-xl leading-7 font-bold">Delete this debt?</DialogTitle>
+          <DialogDescription className="text-sm text-ink-muted">Repayments already logged stay in Finance. This can&apos;t be undone.</DialogDescription>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setDeleting(false)}>
+              Keep it
+            </Button>
+            <Button variant="destructive" disabled={pending} onClick={() => act(() => deleteDebt(debt.id), "Debt deleted")}>
+              Delete
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
       {paying && (
         <MoneyDialog
           open
@@ -120,14 +160,33 @@ export function DebtRow({ debt, wallets, today }: { debt: DebtView; wallets: Wal
   )
 }
 
-function DebtSheet({ open, onOpenChange, debt }: { open: boolean; onOpenChange: (o: boolean) => void; debt?: DebtView }) {
-  const [f, setF] = useState({
+/** The form, and for an existing debt its read-only detail (`primary` and `secondary` are that view's buttons). */
+function DebtSheet({
+  open,
+  onOpenChange,
+  debt,
+  startIn = "edit",
+  today = "",
+  primary,
+  secondary,
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  debt?: DebtView
+  startIn?: "view" | "edit"
+  today?: string
+  primary?: React.ReactNode
+  secondary?: React.ReactNode
+}) {
+  const saved = () => ({
     direction: debt?.direction ?? ("i_owe" as Direction),
     person: debt?.person ?? "",
     amount: debt?.amount ?? (null as number | null),
     dueDate: debt?.dueDate ?? "",
     note: debt?.note ?? "",
   })
+  const [f, setF] = useState(saved)
+  const [mode, setMode] = useState(startIn)
   const [error, setError] = useState<{ text?: string; field?: string }>({})
   const [pending, start] = useActionTransition()
   const set = (p: Partial<typeof f>) => (setF({ ...f, ...p }), setError({}))
@@ -135,8 +194,27 @@ function DebtSheet({ open, onOpenChange, debt }: { open: boolean; onOpenChange: 
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="bottom" className={sheetBody}>
         {grabber}
-        <SheetTitle className="text-xl leading-7 font-bold text-ink">{debt ? "Edit debt" : "Add debt"}</SheetTitle>
+        <SheetTitle className="text-xl leading-7 font-bold text-ink">{!debt ? "Add debt" : mode === "view" ? debt.person : "Edit debt"}</SheetTitle>
         <SheetDescription className="sr-only">Who, how much, and when it is due</SheetDescription>
+        {debt && mode === "view" ? (
+          <DetailView
+            hero={<DetailAmount>{formatIDR(Math.max(debt.amount - debt.paid, 0))}</DetailAmount>}
+            rows={[
+              ["Direction", debt.direction === "i_owe" ? "I owe" : "Owed to me"],
+              ["Amount", formatIDR(debt.amount)],
+              ["Paid back", debt.paid > 0 && formatIDR(debt.paid)],
+              ["Due", debt.dueDate && formatDue(debt.dueDate, null, today)],
+              ["Status", debt.settled ? "Settled" : "Open"],
+              ["Note", debt.note],
+            ]}
+            primary={primary}
+            secondary={secondary}
+            onEdit={() => (setF(saved()), setMode("edit"))}
+          >
+            <ItemHistory title="Repayments" items={debt.history} today={today} />
+            <LinkedItems kind="debt" id={debt.id} />
+          </DetailView>
+        ) : (
         <form
           className="flex flex-col gap-4"
           onSubmit={(e) => {
@@ -144,7 +222,8 @@ function DebtSheet({ open, onOpenChange, debt }: { open: boolean; onOpenChange: 
             start(async () => {
               const r = await saveDebt(debt?.id ?? null, { ...f, amount: f.amount ?? 0 })
               if (!r.ok) return setError({ text: r.error, field: r.field })
-              onOpenChange(false)
+              if (debt) setMode("view")
+              else onOpenChange(false)
               toast.success(debt ? "Debt saved" : "Debt added")
             })
           }}
@@ -178,10 +257,18 @@ function DebtSheet({ open, onOpenChange, debt }: { open: boolean; onOpenChange: 
           <p role="alert" className="min-h-4 text-xs text-negative">
             {error.field === "person" || error.field === "amount" ? null : error.text}
           </p>
-          <Button type="submit" variant="primary" disabled={pending || !f.person.trim() || !f.amount}>
-            Save
-          </Button>
+          <div className="flex gap-2">
+            {debt && (
+              <Button type="button" variant="ghost" disabled={pending} onClick={() => (setError({}), setMode("view"))}>
+                Cancel
+              </Button>
+            )}
+            <Button type="submit" variant="primary" className="flex-1" disabled={pending || !f.person.trim() || !f.amount}>
+              Save
+            </Button>
+          </div>
         </form>
+        )}
       </SheetContent>
     </Sheet>
   )

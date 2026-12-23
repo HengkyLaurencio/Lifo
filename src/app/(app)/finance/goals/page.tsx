@@ -1,10 +1,10 @@
-import { asc, isNull, sql } from "drizzle-orm"
+import { and, asc, desc, isNotNull, isNull, sql } from "drizzle-orm"
 import { PiggyBankIcon } from "lucide-react"
 import type { Metadata } from "next"
 import { EmptyState } from "@/components/empty-state"
 import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { withUser } from "@/db"
-import { goals, wallets } from "@/db/schema"
+import { goals, transactions, wallets } from "@/db/schema"
 import { todayIn } from "@/lib/dates"
 import { goalSaved } from "@/lib/finance-db"
 import { requireUnlocked } from "@/lib/session"
@@ -38,9 +38,21 @@ export default async function GoalsPage() {
       })
       .from(goals)
       .orderBy(sql`${goals.archivedAt} is not null`, asc(goals.targetDate), asc(goals.createdAt)),
+    moves: await tx
+      .select({ id: transactions.id, goalId: transactions.goalId, toWalletId: transactions.toWalletId, date: transactions.occurredOn, amount: transactions.amount })
+      .from(transactions)
+      .where(and(isNotNull(transactions.goalId), isNull(transactions.deletedAt)))
+      .orderBy(desc(transactions.occurredOn), desc(transactions.createdAt)),
     wallets: await tx.select({ id: wallets.id, name: wallets.name }).from(wallets).where(isNull(wallets.archivedAt)).orderBy(asc(wallets.position)),
   }))
-  const views = data.goals.map(({ archivedAt, ...g }) => ({ ...g, archived: !!archivedAt }))
+  const views = data.goals.map(({ archivedAt, ...g }) => ({
+    ...g,
+    archived: !!archivedAt,
+    history: data.moves
+      .filter((m) => m.goalId === g.id)
+      .slice(0, 24)
+      .map((m) => ({ id: m.id, date: m.date, amount: m.toWalletId === g.walletId ? m.amount : -m.amount })),
+  }))
   return (
     <>
       <PageHeader eyebrow="Finance" tabs={<FinanceTabs />}>

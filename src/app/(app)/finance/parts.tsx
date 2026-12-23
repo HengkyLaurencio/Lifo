@@ -1,3 +1,5 @@
+import { fieldLabel } from "@/components/form"
+import { formatDue } from "@/lib/dates"
 import { donutSegments, formatIDR, formatIDRCompact, formatMonth } from "@/lib/finance"
 import { cn } from "@/lib/utils"
 import { Pop } from "@/components/pop"
@@ -11,6 +13,26 @@ export function Amount({ type, amount, className }: { type: "income" | "expense"
       {type === "income" ? "+" : type === "expense" ? "−" : ""}
       {formatIDR(amount)}
     </span>
+  )
+}
+
+export type HistoryItem = { id: string; date: string; amount: number }
+
+/** CX-07: the transactions behind a goal or debt, newest first; negative amounts moved out. */
+export function ItemHistory({ title, items, today }: { title: string; items: HistoryItem[]; today: string }) {
+  if (!items.length) return null
+  return (
+    <section aria-label={title} className="flex flex-col gap-1">
+      <h3 className={fieldLabel}>{title}</h3>
+      <ul>
+        {items.map((h) => (
+          <li key={h.id} className="flex min-h-11 items-center gap-3 text-sm">
+            <span className="flex-1 font-semibold">{formatDue(h.date, null, today)}</span>
+            <span className="tabular-nums">{formatIDR(h.amount)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
