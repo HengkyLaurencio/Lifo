@@ -51,4 +51,19 @@ describe("offline queue", () => {
     expect(await drainQueue(async () => ({ ok: true }))).toEqual({ synced: 1, failed: [], left: 0 })
     expect(store.has("lifo:queue")).toBe(false)
   })
+
+  it("keeps an item added while a sync is running (OFF-02)", async () => {
+    await orQueue(task("a"), offline)
+    let added = false
+    const run = async () => {
+      if (!added) await orQueue(task("b"), offline)
+      added = true
+      return { ok: true as const }
+    }
+    expect(await drainQueue(run)).toMatchObject({ synced: 2, left: 0 })
+
+    await orQueue(task("c"), offline)
+    expect(await drainQueue(async () => (await orQueue(task("d"), offline), Promise.reject(new TypeError("Failed to fetch"))))).toMatchObject({ left: 2 })
+    expect(readQueue()).toMatchObject([{ text: "c" }, { text: "d" }])
+  })
 })

@@ -46,13 +46,14 @@ export async function orQueue(item: QueuedInput, call: (id: string, at: number) 
  * refuses is dropped and reported, so one bad item can't block the rest forever.
  */
 export async function drainQueue(run: (q: Queued) => Promise<Result>) {
-  const q = readQueue()
   let synced = 0
   const failed: string[] = []
-  while (q.length) {
+  // read again each time: items can be added while one is on its way
+  for (let item = readQueue()[0]; item; item = readQueue()[0]) {
+    const { id } = item
     let r: Result
     try {
-      r = await run(q[0])
+      r = await run(item)
     } catch (e) {
       if (isNetworkError(e)) break
       r = { ok: false, error: "Could not be saved" }
@@ -60,10 +61,9 @@ export async function drainQueue(run: (q: Queued) => Promise<Result>) {
     if (!r) break // the server redirected (e.g. locked): try again after unlocking
     if (r.ok) synced++
     else failed.push(r.error)
-    q.shift()
-    writeQueue(q)
+    writeQueue(readQueue().filter((x) => x.id !== id))
   }
-  return { synced, failed, left: q.length }
+  return { synced, failed, left: readQueue().length }
 }
 
 export function tellServiceWorker(type: "alive" | "locked" | "signed-out" | "warm") {
