@@ -8,6 +8,7 @@ import { db } from "@/db"
 import { passkeys, sessions, users } from "@/db/schema"
 import { lockState, PIN_REQUIRED_EVERY_MS } from "@/lib/pin"
 import { auth } from "@/lib/auth"
+import { PATH_HEADER, unlockHref } from "@/lib/return-path"
 import { markActive } from "@/lib/send-gate"
 import { recordUsageFor } from "@/lib/usage"
 
@@ -62,7 +63,7 @@ export async function requireUnlocked() {
   if (!a) redirect("/sign-in")
   if (a.deletedAt) redirect("/restore")
   if (a.state === "no-pin") redirect("/create-pin")
-  if (a.state === "locked") redirect("/unlock")
+  if (a.state === "locked") redirect(unlockHref((await headers()).get(PATH_HEADER)))
   await touch(a)
   noteActivity()
   return { userId: a.user.id, sessionId: a.session.id, user: a.user }

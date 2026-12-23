@@ -11,7 +11,7 @@ import { unlockWithBiometric } from "@/lib/biometric"
 import { tellServiceWorker } from "@/lib/offline"
 import { forgotPin, unlockWithPin } from "../actions"
 
-export function UnlockForm({ name, biometric }: { name: string; biometric: boolean }) {
+export function UnlockForm({ name, biometric, next }: { name: string; biometric: boolean; next: string }) {
   const router = useRouter()
   const [pin, setPin] = useState("")
   const [error, setError] = useState<string>()
@@ -19,7 +19,7 @@ export function UnlockForm({ name, biometric }: { name: string; biometric: boole
   // avoid a double biometric prompt (StrictMode runs effects twice)
   const autoTried = useRef(false)
 
-  const open = () => router.replace("/")
+  const open = () => router.replace(next)
 
   // not a transition: the PIN keypad stays usable while the biometric prompt is open
   const tryBiometric = async () => {

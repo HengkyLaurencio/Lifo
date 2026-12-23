@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation"
 import { useEffect } from "react"
 import { tellServiceWorker } from "@/lib/offline"
+import { unlockHref } from "@/lib/return-path"
 import { CHAT_KEY } from "@/components/assistant-chat"
 
 /**
@@ -23,7 +24,7 @@ export function LockGuard() {
       if (state === "unlocked") return (tellServiceWorker("alive"), tellServiceWorker("warm"))
       tellServiceWorker(state === "signed-out" ? "signed-out" : "locked")
       sessionStorage.removeItem(CHAT_KEY) // AI: the chat lives only while the app is unlocked
-      if (state === "locked") router.replace("/unlock")
+      if (state === "locked") router.replace(unlockHref(location.pathname + location.search))
       else if (state === "signed-out") router.replace("/sign-in")
       else if (state === "no-pin") router.replace("/create-pin")
     }
