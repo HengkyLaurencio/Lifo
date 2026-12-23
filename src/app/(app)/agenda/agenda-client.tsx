@@ -192,13 +192,14 @@ export function EventSheet({
   const draft = useFormDraft(event || initial.title ? null : "event", open, f, dirty, setF)
 
   // AG-13: warn about other events at the same time, without blocking the save
+  const { startDate, startTime, endDate, endTime, allDay } = f
   useEffect(() => {
-    if (!open || f.allDay) return
+    if (!open || mode === "view" || allDay) return
     const t = setTimeout(() => {
-      eventOverlaps(f, event && { eventId: event.eventId, originalStart: event.originalStart }).then(setOverlaps, () => setOverlaps([]))
+      eventOverlaps({ startDate, startTime, endDate, endTime, allDay }, event && { eventId: event.eventId, originalStart: event.originalStart }).then(setOverlaps, () => setOverlaps([]))
     }, 400)
     return () => clearTimeout(t)
-  }, [open, f, event])
+  }, [open, mode, startDate, startTime, endDate, endTime, allDay, event])
 
   /** AG-12: the end follows the picked duration. */
   const setDuration = (minutes: number) => {
