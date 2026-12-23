@@ -5,7 +5,7 @@ import { refresh } from "next/cache"
 import { z } from "zod"
 import { type Tx, withUser } from "@/db"
 import { calendars, eventExceptions, eventReminders, events, notifications } from "@/db/schema"
-import { buildRule, FREQS, REMINDER_MINUTES, WEEKDAYS } from "@/lib/agenda"
+import { FREQS, keptRule, REMINDER_MINUTES, restOfRule, wallClock, WEEKDAYS } from "@/lib/agenda"
 import { addDays, todayIn, zonedToUtc } from "@/lib/dates"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
@@ -46,7 +46,7 @@ const eventInput = z
     startTime: time,
     endDate: z.iso.date(),
     endTime: time,
-    freq: z.enum(FREQS),
+    freq: z.enum([...FREQS, "custom"]),
     days: z.array(z.enum(WEEKDAYS)).max(7),
     until: z.union([z.iso.date(), z.literal("")]).transform((v) => v || null),
     reminders: z
@@ -61,7 +61,9 @@ const eventInput = z
 
 export type EventInput = z.input<typeof eventInput>
 
-function toRow(v: z.output<typeof eventInput>, tz: string) {
+/** `e`: the event being edited; it keeps its own rule when the repeat fields are as they were. */
+function toRow(v: z.output<typeof eventInput>, tz: string, e?: typeof events.$inferSelect) {
+  const recurrenceRule = keptRule(e?.recurrenceRule ?? null, e ? wallClock(e.startsAt, tz).date : v.startDate, v.freq, v.days)
   return {
     title: v.title,
     location: v.location || null,
@@ -71,8 +73,8 @@ function toRow(v: z.output<typeof eventInput>, tz: string) {
     // all-day events span whole local days; the end is exclusive
     startsAt: zonedToUtc(v.startDate, v.allDay ? "00:00" : v.startTime, tz),
     endsAt: v.allDay ? zonedToUtc(addDays(v.endDate, 1), "00:00", tz) : zonedToUtc(v.endDate, v.endTime, tz),
-    recurrenceRule: buildRule(v.freq, v.days),
-    recurrenceUntil: v.freq === "none" ? null : v.until,
+    recurrenceRule,
+    recurrenceUntil: recurrenceRule && v.until,
   }
 }
 
@@ -121,12 +123,12 @@ export async function updateEvent(id: string, input: EventInput, scope: Scope, o
   const { userId, tz } = await context()
   const v = parse(input)
   if (!v.data) return v
-  const row = toRow(v.data, tz)
   return withUser(userId, async (tx) => {
-    if (!(await ownCalendar(tx, row.calendarId))) return { ok: false, error: "Calendar not found" }
+    if (!(await ownCalendar(tx, v.data.calendarId))) return { ok: false, error: "Calendar not found" }
     const t = await target(tx, id, scope, originalStart)
     if (!t) return { ok: false, error: "Event not found" }
     const { e, original } = t
+    const row = toRow(v.data, tz, e)
 
     if (t.scope === "this" && original) {
       // AG-06 "Only this one": an exception; the series stays intact
@@ -139,7 +141,8 @@ export async function updateEvent(id: string, input: EventInput, scope: Scope, o
     } else if (t.scope === "following" && original) {
       // AG-06 "This and following": the old series ends, a new one starts here
       await truncate(tx, e, original, tz)
-      const [n] = await tx.insert(events).values({ userId, ...row }).returning({ id: events.id })
+      const recurrenceRule = row.recurrenceRule && row.recurrenceRule === e.recurrenceRule ? restOfRule(row.recurrenceRule, e.startsAt, original, tz) : row.recurrenceRule
+      const [n] = await tx.insert(events).values({ userId, ...row, recurrenceRule }).returning({ id: events.id })
       await setReminders(tx, userId, n.id, v.data.reminders)
       await syncEventReminders(tx, e.id, tz)
       await syncEventReminders(tx, n.id, tz)

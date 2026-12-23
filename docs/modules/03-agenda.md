@@ -40,6 +40,7 @@ Agenda is a personal calendar: classes, meetings and events tied to a specific t
 - Times are stored in UTC (`timestamptz`) and shown in the user's time zone; all-day events are stored as dates.
 - The end time must be after the start time; the default duration is 1 hour.
 - Recurrence uses RRULE (RFC 5545); occurrences are computed on read, not stored one by one.
+- An event keeps its rule as it was written while its repeat fields stay the same. A rule the form has no fields for (every 2 weeks, 5 times, the first Monday of the month) shows in words and is kept until another repeat is picked.
 - Exceptions (one occurrence changed or cancelled) are stored separately and override the occurrence from the rule.
 - Deleting a calendar asks for confirmation and deletes every event in it.
 

@@ -7,7 +7,7 @@ import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { buttonVariants } from "@/components/ui/button"
 import { withUser } from "@/db"
 import { calendars, eventReminders, notes, subscriptions, tasks } from "@/db/schema"
-import { daysOf, formatDuration, newEventForm, parseRule, wallClock, weekOf } from "@/lib/agenda"
+import { daysOf, formatDuration, newEventForm, parseRule, ruleText, wallClock, weekOf } from "@/lib/agenda"
 import { occurrencesBetween } from "@/lib/agenda-db"
 import { addDays, formatTime, todayIn, zonedToUtc } from "@/lib/dates"
 import { formatIDR } from "@/lib/finance"
@@ -110,6 +110,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
         eventId: o.eventId,
         originalStart: o.originalStart?.toISOString() ?? null,
         recurring: !!o.event.recurrenceRule,
+        customRepeat: rule.freq === "custom" ? ruleText(o.event.recurrenceRule!) : null,
         tone: o.tone,
         title: o.title,
         time: o.allDay ? "All day" : s.date < date ? "Cont." : formatTime(s.time),

@@ -15,7 +15,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { Switch } from "@/components/ui/switch"
 import { WeekdayPicker } from "@/components/weekday-picker"
 import { addDays, daysBetween } from "@/lib/dates"
-import { REMINDER_MINUTES, type Freq, type Weekday } from "@/lib/agenda"
+import { REMINDER_MINUTES, type FormFreq, type Freq, type Weekday } from "@/lib/agenda"
 import { cn } from "@/lib/utils"
 import { DetailView } from "@/components/detail-view"
 import { LinkedItems } from "@/components/linked-items"
@@ -47,7 +47,7 @@ export type EventForm = {
   startTime: string
   endDate: string
   endTime: string
-  freq: Freq
+  freq: FormFreq
   days: Weekday[]
   until: string
   reminders: number[]
@@ -57,6 +57,8 @@ export type EventView = {
   eventId: string
   originalStart: string | null
   recurring: boolean
+  /** The repeat in words, for a rule the form can't express (AGD-04). */
+  customRepeat: string | null
   tone: "brand" | "peach"
   title: string
   time: string
@@ -245,7 +247,7 @@ export function EventSheet({
               ["Date", event.form.startDate === event.form.endDate ? longDate(event.form.startDate) : `${longDate(event.form.startDate)} → ${longDate(event.form.endDate)}`],
               ["Calendar", calendars.find((c) => c.id === event.form.calendarId)?.name],
               ["Where", event.form.location],
-              ["Repeats", event.form.freq !== "none" && FREQ_LABELS.find(([v]) => v === event.form.freq)?.[1]],
+              ["Repeats", event.form.freq !== "none" && (event.customRepeat ?? FREQ_LABELS.find(([v]) => v === event.form.freq)?.[1])],
               ["Reminders", event.form.reminders.map((m) => (m === 0 ? "At start" : `${reminderLabel(m)} before`)).join(", ")],
               ["Notes", event.form.description && <span className="font-medium whitespace-pre-wrap">{event.form.description}</span>],
             ]}
@@ -336,7 +338,8 @@ export function EventSheet({
             </label>
             <label className="flex flex-col gap-1.5">
               <span className={fieldLabel}>Repeat</span>
-              <select className={select} value={f.freq} onChange={(e) => set({ freq: e.target.value as Freq })}>
+              <select className={select} value={f.freq} onChange={(e) => set({ freq: e.target.value as FormFreq })}>
+                {event?.customRepeat && <option value="custom">{event.customRepeat}</option>}
                 {FREQ_LABELS.map(([v, label]) => (
                   <option key={v} value={v}>
                     {label}
@@ -345,6 +348,7 @@ export function EventSheet({
               </select>
             </label>
           </div>
+          {f.freq === "custom" && <p className={hint}>This event keeps its own repeat. Pick another option under Repeat to replace it.</p>}
           {f.freq === "weekly" && (
             <div className="flex flex-col gap-1.5">
               <span className={fieldLabel}>On</span>

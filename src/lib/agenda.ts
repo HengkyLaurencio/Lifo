@@ -40,6 +40,8 @@ export type Occurrence = {
 
 export const FREQS = ["none", "daily", "weekly", "monthly", "yearly"] as const
 export type Freq = (typeof FREQS)[number]
+/** "custom": the event keeps a rule the form can't express (AGD-04). */
+export type FormFreq = Freq | "custom"
 export const WEEKDAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"] as const
 export type Weekday = (typeof WEEKDAYS)[number]
 /** AG-07: minutes before the start. */
@@ -63,13 +65,42 @@ export function buildRule(freq: Freq, days: Weekday[]) {
   return `FREQ=${freq.toUpperCase()}${byDay}`
 }
 
-/** RRULE → UI fields; a weekly rule without BYDAY repeats on the start's weekday. */
-export function parseRule(rule: string | null, startDate: string): { freq: Freq; days: Weekday[] } {
+/**
+ * RRULE → UI fields; a weekly rule without BYDAY repeats on the start's weekday. A rule the form has no
+ * fields for (every 2 weeks, 5 times, the first Monday) is "custom".
+ */
+export function parseRule(rule: string | null, startDate: string): { freq: FormFreq; days: Weekday[] } {
   const own = [WEEKDAYS[weekday(startDate)]]
   if (!rule) return { freq: "none", days: own }
-  const freq = (rule.match(/FREQ=(\w+)/)?.[1].toLowerCase() ?? "none") as Freq
-  const days = rule.match(/BYDAY=([\w,]+)/)?.[1].split(",") as Weekday[] | undefined
-  return { freq: FREQS.includes(freq) ? freq : "none", days: days ?? own }
+  const freq = rule.match(/FREQ=(\w+)/)?.[1].toLowerCase() as Freq
+  const byDay = rule.match(/BYDAY=([^;]+)/)?.[1].split(",")
+  const days = byDay ? WEEKDAYS.filter((d) => byDay.includes(d)) : own
+  const plain = rule.split(";").every((p) => /^(FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)|INTERVAL=1|WKST=\w+|)$/.test(p) || (freq === "weekly" && p.startsWith("BYDAY=") && days.length === byDay?.length))
+  return plain ? { freq, days } : { freq: "custom", days: own }
+}
+
+/** The rule to save: the event's own rule, as it was written, unless the repeat fields changed. */
+export function keptRule(rule: string | null, startDate: string, freq: FormFreq, days: Weekday[]) {
+  const was = parseRule(rule, startDate)
+  if (freq === "custom" || (freq === was.freq && (freq !== "weekly" || was.days.join() === WEEKDAYS.filter((d) => days.includes(d)).join()))) return rule
+  return buildRule(freq, days)
+}
+
+/** "Every 2 weeks for 5 times" */
+export function ruleText(rule: string) {
+  // the library leaves BYSETPOS out of its words
+  if (rule.includes("BYSETPOS")) return "Custom repeat"
+  const text = new RRule(RRule.parseString(rule)).toText()
+  return text[0].toUpperCase() + text.slice(1)
+}
+
+/** The rule for a series that goes on from the occurrence at `original`: "5 times" becomes the times that are left. */
+export function restOfRule(rule: string, startsAt: Date, original: Date, tz: string) {
+  const count = Number(rule.match(/COUNT=(\d+)/)?.[1] ?? 0)
+  if (!count) return rule
+  const to = floatingOf(original, tz)
+  const before = new RRule({ ...RRule.parseString(rule), dtstart: floatingOf(startsAt, tz) }).between(floatingOf(startsAt, tz), to, true).filter((d) => d < to).length
+  return rule.replace(/COUNT=\d+/, `COUNT=${Math.max(1, count - before)}`)
 }
 
 /** Occurrences of one event that overlap [from, to). */

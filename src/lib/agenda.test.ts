@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { buildRule, daysOf, expand, formatDuration, parseRule, weekOf, type Series } from "./agenda"
+import { buildRule, daysOf, expand, formatDuration, keptRule, parseRule, restOfRule, ruleText, weekOf, type Series } from "./agenda"
 import { zonedToUtc } from "./dates"
 
 const tz = "Asia/Jakarta"
@@ -89,6 +89,41 @@ describe("rules", () => {
     expect(buildRule("monthly", ["MO"])).toBe("FREQ=MONTHLY")
     expect(parseRule("FREQ=WEEKLY;BYDAY=MO,TH", "2026-12-08")).toEqual({ freq: "weekly", days: ["MO", "TH"] })
     expect(parseRule(null, "2026-12-08")).toEqual({ freq: "none", days: ["TU"] })
+  })
+})
+
+describe("rules the form can't express (AGD-04)", () => {
+  const tue = "2026-12-08"
+  it.each(["FREQ=WEEKLY;INTERVAL=2;COUNT=5", "FREQ=MONTHLY;BYDAY=1MO", "FREQ=MONTHLY;BYDAY=-1FR", "FREQ=DAILY;COUNT=3", "FREQ=HOURLY", "FREQ=MONTHLY;BYDAY=MO,TU;BYSETPOS=-1"])(
+    "%s is custom, with days the form can save",
+    (rule) => {
+      expect(parseRule(rule, tue)).toEqual({ freq: "custom", days: ["TU"] })
+      expect(keptRule(rule, tue, "custom", ["TU"])).toBe(rule)
+      expect(keptRule(rule, tue, "weekly", ["MO"])).toBe("FREQ=WEEKLY;BYDAY=MO") // another choice replaces it
+      expect(keptRule(rule, tue, "none", [])).toBeNull()
+    },
+  )
+
+  it("keeps an equal rule exactly as it was written", () => {
+    const google = "FREQ=WEEKLY;WKST=SU;BYDAY=TH,MO"
+    expect(parseRule(google, tue)).toEqual({ freq: "weekly", days: ["MO", "TH"] })
+    expect(keptRule(google, tue, "weekly", ["TH", "MO"])).toBe(google)
+    expect(keptRule("FREQ=WEEKLY", tue, "weekly", ["TU"])).toBe("FREQ=WEEKLY")
+    expect(keptRule(google, tue, "weekly", ["MO"])).toBe("FREQ=WEEKLY;BYDAY=MO")
+    expect(keptRule(null, tue, "daily", ["TU"])).toBe("FREQ=DAILY")
+    expect(keptRule(null, tue, "custom", ["TU"])).toBeNull()
+  })
+
+  it("says the rule in words", () => {
+    expect(ruleText("FREQ=WEEKLY;INTERVAL=2;COUNT=5")).toBe("Every 2 weeks for 5 times")
+    expect(ruleText("FREQ=MONTHLY;BYDAY=1MO")).toBe("Every month on the 1st Monday")
+    expect(ruleText("FREQ=MONTHLY;BYDAY=MO,TU;BYSETPOS=-1")).toBe("Custom repeat") // the words would be wrong
+  })
+
+  it("a series split at an occurrence keeps only the times that are left", () => {
+    const s = { startsAt: at(tue, "09:00") }
+    expect(restOfRule("FREQ=WEEKLY;INTERVAL=2;COUNT=5", s.startsAt, at("2027-01-05", "09:00"), tz)).toBe("FREQ=WEEKLY;INTERVAL=2;COUNT=3")
+    expect(restOfRule("FREQ=WEEKLY;INTERVAL=2", s.startsAt, at("2027-01-05", "09:00"), tz)).toBe("FREQ=WEEKLY;INTERVAL=2")
   })
 })
 
