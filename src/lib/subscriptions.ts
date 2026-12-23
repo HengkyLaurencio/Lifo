@@ -93,3 +93,16 @@ export function suggestSubscriptions(rows: SpendRow[], subscriptionNames: string
   }
   return out.sort((a, b) => b.nextBillingDate.localeCompare(a.nextBillingDate))
 }
+
+/** Active bills that can be paid now (a week ahead or late), the oldest first; an older pending charge comes before the next date. */
+export function dueSoon<T extends { id: string; kind: string; status: string; nextBillingDate: string }>(
+  subs: T[],
+  pending: { subscriptionId: string; dueDate: string }[],
+  today: string,
+) {
+  return subs
+    .filter((s) => s.status === "active" && s.kind === "expense")
+    .map((s) => ({ ...s, due: dueOf(s.nextBillingDate, pending.filter((c) => c.subscriptionId === s.id).map((c) => c.dueDate)) }))
+    .filter((s) => canConfirm(s.due, today))
+    .sort((a, b) => a.due.localeCompare(b.due))
+}

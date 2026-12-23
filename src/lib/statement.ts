@@ -96,3 +96,15 @@ export function toStatementRows(rows: string[][], map: Mapping, format: DateForm
   }
   return { rows: ok, skipped }
 }
+
+/** The rows the account does not have yet (same date, type, amount and note), counting equal rows: two in the file and one saved adds one. */
+export function unseenRows<T extends StatementRow>(existing: (Omit<StatementRow, "type" | "note"> & { type: string; note: string | null })[], rows: T[]) {
+  const key = (r: (typeof existing)[number]) => `${r.occurredOn}|${r.type}|${r.amount}|${r.note ?? ""}`
+  const left = new Map<string, number>()
+  for (const r of existing) left.set(key(r), (left.get(key(r)) ?? 0) + 1)
+  return rows.filter((r) => {
+    const n = left.get(key(r)) ?? 0
+    left.set(key(r), n - 1)
+    return n <= 0
+  })
+}

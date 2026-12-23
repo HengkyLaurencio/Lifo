@@ -15,6 +15,7 @@ import { canConfirm, cycleLabel, dueChip, monthlyCost, dueOf, suggestSubscriptio
 import { FinanceNav, FinanceTabs } from "../parts"
 import { NewSubscriptionButton, SubscriptionRow, type SubForm, type SubView } from "./subscriptions-client"
 import { Pop } from "@/components/pop"
+import { SlidingPill } from "@/components/sliding-pill"
 
 // Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
 export const instant = false
@@ -23,10 +24,18 @@ export const metadata: Metadata = { title: "Bills & Subscriptions · Lifo" }
 
 const ORDER = { active: 0, paused: 1, cancelled: 2 } as const
 
-export default async function SubscriptionsPage() {
+const KINDS = [
+  ["expense", "Bills"],
+  ["income", "Income"],
+  ["transfer", "Transfers"],
+] as const
+
+export default async function SubscriptionsPage({ searchParams }: PageProps<"/finance/subscriptions">) {
   const { userId } = await requireUnlocked()
   const { timezone } = await getSettings(userId)
   const today = todayIn(timezone)
+  const sp = await searchParams
+  const kind = KINDS.find(([k]) => k === sp.kind)
   const data = await withUser(userId, async (tx) => ({
     subs: await tx.select().from(subscriptions),
     // SB-10: the last ~4 months of named expenses, to spot repeating charges
@@ -149,6 +158,8 @@ export default async function SubscriptionsPage() {
     trialEndsOn: "",
   }
 
+  const shown = kind ? views.filter((v) => v.form.kind === kind[0]) : views
+
   const suggestions = suggestSubscriptions(data.spending, data.subs.map((s) => s.name), today).slice(0, 3)
 
   return (
@@ -207,9 +218,27 @@ export default async function SubscriptionsPage() {
           <h2 id="subs-title" className="text-base leading-6 font-bold">
             All recurring
           </h2>
-          {views.length ? (
+          {views.length > 0 && (
+            <nav aria-label="Kind" className="relative isolate mt-3 inline-flex max-w-full gap-1 rounded-full bg-sunken p-1">
+              <SlidingPill className="rounded-full bg-surface shadow-card" />
+              {([[null, "All"], ...KINDS] as const).map(([k, text]) => (
+                <Link
+                  key={text}
+                  href={k ? `/finance/subscriptions?kind=${k}` : "/finance/subscriptions"}
+                  data-tab
+                  aria-current={k === (kind?.[0] ?? null) ? "page" : undefined}
+                  className="tap relative flex h-9 items-center rounded-full px-3 text-sm font-semibold text-ink-muted transition-colors duration-300 sm:px-4 aria-[current=page]:text-ink"
+                >
+                  {text}
+                </Link>
+              ))}
+            </nav>
+          )}
+          {kind && views.length > 0 && shown.length === 0 ? (
+            <p className="py-3 text-sm text-ink-muted">No recurring {kind[1].toLowerCase()} yet.</p>
+          ) : views.length ? (
             <ul>
-              {views.map(({ due, ...v }) => (
+              {shown.map(({ due, ...v }) => (
                 <SubscriptionRow key={`${v.id}:${due}:${v.status}`} sub={v} choices={choices} today={today} />
               ))}
             </ul>

@@ -1,8 +1,8 @@
-import { and, asc, desc, eq, getTableColumns, gte, isNull, lte, sql, type SQL } from "drizzle-orm"
+import { and, asc, desc, eq, getTableColumns, gte, inArray, isNotNull, isNull, lte, or, sql, type SQL } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 import type { Tx } from "@/db"
-import { budgets, categories, notifications, payees, transactionTemplates, transactions, wallets } from "@/db/schema"
-import { addMonths, crossedThreshold, formatMonth, monthEnd, monthOf } from "./finance"
+import { budgets, categories, debts, notifications, payees, subscriptions, transactionSplits, transactionTemplates, transactions, wallets } from "@/db/schema"
+import { addMonths, budgetLines, crossedThreshold, formatMonth, monthEnd, settlementChange, type SpendingLine } from "./finance"
 
 // "wallets"."id" is written out: drizzle renders ${wallets.id} unqualified, which the subquery would bind to t.id
 /** FN-04: opening balance + income − expenses − transfers out + transfers in (deleted transactions excluded). */
@@ -17,6 +17,17 @@ export function walletsWithBalance(tx: Tx) {
     .select({ ...getTableColumns(wallets), balance: balanceOf })
     .from(wallets)
     .orderBy(sql`${wallets.archivedAt} is not null`, asc(wallets.position), asc(wallets.createdAt))
+}
+
+/** FN-18: spending on a card minus payments to it between two dates; negative = paid more than spent. */
+export async function statementBalance(tx: Tx, walletId: string, from: string, to: string) {
+  const [r] = await rowsOf(
+    tx,
+    sql`select coalesce(sum(case when t.type = 'expense' or (t.type = 'transfer' and t.wallet_id = ${walletId}) then t.amount else -t.amount end), 0) as n
+        from transactions t
+        where t.deleted_at is null and (t.wallet_id = ${walletId} or t.to_wallet_id = ${walletId}) and t.occurred_on between ${from} and ${to}`,
+  )
+  return Number(r.n)
 }
 
 const spent = sql<number>`coalesce(sum(${transactions.amount}), 0)`.mapWith(Number)
@@ -136,6 +147,10 @@ export function monthTotals(tx: Tx, month: string) {
   return periodTotals(tx, month, monthEnd(month))
 }
 
+/** FN-05/24: transactions of a category, also those with only a split part in it. */
+export const inCategory = (id: string) =>
+  or(eq(transactions.categoryId, id), sql`exists (select 1 from transaction_splits s where s.transaction_id = "transactions"."id" and s.category_id = ${id})`)
+
 const toWallet = alias(wallets, "to_wallet")
 
 /** FN-05: transactions with their category and accounts, newest first. */
@@ -148,9 +163,9 @@ export function transactionRows(tx: Tx, where: SQL | undefined, limit: number) {
       occurredOn: transactions.occurredOn,
       note: transactions.note,
       payee: payees.name,
-      splits: sql<{ categoryId: string; amount: number }[] | null>`(
-        select json_agg(json_build_object('categoryId', s.category_id, 'amount', s.amount) order by s.created_at)
-        from transaction_splits s where s.transaction_id = ${transactions.id})`,
+      splits: sql<{ categoryId: string; name: string; amount: number }[] | null>`(
+        select json_agg(json_build_object('categoryId', s.category_id, 'name', c.name, 'amount', s.amount) order by s.created_at)
+        from transaction_splits s join categories c on c.id = s.category_id where s.transaction_id = ${transactions.id})`,
       walletId: transactions.walletId,
       walletName: wallets.name,
       toWalletId: transactions.toWalletId,
@@ -184,9 +199,9 @@ export async function formOptions(tx: Tx) {
     .from(categories)
     .where(isNull(categories.archivedAt))
     .orderBy(asc(categories.name))
-  const ps = await tx.select({ name: payees.name, categoryId: payees.defaultCategoryId }).from(payees).orderBy(asc(payees.name))
+  const ps = await tx.select({ id: payees.id, name: payees.name, categoryId: payees.defaultCategoryId }).from(payees).orderBy(asc(payees.name))
   const ts = await tx.select().from(transactionTemplates).orderBy(asc(transactionTemplates.position))
-  const pn = new Map((await tx.select({ id: payees.id, name: payees.name }).from(payees)).map((p) => [p.id, p.name]))
+  const pn = new Map(ps.map((p) => [p.id, p.name]))
   const templates = ts.map((t) => ({
     id: t.id,
     name: t.name,
@@ -211,6 +226,19 @@ export async function ownCategory(tx: Tx, id: string) {
   return c?.kind
 }
 
+/** Anything the database refuses to delete a category under: transactions (also in Trash), split parts, budgets and bills. */
+export async function categoryInUse(tx: Tx, id: string) {
+  const [used] = await tx
+    .select({ id: transactions.id })
+    .from(transactions)
+    .where(eq(transactions.categoryId, id))
+    .union(tx.select({ id: transactionSplits.id }).from(transactionSplits).where(eq(transactionSplits.categoryId, id)))
+    .union(tx.select({ id: budgets.id }).from(budgets).where(eq(budgets.categoryId, id)))
+    .union(tx.select({ id: subscriptions.id }).from(subscriptions).where(eq(subscriptions.categoryId, id)))
+    .limit(1)
+  return !!used
+}
+
 /** FN-17: the payee with this name (any case), created if new; remembers the latest category. */
 export async function upsertPayee(tx: Tx, userId: string, name: string, categoryId: string | null) {
   const [found] = await tx.select({ id: payees.id }).from(payees).where(sql`lower(${payees.name}) = lower(${name})`)
@@ -231,20 +259,58 @@ export const goalSaved = sql<number>`coalesce((
 /** FN-23: what has been paid back on a debt; the rest is what is still open. */
 export const debtPaid = sql<number>`coalesce((select sum(t.amount) from transactions t where t.debt_id = "debts"."id" and t.deleted_at is null), 0)`.mapWith(Number)
 
-/** FN-11: run `write`; if it pushed an expense category past 80 % or 100 % of its budget, notify once. */
-export async function withBudgetAlert<T>(tx: Tx, userId: string, v: { type: string; categoryId: string | null; occurredOn: string }, write: () => Promise<T>) {
-  if (v.type !== "expense" || !v.categoryId) return write()
-  const month = monthOf(v.occurredOn)
-  const [b] = await tx
-    .select({ id: budgets.id, amount: budgets.amount, name: categories.name })
+/** FN-23: run `write`, then settle or reopen the debts whose amount or repayments it changed. */
+export async function withDebtSettlement<T>(tx: Tx, debtIds: string[], write: () => Promise<T>) {
+  if (!debtIds.length) return write()
+  const read = () => tx.select({ id: debts.id, amount: debts.amount, paid: debtPaid }).from(debts).where(inArray(debts.id, debtIds))
+  await tx.select({ id: debts.id }).from(debts).where(inArray(debts.id, debtIds)).for("update") // two repayments at once: one waits
+  const before = await read()
+  const result = await write()
+  for (const after of await read()) {
+    const settle = settlementChange(before.find((d) => d.id === after.id)!, after)
+    if (settle === null) continue
+    await tx.update(debts).set({ settledAt: settle ? sql`coalesce(${debts.settledAt}, now())` : null }).where(eq(debts.id, after.id))
+    if (settle) await tx.delete(notifications).where(unsentDebtReminders(after.id))
+  }
+  return result
+}
+
+/** The same for a change to transactions, which may be repayments. */
+export async function withRepaymentCheck<T>(tx: Tx, transactionIds: string[], write: () => Promise<T>) {
+  const rows = await tx
+    .selectDistinct({ id: transactions.debtId })
+    .from(transactions)
+    .where(and(inArray(transactions.id, transactionIds), isNotNull(transactions.debtId)))
+  return withDebtSettlement(tx, rows.map((r) => r.id!), write)
+}
+
+/** Reminders still to be sent; the reminder job queues them again while the debt is open. */
+export const unsentDebtReminders = (id: string) => and(eq(notifications.sourceType, "debts"), eq(notifications.sourceId, id), isNull(notifications.sentAt))
+
+/**
+ * FN-11: run `write`, which saves these transactions; notify once for every budget it pushed past 80 % or 100 %.
+ * Every write that adds spending goes through here.
+ */
+export async function withBudgetAlert<T>(tx: Tx, userId: string, lines: SpendingLine[], write: () => Promise<T>) {
+  const at = budgetLines(lines)
+  if (!at.length) return write()
+  const set = await tx
+    .select({ id: budgets.id, amount: budgets.amount, name: categories.name, categoryId: budgets.categoryId, month: budgets.month })
     .from(budgets)
     .innerJoin(categories, eq(categories.id, budgets.categoryId))
-    .where(and(eq(budgets.categoryId, v.categoryId), eq(budgets.month, month)))
-  if (!b) return write()
-  const before = await spentInCategory(tx, v.categoryId, month)
+    .where(or(...at.map((l) => and(eq(budgets.categoryId, l.categoryId), eq(budgets.month, l.month)))))
+  const spentNow = async () => {
+    const totals: number[] = []
+    for (const b of set) totals.push(await spentInCategory(tx, b.categoryId, b.month))
+    return totals
+  }
+  const before = await spentNow()
   const result = await write()
-  const t = crossedThreshold(before, await spentInCategory(tx, v.categoryId, month), b.amount)
-  if (t)
+  const after = await spentNow()
+  for (const [i, b] of set.entries()) {
+    const t = crossedThreshold(before[i], after[i], b.amount)
+    if (!t) continue
+    const month = formatMonth(b.month)
     await tx
       .insert(notifications)
       .values({
@@ -253,9 +319,10 @@ export async function withBudgetAlert<T>(tx: Tx, userId: string, v: { type: stri
         sourceType: "budgets",
         sourceId: b.id,
         title: `${b.name} budget`,
-        body: t === 100 ? `${b.name} has used all of its ${formatMonth(month)} budget` : `${b.name} has used 80% of its ${formatMonth(month)} budget`,
+        body: t === 100 ? `${b.name} has used all of its ${month} budget` : `${b.name} has used 80% of its ${month} budget`,
         scheduledFor: new Date(),
       })
       .onConflictDoNothing()
+  }
   return result
 }

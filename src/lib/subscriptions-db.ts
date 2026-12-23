@@ -4,6 +4,7 @@ import type { Tx } from "@/db"
 import { notifications, subscriptionCharges, subscriptions, transactions } from "@/db/schema"
 import { addDays, formatDue, todayIn, zonedToUtc } from "./dates"
 import { formatIDR } from "./finance"
+import { withBudgetAlert } from "./finance-db"
 import { canConfirm, nextBillingDate, reminderDates } from "./subscriptions"
 
 type Sub = typeof subscriptions.$inferSelect
@@ -95,19 +96,17 @@ export async function settleCharge(
     let transactionId: string | null = null
     if (paid) {
       if (!s.walletId) return { ok: false, error: "Pick the paying account first" }
-      const [t] = await tx
-        .insert(transactions)
-        .values({
-          userId,
-          walletId: s.walletId,
-          type: s.kind,
-          amount,
-          categoryId: s.kind === "transfer" ? null : s.categoryId,
-          toWalletId: s.kind === "transfer" ? s.toWalletId : null,
-          occurredOn: dueDate < today ? dueDate : today, // paid early → today
-          note: s.name,
-        })
-        .returning({ id: transactions.id })
+      const row = {
+        userId,
+        walletId: s.walletId,
+        type: s.kind,
+        amount,
+        categoryId: s.kind === "transfer" ? null : s.categoryId,
+        toWalletId: s.kind === "transfer" ? s.toWalletId : null,
+        occurredOn: dueDate < today ? dueDate : today, // paid early → today
+        note: s.name,
+      }
+      const [t] = await withBudgetAlert(tx, userId, [row], () => tx.insert(transactions).values(row).returning({ id: transactions.id }))
       transactionId = t.id
     }
     const change = { status: paid ? ("paid" as const) : ("skipped" as const), transactionId, resolvedAt: new Date() }

@@ -2,7 +2,7 @@ import { and, gte, lte } from "drizzle-orm"
 import { withUser } from "@/db"
 import { transactions } from "@/db/schema"
 import { toCsv } from "@/lib/export"
-import { monthEnd } from "@/lib/finance"
+import { monthEnd, reportLines } from "@/lib/finance"
 import { transactionRows } from "@/lib/finance-db"
 import { getAuthState } from "@/lib/session"
 
@@ -16,17 +16,7 @@ export async function GET(req: Request) {
   const rows = await withUser(a.user.id, (tx) =>
     transactionRows(tx, and(gte(transactions.occurredOn, month), lte(transactions.occurredOn, monthEnd(month))), 100_000),
   )
-  const csv = toCsv(
-    rows.reverse().map((t) => ({
-      date: t.occurredOn,
-      type: t.type,
-      amount: t.amount,
-      category: t.categoryName ?? "",
-      account: t.walletName,
-      to_account: t.toWalletName ?? "",
-      note: t.note ?? "",
-    })),
-  )
+  const csv = toCsv(reportLines(rows.reverse()))
   return new Response(csv, {
     headers: {
       "content-type": "text/csv; charset=utf-8",

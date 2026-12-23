@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { addMonths, amountValue, typeAmount, budgetProgress, crossedThreshold, donutSegments, formatIDR, formatIDRCompact, evalAmount, groupDigits, monthEnd, monthOf, parseAmount } from "./finance"
+import { addMonths, amountValue, budgetLines, goalAccountLocked, reportLines, settlementChange, statementPeriod, typeAmount, budgetProgress, crossedThreshold, donutSegments, formatIDR, formatIDRCompact, evalAmount, groupDigits, netWorth, monthEnd, monthOf, parseAmount } from "./finance"
 
 describe("money", () => {
   it("formats rupiah", () => {
@@ -139,4 +139,71 @@ describe("nextDayOfMonth", () => {
     expect(nextDayOfMonth("2027-01-31", 30)).toBe("2027-02-28")
     expect(nextDayOfMonth("2028-02-01", 31)).toBe("2028-02-29")
   })
+})
+
+describe("goalAccountLocked (FIN-07)", () => {
+  it("keeps the account once money was moved for the goal", () => {
+    expect(goalAccountLocked("a", "b", true)).toBe(true)
+    expect(goalAccountLocked("a", "b", false)).toBe(false)
+    expect(goalAccountLocked("a", "a", true)).toBe(false)
+    expect(goalAccountLocked(null, "b", true)).toBe(false) // its account is gone: any new one is better
+  })
+})
+
+describe("reportLines (FIN-12)", () => {
+  const t = { occurredOn: "2026-12-01", type: "expense", amount: 50_000, categoryName: "Food", walletName: "Cash", toWalletName: null, note: null, payee: "Indomaret", splits: null }
+  it("has the payee, and one line per split part that adds up to the amount", () => {
+    expect(reportLines([t])).toEqual([{ date: "2026-12-01", type: "expense", amount: 50_000, category: "Food", account: "Cash", to_account: "", note: "", payee: "Indomaret" }])
+    const split = reportLines([{ ...t, splits: [{ name: "Food", amount: 30_000 }, { name: "Home", amount: 20_000 }] }])
+    expect(split.map((l) => [l.category, l.amount, l.payee])).toEqual([["Food", 30_000, "Indomaret"], ["Home", 20_000, "Indomaret"]])
+  })
+})
+
+describe("settlementChange (FIN-08)", () => {
+  const d = (amount: number, paid: number) => ({ amount, paid })
+  it("settles when a change makes it fully paid", () => {
+    expect(settlementChange(d(100, 60), d(100, 100))).toBe(true)
+    expect(settlementChange(d(100, 60), d(60, 60))).toBe(true)
+    // reopened by hand while fully paid, then paid some more
+    expect(settlementChange(d(100, 100), d(100, 110))).toBe(true)
+  })
+  it("reopens when a fully paid debt no longer is", () => {
+    expect(settlementChange(d(100, 100), d(100, 40))).toBe(false)
+    expect(settlementChange(d(100, 100), d(150, 100))).toBe(false)
+  })
+  it("leaves the user's own choice alone", () => {
+    expect(settlementChange(d(100, 0), d(100, 0))).toBeNull() // settled by hand, note edited
+    expect(settlementChange(d(100, 40), d(100, 20))).toBeNull() // settled by hand with part of it paid
+    expect(settlementChange(d(100, 100), d(100, 100))).toBeNull() // reopened by hand
+  })
+})
+
+describe("budgetLines (FIN-11)", () => {
+  const line = { type: "expense", categoryId: "food", occurredOn: "2026-12-05" }
+  it("is each expense category and month once", () => {
+    expect(budgetLines([line, { ...line, occurredOn: "2026-12-31" }, { ...line, occurredOn: "2027-01-01" }, { ...line, categoryId: "home" }])).toEqual([
+      { categoryId: "food", month: "2026-12-01" },
+      { categoryId: "food", month: "2027-01-01" },
+      { categoryId: "home", month: "2026-12-01" },
+    ])
+  })
+  it("leaves out income and transfers", () =>
+    expect(budgetLines([{ ...line, type: "income" }, { ...line, type: "transfer", categoryId: null }])).toEqual([]))
+  it("takes every part of a split, not only the first", () =>
+    expect(budgetLines([{ ...line, splits: [{ categoryId: "food" }, { categoryId: "home" }] }]).map((l) => l.categoryId)).toEqual(["food", "home"]))
+})
+
+describe("statementPeriod (FN-18)", () => {
+  it.each([
+    ["2026-12-23", 20, "2026-11-21", "2026-12-20"],
+    ["2026-12-20", 20, "2026-11-21", "2026-12-20"], // the statement day itself closes the period
+    ["2026-12-19", 20, "2026-10-21", "2026-11-20"],
+    ["2027-01-05", 25, "2026-11-26", "2026-12-25"],
+    ["2027-03-01", 31, "2027-02-01", "2027-02-28"], // a short month closes on its last day
+  ])("on %s with day %i", (today, day, from, to) => expect(statementPeriod(today, day)).toEqual({ from, to }))
+})
+
+describe("netWorth (FN-21)", () => {
+  it("is what you have minus what you owe over all accounts", () =>
+    expect(netWorth([{ balance: 500 }, { balance: -200 }, { balance: 0 }])).toEqual({ assets: 500, owed: 200, net: 300 }))
 })

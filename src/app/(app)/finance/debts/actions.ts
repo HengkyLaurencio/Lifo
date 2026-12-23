@@ -5,7 +5,7 @@ import { refresh } from "next/cache"
 import { z } from "zod"
 import { type Tx, withUser } from "@/db"
 import { categories, debts, notifications, transactions } from "@/db/schema"
-import { ownWallet } from "@/lib/finance-db"
+import { ownWallet, unsentDebtReminders, withBudgetAlert, withDebtSettlement } from "@/lib/finance-db"
 import { firstIssue } from "@/lib/result"
 import { requireUnlocked } from "@/lib/session"
 
@@ -21,8 +21,6 @@ const debtInput = z.object({
 })
 export type DebtInput = z.input<typeof debtInput>
 
-const unsent = (id: string) => and(eq(notifications.sourceType, "debts"), eq(notifications.sourceId, id), sql`${notifications.sentAt} is null`)
-
 /** FN-23 */
 export async function saveDebt(id: string | null, input: DebtInput): Promise<Result & { id?: string }> {
   const { userId } = await requireUnlocked()
@@ -30,8 +28,8 @@ export async function saveDebt(id: string | null, input: DebtInput): Promise<Res
   if (!v.success) return firstIssue(v.error)
   const [d] = await withUser(userId, async (tx) => {
     if (!id) return tx.insert(debts).values({ userId, ...v.data }).returning({ id: debts.id })
-    await tx.delete(notifications).where(unsent(id)) // the reminder job queues it again for the new date
-    return tx.update(debts).set(v.data).where(eq(debts.id, id)).returning({ id: debts.id })
+    await tx.delete(notifications).where(unsentDebtReminders(id)) // the reminder job queues it again for the new date
+    return withDebtSettlement(tx, [id], () => tx.update(debts).set(v.data).where(eq(debts.id, id)).returning({ id: debts.id }))
   })
   if (!d) return { ok: false, error: "Debt not found" }
   refresh()
@@ -42,7 +40,7 @@ export async function setDebtSettled(id: string, settled: boolean): Promise<Resu
   const { userId } = await requireUnlocked()
   await withUser(userId, async (tx) => {
     await tx.update(debts).set({ settledAt: settled ? new Date() : null }).where(eq(debts.id, id))
-    if (settled) await tx.delete(notifications).where(unsent(id))
+    if (settled) await tx.delete(notifications).where(unsentDebtReminders(id))
   })
   refresh()
   return { ok: true }
@@ -52,7 +50,7 @@ export async function setDebtSettled(id: string, settled: boolean): Promise<Resu
 export async function deleteDebt(id: string): Promise<Result> {
   const { userId } = await requireUnlocked()
   await withUser(userId, async (tx) => {
-    await tx.delete(notifications).where(unsent(id))
+    await tx.delete(notifications).where(unsentDebtReminders(id))
     await tx.delete(debts).where(eq(debts.id, id))
   })
   refresh()
@@ -88,24 +86,18 @@ export async function recordRepayment(debtId: string, input: z.input<typeof payI
     if (!d) return { ok: false, error: "Debt not found" }
     if (!(await ownWallet(tx, v.data.walletId))) return { ok: false, error: "Account not found", field: "walletId" }
     const type = d.direction === "i_owe" ? ("expense" as const) : ("income" as const)
-    await tx.insert(transactions).values({
+    const categoryId = await debtCategory(tx, userId, type)
+    const row = {
       userId,
       type,
       amount: v.data.amount,
       walletId: v.data.walletId,
-      categoryId: await debtCategory(tx, userId, type),
+      categoryId,
       occurredOn: v.data.occurredOn,
       note: d.direction === "i_owe" ? `Paid back ${d.person}` : `${d.person} paid back`,
       debtId,
-    })
-    const [r] = await tx
-      .select({ n: sql<number>`coalesce(sum(${transactions.amount}), 0)`.mapWith(Number) })
-      .from(transactions)
-      .where(and(eq(transactions.debtId, debtId), isNull(transactions.deletedAt)))
-    if (r.n >= d.amount) {
-      await tx.update(debts).set({ settledAt: new Date() }).where(eq(debts.id, debtId))
-      await tx.delete(notifications).where(unsent(debtId))
     }
+    await withDebtSettlement(tx, [debtId], () => withBudgetAlert(tx, userId, [row], () => tx.insert(transactions).values(row)))
     refresh()
     return { ok: true }
   })

@@ -1,4 +1,5 @@
 // Money is whole rupiah (Postgres bigint, mode "number"); months are "YYYY-MM-01" strings.
+import { addDays } from "./dates"
 
 export const WALLET_TYPES = ["cash", "bank", "ewallet", "credit", "other"] as const
 export type WalletType = (typeof WALLET_TYPES)[number]
@@ -165,4 +166,80 @@ export function nextDayOfMonth(today: string, day: number) {
   const [y, m] = [Number(today.slice(0, 4)), Number(today.slice(5, 7))]
   const here = on(y, m)
   return here >= today ? here : m === 12 ? on(y + 1, 1) : on(y, m + 1)
+}
+
+/** FN-22: progress only counts transfers for the goal's account, so changing it would drop what is already saved. */
+export function goalAccountLocked(from: string | null, to: string, hasContributions: boolean) {
+  return hasContributions && from !== null && from !== to
+}
+
+/** FN-10: the CSV's lines, one per split part, so its categories add up to the report. */
+export function reportLines(
+  rows: {
+    occurredOn: string
+    type: string
+    amount: number
+    categoryName: string | null
+    walletName: string
+    toWalletName: string | null
+    note: string | null
+    payee: string | null
+    splits: { name: string; amount: number }[] | null
+  }[],
+) {
+  return rows.flatMap((t) =>
+    (t.splits ?? [{ name: t.categoryName ?? "", amount: t.amount }]).map((p) => ({
+      date: t.occurredOn,
+      type: t.type,
+      amount: p.amount,
+      category: p.name,
+      account: t.walletName,
+      to_account: t.toWalletName ?? "",
+      note: t.note ?? "",
+      payee: t.payee ?? "",
+    })),
+  )
+}
+
+/**
+ * FN-23: what a change does to a debt's settled mark: true = settle, false = reopen, null = leave it.
+ * Only a debt that was fully paid reopens, so one the user settled by hand with money still open stays settled.
+ */
+export function settlementChange(before: { amount: number; paid: number }, after: { amount: number; paid: number }) {
+  if (before.amount === after.amount && before.paid === after.paid) return null
+  if (after.paid >= after.amount) return true
+  return before.paid >= before.amount ? false : null
+}
+
+export type SpendingLine = { type: string; categoryId: string | null; occurredOn: string; splits?: { categoryId: string }[] | null }
+
+/** FN-11: the budgets (category + month) these transactions can push over a limit, each once; a split counts in every part's category. */
+export function budgetLines(lines: SpendingLine[]) {
+  const seen = new Map<string, { categoryId: string; month: string }>()
+  for (const l of lines) {
+    if (l.type !== "expense") continue
+    const month = monthOf(l.occurredOn)
+    for (const categoryId of l.splits?.length ? l.splits.map((s) => s.categoryId) : [l.categoryId])
+      if (categoryId) seen.set(`${categoryId}|${month}`, { categoryId, month })
+  }
+  return [...seen.values()]
+}
+
+/** FN-18: the last closed statement: the day after one statement day up to and including the next; a short month closes on its last day. */
+export function statementPeriod(today: string, day: number) {
+  const closing = (month: string) => {
+    const last = monthEnd(month)
+    const on = `${month.slice(0, 8)}${String(day).padStart(2, "0")}`
+    return on < last ? on : last
+  }
+  const month = monthOf(today)
+  const to = closing(month) <= today ? closing(month) : closing(addMonths(month, -1))
+  return { from: addDays(closing(addMonths(monthOf(to), -1)), 1), to }
+}
+
+/** FN-21: net worth now, from every account's balance (archived ones included); Overview and Accounts both show this. */
+export function netWorth(wallets: { balance: number }[]) {
+  const sum = (sign: 1 | -1) => wallets.reduce((n, w) => n + Math.max(sign * w.balance, 0), 0)
+  const [assets, owed] = [sum(1), sum(-1)]
+  return { assets, owed, net: assets - owed }
 }

@@ -2,8 +2,8 @@
 import { and, eq } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { db, withUser } from "@/db"
-import { budgets, categories, notifications, subscriptions, transactionSplits, transactions, users, wallets } from "@/db/schema"
-import { netWorthTrend, spendingByCategory, spendingByMonth, spentInCategory, walletsWithBalance, withBudgetAlert } from "./finance-db"
+import { budgets, categories, debts, notifications, subscriptions, transactionSplits, transactions, users, wallets } from "@/db/schema"
+import { categoryInUse, inCategory, netWorthTrend, spendingByCategory, spendingByMonth, spentInCategory, statementBalance, transactionRows, walletsWithBalance, withBudgetAlert, withRepaymentCheck } from "./finance-db"
 
 let u = ""
 const ids = { cash: "", bank: "", food: "", salary: "" }
@@ -98,6 +98,9 @@ describe("FN-24 splits", () => {
     ])
     expect(Object.fromEntries(byCat.map((c) => [c.name, c.amount]))).toEqual({ Food: 80_000, Transport: 20_000 })
     expect(food).toBe(80_000)
+    // FIN-12: the category filter finds the split by a part that isn't its first
+    const found = await withUser(u, (tx) => transactionRows(tx, inCategory(transport.id), 10))
+    expect(found.map((t) => t.splits?.map((p) => p.name).sort())).toEqual([["Food", "Transport"]])
     expect(total).toBe(100_000)
   })
 })
@@ -107,7 +110,7 @@ describe("FN-11 budget alert with splits", () => {
   const splitExpense = (amount: number, parts: { categoryId: string; amount: number }[]) =>
     withUser(u, (tx) => {
       const row = { userId: u, walletId: ids.cash, type: "expense" as const, amount, categoryId: parts[0].categoryId, occurredOn: "2027-01-15" }
-      return withBudgetAlert(tx, u, row, async () => {
+      return withBudgetAlert(tx, u, [{ ...row, splits: parts }], async () => {
         const [t] = await tx.insert(transactions).values(row).returning({ id: transactions.id })
         await tx.insert(transactionSplits).values(parts.map((p) => ({ userId: u, transactionId: t.id, ...p })))
       })
@@ -132,6 +135,12 @@ describe("FN-11 budget alert with splits", () => {
     const sent = await alerts(b.id)
     expect(sent).toHaveLength(1)
     expect(sent[0].body).toMatch(/80%/)
+    // FIN-11: a part that isn't the first counts too: Food 5,000 more is 100 %
+    await splitExpense(6_000, [
+      { categoryId: transport.id, amount: 1_000 },
+      { categoryId: ids.food, amount: 5_000 },
+    ])
+    expect(await alerts(b.id)).toHaveLength(2)
   })
 })
 
@@ -154,5 +163,58 @@ describe("SB-01 recurring kinds", () => {
       withUser(u, (tx) => tx.insert(subscriptions).values({ ...base, kind: "transfer", walletId: ids.cash, toWalletId: ids.cash })),
     ).rejects.toThrow()
     await expect(withUser(u, (tx) => tx.insert(subscriptions).values({ ...base, kind: "income", walletId: ids.cash }))).rejects.toThrow()
+  })
+})
+
+describe("deleting a category (FIN-10)", () => {
+  it("is refused while only a split part or a bill uses it", async () => {
+    await withUser(u, async (tx) => {
+      const [part, bill, unused] = await tx
+        .insert(categories)
+        .values(["Only in a split", "Only in a bill", "Unused"].map((name) => ({ userId: u, name, kind: "expense" as const })))
+        .returning({ id: categories.id })
+      const [t] = await tx
+        .insert(transactions)
+        .values({ userId: u, walletId: ids.cash, type: "expense", amount: 20_000, categoryId: ids.food, occurredOn: "2027-03-01" })
+        .returning({ id: transactions.id })
+      await tx.insert(transactionSplits).values([ids.food, part.id].map((categoryId) => ({ userId: u, transactionId: t.id, categoryId, amount: 10_000 })))
+      await tx.insert(subscriptions).values({ userId: u, name: "Rent", amount: 1, cycleUnit: "month", billingAnchorDay: 1, nextBillingDate: "2027-03-01", walletId: ids.cash, categoryId: bill.id })
+      expect(await categoryInUse(tx, part.id)).toBe(true)
+      expect(await categoryInUse(tx, bill.id)).toBe(true)
+      expect(await categoryInUse(tx, unused.id)).toBe(false)
+    })
+  })
+})
+
+describe("debt settlement (FIN-08)", () => {
+  it("follows a repayment that is deleted and restored", async () => {
+    await withUser(u, async (tx) => {
+      const [d] = await tx.insert(debts).values({ userId: u, direction: "i_owe", person: "Budi", amount: 50_000, settledAt: new Date() }).returning({ id: debts.id })
+      const [t] = await tx
+        .insert(transactions)
+        .values({ userId: u, walletId: ids.cash, type: "expense", amount: 50_000, categoryId: ids.food, occurredOn: "2027-04-01", debtId: d.id })
+        .returning({ id: transactions.id })
+      const settled = async () => (await tx.select({ at: debts.settledAt }).from(debts).where(eq(debts.id, d.id)))[0].at !== null
+      const setDeleted = (deletedAt: Date | null) => withRepaymentCheck(tx, [t.id], () => tx.update(transactions).set({ deletedAt }).where(eq(transactions.id, t.id)))
+      await setDeleted(new Date())
+      expect(await settled()).toBe(false)
+      await setDeleted(null)
+      expect(await settled()).toBe(true)
+    })
+  })
+})
+
+describe("FN-18 statement balance (FIN-13)", () => {
+  it("is spending minus payments inside the period", async () => {
+    await withUser(u, async (tx) => {
+      const [card] = await tx.insert(wallets).values({ userId: u, name: "Card", type: "credit", statementDay: 20, position: 2 }).returning({ id: wallets.id })
+      const spend = { userId: u, walletId: card.id, type: "expense" as const, categoryId: ids.food }
+      await tx.insert(transactions).values([
+        { ...spend, amount: 300_000, occurredOn: "2027-05-10" },
+        { ...spend, amount: 90_000, occurredOn: "2027-05-21" }, // the next statement
+        { userId: u, walletId: ids.cash, toWalletId: card.id, type: "transfer", amount: 100_000, occurredOn: "2027-05-15" },
+      ])
+      expect(await statementBalance(tx, card.id, "2027-04-21", "2027-05-20")).toBe(200_000)
+    })
   })
 })
