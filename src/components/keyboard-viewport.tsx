@@ -27,7 +27,13 @@ export function KeyboardViewport() {
     const editable = (el: EventTarget | null) =>
       el instanceof HTMLElement &&
       (el.isContentEditable || el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !/^(checkbox|radio|button|submit|reset|file|range|color|date|time|month|week|datetime-local)$/.test(el.type)))
-    const onFocus = () => root.toggleAttribute("data-typing", touch.matches && editable(document.activeElement))
+    let typed: ReturnType<typeof setTimeout>
+    const onFocus = () => {
+      clearTimeout(typed)
+      if (touch.matches && editable(document.activeElement)) root.setAttribute("data-typing", "")
+      // late: a tap that ends the typing moves focus first, and the nav coming back under the finger would take it
+      else typed = setTimeout(() => root.removeAttribute("data-typing"), 300)
+    }
 
     update()
     vv?.addEventListener("resize", update)
@@ -38,6 +44,7 @@ export function KeyboardViewport() {
     document.addEventListener("focusout", onBlur)
     return () => {
       cancelAnimationFrame(frame)
+      clearTimeout(typed)
       vv?.removeEventListener("resize", update)
       vv?.removeEventListener("scroll", update)
       document.removeEventListener("focusin", onFocus)

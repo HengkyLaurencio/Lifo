@@ -16,6 +16,21 @@ test("without a key the Assistant asks for one, and Settings refuses a malformed
   await page.locator("#assistant").screenshot({ path: info.outputPath("assistant-settings.png") })
 })
 
+test("a tap on a button near the bottom counts, although the bottom nav comes back when typing ends", async ({ page }) => {
+  test.skip(test.info().project.name !== "mobile", "only phones have the bottom nav")
+  await page.goto("/settings")
+  const save = page.getByRole("button", { name: "Agree & save" })
+  await expect(async () => {
+    await page.getByLabel("Gemini API key").fill("not-a-key")
+    await expect(save).toBeEnabled({ timeout: 1000 })
+  }).toPass({ timeout: 20_000 })
+  await page.evaluate(() => document.documentElement.style.setProperty("scroll-behavior", "auto"))
+  await save.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().bottom - window.innerHeight + 24))
+  const box = (await save.boundingBox())!
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  await expect(page.getByText("That doesn't look like a Gemini API key")).toBeVisible()
+})
+
 test("the command palette searches pages and runs them", async ({ page }) => {
   await page.goto("/")
   const box = page.getByRole("combobox", { name: "Search or run a command" })
@@ -25,7 +40,7 @@ test("the command palette searches pages and runs them", async ({ page }) => {
     await expect(box).toBeVisible({ timeout: 1000 })
   }).toPass({ timeout: 20_000 })
   await box.fill("debts")
-  await page.keyboard.press("Enter")
+  await box.press("Enter")
   await expect(page).toHaveURL(/\/finance\/debts$/, { timeout: 30_000 })
 })
 
