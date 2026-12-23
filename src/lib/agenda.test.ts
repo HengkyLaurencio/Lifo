@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { buildRule, daysOf, expand, formatDuration, isSynced, keptRule, moveKey, parseRule, restOfRule, ruleText, seriesEdit, shiftRule, weekOf, type Series } from "./agenda"
+import { buildRule, daysOf, expand, formatDuration, isSynced, keptRule, moveKey, parseRule, restOfRule, ruleText, seriesEdit, shiftRule, weekOf, type Series, nearestOccurrence } from "./agenda"
 import { zonedToUtc } from "./dates"
 
 const tz = "Asia/Jakarta"
@@ -206,4 +206,20 @@ describe("weekOf / formatDuration", () => {
     expect(formatDuration(120 * 60_000)).toBe("2 hr")
     expect(formatDuration(90 * 60_000)).toBe("1 hr 30 min")
   })
+})
+
+describe("nearestOccurrence (SRC-01): the day a search result or reminder opens", () => {
+  const s = (o: object) => ({ id: "e", title: "Gym", location: null, startsAt: new Date("2024-01-01T02:00:00Z"), endsAt: new Date("2024-01-01T03:00:00Z"), allDay: false, recurrenceRule: null, recurrenceUntil: null, ...o })
+  const from = new Date("2026-12-08T04:00:00Z")
+  const at = (o: object, ex: Parameters<typeof nearestOccurrence>[1] = []) => nearestOccurrence(s(o), ex, from, "Asia/Jakarta").toISOString().slice(0, 10)
+  it("is the event itself when it doesn't repeat", () => expect(at({})).toBe("2024-01-01"))
+  it("is the next one of a series, not its first", () => {
+    expect(at({ recurrenceRule: "FREQ=WEEKLY;BYDAY=MO" })).toBe("2026-12-14")
+    expect(at({ recurrenceRule: "FREQ=YEARLY" })).toBe("2027-01-01")
+  })
+  it("skips a cancelled one", () => {
+    const originalStart = new Date("2026-12-14T02:00:00Z")
+    expect(at({ recurrenceRule: "FREQ=WEEKLY;BYDAY=MO" }, [{ eventId: "e", originalStart, isCancelled: true, newStartsAt: null, newEndsAt: null, newTitle: null, newLocation: null }])).toBe("2026-12-21")
+  })
+  it("is the last one of a series that ended", () => expect(at({ recurrenceRule: "FREQ=DAILY", recurrenceUntil: "2024-03-05" })).toBe("2024-03-05"))
 })

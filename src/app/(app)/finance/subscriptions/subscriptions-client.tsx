@@ -3,6 +3,7 @@
 import { PlusIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
+import { useRowSheet } from "@/components/use-open-param"
 import { undoAction, useActionTransition } from "@/components/use-action-transition"
 import { Segmented } from "@/components/segmented"
 import { Button } from "@/components/ui/button"
@@ -65,7 +66,9 @@ const REMIND = [
 
 /** SubscriptionList row (.hr-sub): initial logo, name, cycle + date, amount, due chip; Paid/Skip near the bill. */
 export function SubscriptionRow({ sub, choices, today }: { sub: SubView; choices: Choices; today: string }) {
-  const [open, setOpen] = useState(false)
+  const [sheet, setSheet] = useRowSheet(sub.id, true)
+  const open = !!sheet
+  const setOpen = (o: boolean) => setSheet(o || null)
   const [pending, start] = useActionTransition()
   const muted = sub.status !== "active"
   const resolve = (paid: boolean) =>

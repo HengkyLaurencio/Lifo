@@ -191,6 +191,17 @@ export function expand(s: Series, exceptions: Exception[], from: Date, to: Date,
   return out.sort((a, b) => a.start.getTime() - b.start.getTime())
 }
 
+/** SRC-01: when the event happens next, seen from `from` (now counts); its last time when it is over. */
+export function nearestOccurrence(s: Series, exceptions: Exception[], from: Date, tz: string): Date {
+  if (!s.recurrenceRule) return s.startsAt
+  // a short look first: most series repeat within weeks; 8 years reaches the next Feb 29
+  for (const days of [40, 400, 2930]) {
+    const [next] = expand(s, exceptions, from, new Date(from.getTime() + days * 86_400_000), tz)
+    if (next) return next.start
+  }
+  return expand(s, exceptions, s.startsAt, from, tz).at(-1)?.start ?? s.startsAt
+}
+
 /** Local dates an occurrence touches (AG: events crossing midnight show on both days). */
 export function daysOf(o: Pick<Occurrence, "start" | "end">, tz: string) {
   const last = todayIn(tz, new Date(o.end.getTime() - 1))

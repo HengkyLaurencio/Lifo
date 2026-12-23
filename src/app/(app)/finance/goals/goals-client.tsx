@@ -3,6 +3,7 @@
 import { MoreHorizontalIcon, PlusIcon } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
+import { useRowSheet } from "@/components/use-open-param"
 import { useActionTransition } from "@/components/use-action-transition"
 import { fieldError, fieldLabel, grabber, select, sheetBody } from "@/components/form"
 import { Segmented } from "@/components/segmented"
@@ -49,7 +50,7 @@ export function NewGoalButton({ wallets }: { wallets: Wallet[] }) {
 
 /** FN-22: progress bar, what is left, and per month needed to reach the date; opens its detail (CX-07). */
 export function GoalRow({ goal, wallets, today }: { goal: GoalView; wallets: Wallet[]; today: string }) {
-  const [sheet, setSheet] = useState<"view" | "edit" | null>(null)
+  const [sheet, setSheet] = useRowSheet<"view" | "edit">(goal.id, "view")
   const [moving, setMoving] = useState<"in" | "out" | null>(null)
   const [pending, start] = useActionTransition()
   const archive = () =>

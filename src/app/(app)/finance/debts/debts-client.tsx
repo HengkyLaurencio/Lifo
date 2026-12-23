@@ -3,6 +3,7 @@
 import { MoreHorizontalIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
+import { useRowSheet } from "@/components/use-open-param"
 import { useActionTransition } from "@/components/use-action-transition"
 import { fieldError, fieldLabel, grabber, select, sheetBody } from "@/components/form"
 import { Segmented } from "@/components/segmented"
@@ -50,7 +51,7 @@ export function NewDebtButton() {
 
 /** FN-23: who, how much is left, due chip; opens its detail (CX-07); record a repayment, settle, edit, delete. */
 export function DebtRow({ debt, wallets, today }: { debt: DebtView; wallets: Wallet[]; today: string }) {
-  const [sheet, setSheet] = useState<"view" | "edit" | null>(null)
+  const [sheet, setSheet] = useRowSheet<"view" | "edit">(debt.id, "view")
   const [paying, setPaying] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [pending, start] = useActionTransition()

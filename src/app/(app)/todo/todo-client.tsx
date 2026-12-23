@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useOptimistic, useRef, useState } from "react"
 import { toast } from "sonner"
+import { useRowSheet } from "@/components/use-open-param"
 import { undoAction, useActionTransition } from "@/components/use-action-transition"
 import { Segmented } from "@/components/segmented"
 import { Button } from "@/components/ui/button"
@@ -103,7 +104,9 @@ export function TaskRow({
 }) {
   const [done, setDone] = useOptimistic(task.status === "done")
   const [, start] = useActionTransition()
-  const [open, setOpen] = useState(false)
+  const [sheet, setSheet] = useRowSheet(task.id, true)
+  const open = !!sheet
+  const setOpen = (o: boolean) => setSheet(o || null)
   const fresh = useJustAdded(task.id)
   const swipe = useSwipe()
   const late = !done && isOverdue(task.dueDate, task.dueTime, today, now)

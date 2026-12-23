@@ -1,7 +1,8 @@
-import { and, asc, eq, gte, ilike, lte, or, type SQL } from "drizzle-orm"
+import { and, asc, eq, gte, ilike, isNull, lte, or, type SQL } from "drizzle-orm"
 import { ReceiptIcon } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
+import { redirect } from "next/navigation"
 import { EmptyState } from "@/components/empty-state"
 import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -58,6 +59,12 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/fin
     f.to ? lte(transactions.occurredOn, f.to) : undefined,
     f.q ? or(ilike(transactions.note, like), ilike(categories.name, like), ilike(payees.name, like)) : undefined,
   )
+  // SRC-01: one from search or a link shows among that day's transactions, however old it is
+  const item = uuid(sp.open)
+  if (item && !f.from) {
+    const [t] = await withUser(userId, (tx) => tx.select({ day: transactions.occurredOn }).from(transactions).where(and(eq(transactions.id, item), isNull(transactions.deletedAt))))
+    if (t) redirect(`/finance/transactions?from=${t.day}&to=${t.day}&open=${item}`)
+  }
   const data = await withUser(userId, async (tx) => ({
     rows: calendar ? [] : await transactionRows(tx, where, LIMIT),
     days: calendar ? await dailyTotals(tx, month) : {},

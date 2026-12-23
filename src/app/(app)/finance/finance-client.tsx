@@ -4,6 +4,7 @@ import { CameraIcon, CopyIcon, PlusIcon, SplitIcon, Trash2Icon, XIcon } from "lu
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useState } from "react"
 import { toast } from "sonner"
+import { useOpenParam } from "@/components/use-open-param"
 import { undoAction, useActionTransition } from "@/components/use-action-transition"
 import { CategoryIcon } from "@/components/category-icon"
 import { Segmented } from "@/components/segmented"
@@ -594,8 +595,10 @@ const txTitle = (tx: TxView) => tx.note || tx.payee || (tx.type === "transfer" ?
 
 /** One sheet for a whole list: `open(id)` shows that row's detail (CX-07). A row that leaves the list closes it. */
 export function useTransactionSheet(rows: TxView[], options: Options, today: string) {
-  const [id, open] = useState<string | null>(null)
-  const tx = rows.find((t) => t.id === id)
+  const [tapped, setTapped] = useState<string | null>(null)
+  const [linked, clearLinked] = useOpenParam()
+  const open = (id: string | null) => (setTapped(id), clearLinked())
+  const tx = rows.find((t) => t.id === linked) ?? rows.find((t) => t.id === tapped)
   const sheet = tx && <TransactionSheet key={tx.id} open onOpenChange={(o) => !o && open(null)} options={options} today={today} tx={tx} />
   return [sheet, open] as const
 }

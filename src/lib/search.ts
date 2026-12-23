@@ -2,9 +2,11 @@ import "server-only"
 import { and, asc, eq, ilike, isNull, or, sql } from "drizzle-orm"
 import { withUser } from "@/db"
 import { categories, events, notes, payees, subscriptions, taskLists, tasks, transactions } from "@/db/schema"
-import { wallClock } from "./agenda"
+import { nearestOccurrence, wallClock } from "./agenda"
+import { exceptionsOf } from "./agenda-db"
 import { formatDue, formatTime } from "./dates"
 import { transactionRows } from "./finance-db"
+import { itemHref } from "./item-href"
 import { BODY_START, displayTitle, excerpt, toTsQuery } from "./notes"
 
 const LIMIT = 5
@@ -17,7 +19,8 @@ export async function searchAll(userId: string, rawQ: string, today: string, tz:
   if (!q) return []
   const like = `%${q.replace(/[\\%_]/g, (c) => "\\" + c)}%`
   const tsq = toTsQuery(q)
-  const d = await withUser(userId, async (tx) => ({
+  const d = await withUser(userId, async (tx) => {
+    const found = {
         tasks: await tx
           .select({ id: tasks.id, title: tasks.title, dueDate: tasks.dueDate, dueTime: tasks.dueTime, status: tasks.status, listId: tasks.listId, listName: taskLists.name })
           .from(tasks)
@@ -26,7 +29,7 @@ export async function searchAll(userId: string, rawQ: string, today: string, tz:
           .orderBy(sql`${tasks.status} = 'done'`, sql`${tasks.dueDate} asc nulls last`)
           .limit(LIMIT),
         events: await tx
-          .select({ id: events.id, title: events.title, startsAt: events.startsAt, allDay: events.allDay, location: events.location })
+          .select()
           .from(events)
           .where(or(ilike(events.title, like), ilike(events.location, like)))
           // nearest to now first, past or future
@@ -47,7 +50,9 @@ export async function searchAll(userId: string, rawQ: string, today: string, tz:
           .where(ilike(subscriptions.name, like))
           .orderBy(asc(subscriptions.name))
           .limit(LIMIT),
-      }))
+    }
+    return { ...found, exceptions: await exceptionsOf(tx, found.events.map((e) => e.id)) }
+  })
   const enc = encodeURIComponent(q)
   return [
         {
@@ -55,7 +60,7 @@ export async function searchAll(userId: string, rawQ: string, today: string, tz:
           all: "/todo",
           hits: d.tasks.map((t) => ({
             key: t.id,
-            href: `/todo?list=${t.listId}`,
+            href: itemHref("task", t.id),
             title: t.title,
             meta: [t.status === "done" ? "Done" : t.dueDate && formatDue(t.dueDate, t.dueTime, today), t.listName].filter(Boolean).join(" · "),
           })),
@@ -64,10 +69,10 @@ export async function searchAll(userId: string, rawQ: string, today: string, tz:
           label: "Events",
           all: "/agenda",
           hits: d.events.map((e) => {
-            const s = wallClock(e.startsAt, tz)
+            const s = wallClock(nearestOccurrence(e, d.exceptions, new Date(), tz), tz)
             return {
               key: e.id,
-              href: `/agenda?date=${s.date}`,
+              href: itemHref("event", e.id),
               title: e.title,
               meta: [formatDue(s.date, null, today), e.allDay ? "All day" : formatTime(s.time), e.location].filter(Boolean).join(" · "),
             }
@@ -78,7 +83,7 @@ export async function searchAll(userId: string, rawQ: string, today: string, tz:
           all: `/finance/transactions?q=${enc}`,
           hits: d.transactions.map((t) => ({
             key: t.id,
-            href: `/finance/transactions?q=${enc}`,
+            href: itemHref("transaction", t.id),
             title: t.note || t.categoryName || (t.type === "transfer" ? `Transfer to ${t.toWalletName}` : "Transaction"),
             meta: [formatDue(t.occurredOn, null, today), t.categoryName, t.walletName].filter(Boolean).join(" · "),
             amount: { type: t.type, value: t.amount },
@@ -94,7 +99,7 @@ export async function searchAll(userId: string, rawQ: string, today: string, tz:
           all: "/finance/subscriptions",
           hits: d.subscriptions.map((s) => ({
             key: s.id,
-            href: "/finance/subscriptions",
+            href: itemHref("subscription", s.id),
             title: s.name,
             meta: s.status === "active" ? `Next ${formatDue(s.nextBillingDate, null, today)}` : s.status === "paused" ? "Paused" : "Cancelled",
             amount: { type: "transfer" as const, value: s.amount },

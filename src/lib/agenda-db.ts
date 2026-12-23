@@ -1,9 +1,19 @@
 import { and, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm"
 import type { Tx } from "@/db"
 import { calendars, eventExceptions, eventReminders, events, notes, notifications, tasks } from "@/db/schema"
-import { expand, isSynced, wallClock } from "./agenda"
+import { expand, isSynced, nearestOccurrence, wallClock } from "./agenda"
 import type { EventUndo } from "./agenda-undo"
 import { addDays, formatDue, todayIn } from "./dates"
+
+export async function exceptionsOf(tx: Tx, eventIds: string[]) {
+  return eventIds.length ? tx.select().from(eventExceptions).where(inArray(eventExceptions.eventId, eventIds)) : []
+}
+
+/** SRC-01: the local date to open an event on; undefined when it is gone. */
+export async function eventDay(tx: Tx, id: string, from: Date, tz: string) {
+  const [e] = await tx.select().from(events).where(eq(events.id, id))
+  return e && wallClock(nearestOccurrence(e, await exceptionsOf(tx, [id]), from, tz), tz).date
+}
 
 /** Occurrences of events in visible calendars that overlap [from, to), with their calendar tone. */
 export async function occurrencesBetween(tx: Tx, from: Date, to: Date, tz: string) {
@@ -26,7 +36,7 @@ export async function occurrencesBetween(tx: Tx, from: Date, to: Date, tz: strin
       ),
     )
   const ids = rows.map((r) => r.event.id)
-  const exceptions = ids.length ? await tx.select().from(eventExceptions).where(inArray(eventExceptions.eventId, ids)) : []
+  const exceptions = await exceptionsOf(tx, ids)
   return rows.flatMap((r) => expand(r.event, exceptions, from, to, tz).map((o) => ({ ...o, ...r })))
 }
 

@@ -5,6 +5,7 @@ import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
+import { useRowSheet } from "@/components/use-open-param"
 import { undoAction, useActionTransition } from "@/components/use-action-transition"
 import { Segmented } from "@/components/segmented"
 import { Button } from "@/components/ui/button"
@@ -102,7 +103,9 @@ const fromFloating = (ms: number) => {
 
 /** AG-02/03: one timeline row; opens the event sheet. */
 export function EventRow({ ev, calendars }: { ev: EventView; calendars: CalendarOption[] }) {
-  const [open, setOpen] = useState(false)
+  const [sheet, setSheet] = useRowSheet(ev.eventId, true)
+  const open = !!sheet
+  const setOpen = (o: boolean) => setSheet(o || null)
   const dot = ev.tone === "peach" ? "border-peach-ink" : "border-brand-ink"
   return (
     <li className="relative pb-4 last:pb-0 [&:not(:last-child)]:before:absolute [&:not(:last-child)]:before:top-[18px] [&:not(:last-child)]:before:bottom-0.5 [&:not(:last-child)]:before:left-[81px] [&:not(:last-child)]:before:w-0.5 [&:not(:last-child)]:before:rounded-full [&:not(:last-child)]:before:bg-line">

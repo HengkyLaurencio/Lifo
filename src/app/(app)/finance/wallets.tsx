@@ -4,6 +4,7 @@ import { MoreHorizontalIcon, PlusIcon } from "lucide-react"
 import Link from "next/link"
 import { useState } from "react"
 import { toast } from "sonner"
+import { useOpenParam } from "@/components/use-open-param"
 import { useActionTransition } from "@/components/use-action-transition"
 import { fieldLabel, select } from "@/components/form"
 import { DetailAmount, DetailView } from "@/components/detail-view"
@@ -137,10 +138,15 @@ export function FirstWallet() {
 
 /** FN-01/04: accounts with their balance, negative ones in red; each opens its detail (CX-07). */
 export function WalletList({ wallets }: { wallets: WalletView[] }) {
-  const [open, setOpen] = useState(false)
+  const [linked, clearLinked] = useOpenParam()
+  const fromLink = wallets.some((w) => w.id === linked)
+  const [tapped, setTapped] = useState(false)
+  const open = tapped || fromLink
   // kept while the dialog closes, so it doesn't change on the way out; id null = a new account
-  const [item, setItem] = useState<{ id: string | null; mode: "view" | "edit" }>({ id: null, mode: "edit" })
-  const show = (id: string | null, mode: "view" | "edit") => (setItem({ id, mode }), setOpen(true))
+  const [picked, setItem] = useState<{ id: string | null; mode: "view" | "edit" }>({ id: null, mode: "edit" })
+  const item = fromLink ? { id: linked, mode: "view" as const } : picked
+  const setOpen = (o: boolean) => (setItem(item), setTapped(o), clearLinked())
+  const show = (id: string | null, mode: "view" | "edit") => (setOpen(true), setItem({ id, mode }))
   const [pending, run] = useAction()
   const shown = wallets.find((w) => w.id === item.id)
   const archive = (w: WalletView) =>

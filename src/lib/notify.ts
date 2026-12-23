@@ -1,5 +1,7 @@
+import type { LinkKind } from "@/db/schema/links"
 import { addDays, timeIn, todayIn, zonedToUtc } from "./dates"
 import { formatIDR } from "./finance"
+import { itemHref } from "./item-href"
 
 /** AC-10 notification types, as shown in Settings. */
 export const PUSH_TYPES = [
@@ -58,29 +60,15 @@ export function stripMoney(text: string) {
     .trim()
 }
 
-/** A page with one item open: `?open=<id>`. An event also says from when, so that a repeating one opens the right day. */
-export function itemHref(kind: "tasks" | "events" | "subscriptions" | "debts" | "wallets", id: string, from?: Date) {
-  const page = { tasks: "/todo", events: "/agenda", subscriptions: "/finance/subscriptions", debts: "/finance/debts", wallets: "/finance/accounts" }[kind]
-  return `${page}?open=${id}${from ? `&from=${from.toISOString()}` : ""}`
-}
+const ITEM: Record<string, LinkKind> = { tasks: "task", events: "event", subscriptions: "subscription", debts: "debt", wallets: "wallet" }
 
-/** Where tapping a notification goes (AC-09). */
+/** Where tapping a notification goes (AC-09): the item itself; a repeating event opens on the day the reminder was for. */
+// shortcut: a daily event reminded a day ahead opens on the reminder's own day; store the occurrence with the reminder if that matters
 export function notificationHref(n: { sourceType: string | null; sourceId: string | null; scheduledFor: Date }) {
-  switch (n.sourceType) {
-    case "tasks":
-    case "events":
-    case "subscriptions":
-    case "debts":
-    case "wallets":
-      if (n.sourceId) return itemHref(n.sourceType, n.sourceId, n.sourceType === "events" ? n.scheduledFor : undefined)
-      return itemHref(n.sourceType, "").split("?")[0]
-    case "budgets":
-      return "/finance/budgets"
-    case "summary":
-      return "/todo"
-    default:
-      return "/"
-  }
+  if (n.sourceType === "budgets") return "/finance/budgets"
+  if (n.sourceType === "summary") return "/todo"
+  const kind = n.sourceType && ITEM[n.sourceType]
+  return kind && n.sourceId ? itemHref(kind, n.sourceId, kind === "event" ? n.scheduledFor : undefined) : "/"
 }
 
 /** TY-11: "3 tasks still open · IDR 120,000 spent today"; null when there is nothing to say. */

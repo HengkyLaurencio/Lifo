@@ -1,17 +1,19 @@
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 import { CalendarDaysIcon, CheckSquareIcon, ChevronLeftIcon, ChevronRightIcon, RepeatIcon } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
+import { redirect } from "next/navigation"
+import { z } from "zod"
 import { EmptyState } from "@/components/empty-state"
 import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { buttonVariants } from "@/components/ui/button"
 import { withUser } from "@/db"
 import { calendars, eventReminders, notes, subscriptions, tasks } from "@/db/schema"
 import { daysOf, formatDuration, isSynced, newEventForm, parseRule, ruleText, wallClock, weekOf } from "@/lib/agenda"
-import { occurrencesBetween } from "@/lib/agenda-db"
+import { eventDay, occurrencesBetween } from "@/lib/agenda-db"
 import { addDays, formatTime, todayIn, zonedToUtc } from "@/lib/dates"
 import { formatIDR } from "@/lib/finance"
-import { displayTitle } from "@/lib/notes"
+import { BODY_START, displayTitle } from "@/lib/notes"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { cn } from "@/lib/utils"
@@ -36,6 +38,12 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
   const sp = await searchParams
   const now = new Date()
   const today = todayIn(tz, now)
+  // SRC-01: an event from search, a link or a reminder shows on its own day
+  if (z.uuid().safeParse(sp.open).success && !isDate(sp.date)) {
+    const seen = new Date(typeof sp.from === "string" ? sp.from : "")
+    const day = await withUser(userId, (tx) => eventDay(tx, sp.open as string, Number.isNaN(seen.getTime()) ? now : seen, tz))
+    if (day) redirect(`/agenda?date=${day}&open=${sp.open}`)
+  }
   const date = isDate(sp.date) ? sp.date : today
   const month = sp.view === "month" // AG-08
   const monthStart = date.slice(0, 8) + "01"
@@ -57,7 +65,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
       // AG-09 / NT-09: notes written from an event
       linkedNotes: ids.length
         ? await tx
-            .select({ id: notes.id, title: notes.title, body: notes.body, eventId: notes.eventId })
+            .select({ id: notes.id, title: notes.title, body: sql<string>`left(${notes.body}, ${BODY_START})`, eventId: notes.eventId })
             .from(notes)
             .where(and(inArray(notes.eventId, ids), isNull(notes.deletedAt)))
             .orderBy(desc(notes.updatedAt))
