@@ -9,7 +9,7 @@ import { formatIDR, formatMonth, monthOf } from "@/lib/finance"
 import { formOptions, spendingByCategory, spendingByMonth, transactionRows, walletsWithBalance } from "@/lib/finance-db"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
-import { NewTransactionButton, TransactionRow } from "./finance-client"
+import { NewTransactionButton, TransactionRows } from "./finance-client"
 import { FirstWallet, WalletList } from "./wallets"
 import { Bars, Donut, FinanceNav, FinanceTabs } from "./parts"
 import { Pop } from "@/components/pop"
@@ -109,11 +109,7 @@ export default async function FinancePage({ searchParams }: PageProps<"/finance"
               </Link>
             </div>
             {data.recent.length ? (
-              <ul>
-                {data.recent.map((t) => (
-                  <TransactionRow key={t.id} tx={t} options={data.options} today={today} />
-                ))}
-              </ul>
+              <TransactionRows rows={data.recent} options={data.options} today={today} />
             ) : (
               <EmptyState icon={WalletIcon} title="No transactions yet" text="Log what you spend and earn to see where your money goes." />
             )}

@@ -592,9 +592,31 @@ export function NewTransactionButton({
 
 const txTitle = (tx: TxView) => tx.note || tx.payee || (tx.type === "transfer" ? "Transfer" : tx.categoryName) || "Transaction"
 
-/** One transaction; opens its detail (CX-07), with Duplicate and Delete on the row (CX-08). */
-export function TransactionRow({ tx, options, today }: { tx: TxView; options: Options; today: string }) {
-  const [open, setOpen] = useState(false)
+/** One sheet for a whole list: `open(id)` shows that row's detail (CX-07). A row that leaves the list closes it. */
+export function useTransactionSheet(rows: TxView[], options: Options, today: string) {
+  const [id, open] = useState<string | null>(null)
+  const tx = rows.find((t) => t.id === id)
+  const sheet = tx && <TransactionSheet key={tx.id} open onOpenChange={(o) => !o && open(null)} options={options} today={today} tx={tx} />
+  return [sheet, open] as const
+}
+
+/** A list of transactions with their shared sheet. */
+export function TransactionRows({ rows, options, today }: { rows: TxView[]; options: Options; today: string }) {
+  const [sheet, open] = useTransactionSheet(rows, options, today)
+  return (
+    <>
+      <ul>
+        {rows.map((t) => (
+          <TransactionRow key={t.id} tx={t} today={today} onOpen={() => open(t.id)} />
+        ))}
+      </ul>
+      {sheet}
+    </>
+  )
+}
+
+/** One transaction; opens its detail, with Duplicate and Delete on the row (CX-08). */
+export function TransactionRow({ tx, today, onOpen }: { tx: TxView; today: string; onOpen: () => void }) {
   const [, run] = useAction()
   const swipe = useSwipe()
   const fresh = useJustAdded(tx.id)
@@ -625,7 +647,7 @@ export function TransactionRow({ tx, options, today }: { tx: TxView; options: Op
     )
   return (
     <li className={cn("group flex items-center gap-2 border-line [&+&]:border-t", fresh && "item-new")} {...swipe.handlers}>
-      <button type="button" onClick={() => setOpen(true)} className="flex min-w-0 flex-1 items-center gap-3 py-3 text-left">
+      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 py-3 text-left">
         <CategoryIcon icon={transfer ? null : tx.icon} tone={transfer ? null : tx.tone} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] leading-[22px] font-semibold">{title}</span>
@@ -639,7 +661,6 @@ export function TransactionRow({ tx, options, today }: { tx: TxView; options: Op
         <RowAction label={`Duplicate: ${title}`} icon={CopyIcon} onClick={duplicate} />
         <RowAction label={`Delete: ${title}`} icon={Trash2Icon} onClick={remove} />
       </RowActions>
-      <TransactionSheet key={String(open)} open={open} onOpenChange={setOpen} options={options} today={today} tx={tx} />
     </li>
   )
 }

@@ -188,9 +188,9 @@ export async function formOptions(tx: Tx) {
     .from(categories)
     .where(isNull(categories.archivedAt))
     .orderBy(asc(categories.name))
-  const ps = await tx.select({ name: payees.name, categoryId: payees.defaultCategoryId }).from(payees).orderBy(asc(payees.name))
+  const ps = await tx.select({ id: payees.id, name: payees.name, categoryId: payees.defaultCategoryId }).from(payees).orderBy(asc(payees.name))
   const ts = await tx.select().from(transactionTemplates).orderBy(asc(transactionTemplates.position))
-  const pn = new Map((await tx.select({ id: payees.id, name: payees.name }).from(payees)).map((p) => [p.id, p.name]))
+  const pn = new Map(ps.map((p) => [p.id, p.name]))
   const templates = ts.map((t) => ({
     id: t.id,
     name: t.name,

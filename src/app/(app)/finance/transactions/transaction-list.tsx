@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import { formatDue } from "@/lib/dates"
 import { formatIDR } from "@/lib/finance"
 import { bulkSetCategory, bulkSetTransactionsDeleted } from "../actions"
-import { type Options, TransactionRow, type TxView } from "../finance-client"
+import { type Options, TransactionRow, type TxView, useTransactionSheet } from "../finance-client"
 
 /** FN-05 list grouped by date, with FN-25 select mode: change category or delete many at once. */
 export function TransactionList({ groups, options, today }: { groups: [string, TxView[]][]; options: Options; today: string }) {
@@ -18,6 +18,7 @@ export function TransactionList({ groups, options, today }: { groups: [string, T
   const [category, setCategory] = useState("")
   const [pending, start] = useActionTransition()
   const all = groups.flatMap(([, rows]) => rows)
+  const [sheet, openSheet] = useTransactionSheet(all, options, today)
   // never mutate `p`: Strict Mode runs state updaters twice
   const toggle = (id: string) => setPicked((p) => (p.has(id) ? new Set([...p].filter((x) => x !== id)) : new Set([...p, id])))
   const done = () => (setSelecting(false), setPicked(new Set()))
@@ -91,12 +92,13 @@ export function TransactionList({ groups, options, today }: { groups: [string, T
                   </label>
                 </li>
               ) : (
-                <TransactionRow key={t.id} tx={t} options={options} today={today} />
+                <TransactionRow key={t.id} tx={t} today={today} onOpen={() => openSheet(t.id)} />
               ),
             )}
           </ul>
         </section>
       ))}
+      {sheet}
     </div>
   )
 }
