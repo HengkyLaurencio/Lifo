@@ -263,7 +263,9 @@ export async function moveToTomorrow(back?: string[]): Promise<Result & { ids?: 
           isNull(tasks.deletedAt),
           isNull(tasks.parentTaskId),
           eq(tasks.dueDate, back ? tomorrow : today),
-          back ? inArray(tasks.id, back) : undefined,
+          back
+            ? inArray(tasks.id, back)
+            : inArray(tasks.listId, tx.select({ id: taskLists.id }).from(taskLists).where(isNull(taskLists.archivedAt))),
         ),
       )
       .returning()
@@ -350,7 +352,7 @@ export async function bulkUpdateTasks(input: z.input<typeof bulkInput>): Promise
       return { ok: true, changed: rows.length }
     }
     if (op.kind === "list" && !(await ownList(tx, op.listId))) return { ok: false, error: "List not found" }
-    const set = op.kind === "date" ? { dueDate: op.dueDate, ...(op.dueDate ? {} : { dueTime: null }) } : op.kind === "list" ? { listId: op.listId } : { priority: op.priority }
+    const set = op.kind === "date" ? { dueDate: op.dueDate, ...(op.dueDate ? {} : { dueTime: null, reminderMinutes: null, recurrenceRule: null }) } : op.kind === "list" ? { listId: op.listId } : { priority: op.priority }
     const changed = await tx.update(tasks).set(set).where(mine).returning()
     // subtasks live in their parent's list
     if (op.kind === "list") await tx.update(tasks).set({ listId: op.listId }).where(inArray(tasks.parentTaskId, ids))
