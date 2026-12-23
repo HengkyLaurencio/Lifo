@@ -42,6 +42,7 @@ Agenda is a personal calendar: classes, meetings and events tied to a specific t
 - Recurrence uses RRULE (RFC 5545); occurrences are computed on read, not stored one by one.
 - An event keeps its rule as it was written while its repeat fields stay the same. A rule the form has no fields for (every 2 weeks, 5 times, the first Monday of the month) shows in words and is kept until another repeat is picked.
 - Exceptions (one occurrence changed or cancelled) are stored separately and override the occurrence from the rule.
+- Events synced from Google Calendar are read-only in Lifo (the next sync would undo a change); reminders, linked notes, prep tasks and links can be added and survive a sync. After "Stop syncing" they are ordinary events.
 - Deleting a calendar asks for confirmation and deletes every event in it.
 
 ## Acceptance criteria

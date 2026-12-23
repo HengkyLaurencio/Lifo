@@ -103,6 +103,9 @@ export function restOfRule(rule: string, startsAt: Date, original: Date, tz: str
   return rule.replace(/COUNT=\d+/, `COUNT=${Math.max(1, count - before)}`)
 }
 
+/** AGD-03: an imported event the next sync would overwrite, so it can't be changed here. */
+export const isSynced = (externalSource: string | null, icsUrl: string | null) => externalSource === "ics" && !!icsUrl
+
 /** Occurrences of one event that overlap [from, to). */
 export function expand(s: Series, exceptions: Exception[], from: Date, to: Date, tz: string): Occurrence[] {
   const overlaps = (start: Date, end: Date) => start < to && end > from

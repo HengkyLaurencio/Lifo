@@ -5,7 +5,7 @@ import { refresh } from "next/cache"
 import { z } from "zod"
 import { type Tx, withUser } from "@/db"
 import { calendars, eventExceptions, eventReminders, events, notifications } from "@/db/schema"
-import { FREQS, keptRule, REMINDER_MINUTES, restOfRule, wallClock, WEEKDAYS } from "@/lib/agenda"
+import { FREQS, isSynced, keptRule, REMINDER_MINUTES, restOfRule, wallClock, WEEKDAYS } from "@/lib/agenda"
 import { addDays, todayIn, zonedToUtc } from "@/lib/dates"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
@@ -35,6 +35,11 @@ async function ownCalendar(tx: Tx, id: string) {
 }
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Pick a time")
+const reminders = z
+  .array(z.number().refine((m) => (REMINDER_MINUTES as readonly number[]).includes(m), "Pick a listed reminder"))
+  .max(REMINDER_MINUTES.length)
+  .transform((m) => [...new Set(m)])
+
 const eventInput = z
   .object({
     title: z.string().trim().min(1, "Add a title").max(500, "At most 500 characters"),
@@ -49,10 +54,7 @@ const eventInput = z
     freq: z.enum([...FREQS, "custom"]),
     days: z.array(z.enum(WEEKDAYS)).max(7),
     until: z.union([z.iso.date(), z.literal("")]).transform((v) => v || null),
-    reminders: z
-      .array(z.number().refine((m) => (REMINDER_MINUTES as readonly number[]).includes(m), "Pick a listed reminder"))
-      .max(REMINDER_MINUTES.length)
-      .transform((m) => [...new Set(m)]),
+    reminders,
   })
   .refine((v) => (v.allDay ? v.endDate >= v.startDate : `${v.endDate} ${v.endTime}` > `${v.startDate} ${v.startTime}`), {
     message: "The end must be after the start",
@@ -99,10 +101,17 @@ export async function createEvent(input: EventInput): Promise<Result & { id?: st
   })
 }
 
+/** AGD-03: an event that may be changed here; the next sync would undo a change to a synced one. */
+async function editable(tx: Tx, id: string) {
+  const [r] = await tx.select({ e: events, icsUrl: calendars.icsUrl }).from(events).innerJoin(calendars, eq(calendars.id, events.calendarId)).where(eq(events.id, id))
+  if (!r) return { error: "Event not found" }
+  return isSynced(r.e.externalSource, r.icsUrl) ? { error: "This event comes from Google Calendar. Change it there." } : { e: r.e }
+}
+
 /** The occurrence a "this"/"following" edit targets; "following" on the first one means the whole series. */
 async function target(tx: Tx, id: string, scope: Scope, originalStart: string | null) {
-  const [e] = await tx.select().from(events).where(eq(events.id, id))
-  if (!e) return null
+  const { e, error } = await editable(tx, id)
+  if (!e) return { error }
   const original = originalStart ? new Date(originalStart) : null
   if (!e.recurrenceRule || !original || Number.isNaN(original.getTime())) return { e, scope: "all" as const, original: null }
   if (scope === "following" && original <= e.startsAt) return { e, scope: "all" as const, original }
@@ -118,6 +127,22 @@ async function truncate(tx: Tx, e: typeof events.$inferSelect, original: Date, t
   await tx.delete(eventExceptions).where(and(eq(eventExceptions.eventId, e.id), gte(eventExceptions.originalStart, original)))
 }
 
+/** AG-07 for a synced event (AGD-03): a sync keeps the reminders set in Lifo. */
+export async function setEventReminders(id: string, minutes: number[]): Promise<Result> {
+  const { userId, tz } = await context()
+  const v = reminders.safeParse(minutes)
+  if (!v.success) return firstIssue(v.error)
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Event not found" }
+  return withUser(userId, async (tx) => {
+    const [e] = await tx.select({ id: events.id }).from(events).where(eq(events.id, id))
+    if (!e) return { ok: false, error: "Event not found" }
+    await setReminders(tx, userId, id, v.data)
+    await syncEventReminders(tx, id, tz)
+    refresh()
+    return { ok: true }
+  })
+}
+
 /** AG-01/05/06/07 */
 export async function updateEvent(id: string, input: EventInput, scope: Scope, originalStart: string | null): Promise<Result> {
   const { userId, tz } = await context()
@@ -126,7 +151,7 @@ export async function updateEvent(id: string, input: EventInput, scope: Scope, o
   return withUser(userId, async (tx) => {
     if (!(await ownCalendar(tx, v.data.calendarId))) return { ok: false, error: "Calendar not found" }
     const t = await target(tx, id, scope, originalStart)
-    if (!t) return { ok: false, error: "Event not found" }
+    if (!t.e) return { ok: false, error: t.error }
     const { e, original } = t
     const row = toRow(v.data, tz, e)
 
@@ -163,7 +188,7 @@ export async function deleteEvent(id: string, scope: Scope, originalStart: strin
   const { userId, tz } = await context()
   return withUser(userId, async (tx) => {
     const t = await target(tx, id, scope, originalStart)
-    if (!t) return { ok: false, error: "Event not found" }
+    if (!t.e) return { ok: false, error: t.error }
     const { e, original } = t
     if (t.scope === "this" && original) {
       const cancel = { isCancelled: true, newStartsAt: null, newEndsAt: null, newTitle: null, newLocation: null }

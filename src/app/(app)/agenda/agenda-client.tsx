@@ -29,6 +29,7 @@ import {
   importIcsCalendar,
   saveCalendar,
   setCalendarVisible,
+  setEventReminders,
   stopCalendarSync,
   syncCalendarNow,
   updateEvent,
@@ -57,6 +58,8 @@ export type EventView = {
   eventId: string
   originalStart: string | null
   recurring: boolean
+  /** From a Google calendar that is still synced: read-only here (AGD-03). */
+  synced: boolean
   /** The repeat in words, for a rule the form can't express (AGD-04). */
   customRepeat: string | null
   tone: "brand" | "peach"
@@ -248,16 +251,19 @@ export function EventSheet({
               ["Calendar", calendars.find((c) => c.id === event.form.calendarId)?.name],
               ["Where", event.form.location],
               ["Repeats", event.form.freq !== "none" && (event.customRepeat ?? FREQ_LABELS.find(([v]) => v === event.form.freq)?.[1])],
-              ["Reminders", event.form.reminders.map((m) => (m === 0 ? "At start" : `${reminderLabel(m)} before`)).join(", ")],
+              ["Reminders", !event.synced && event.form.reminders.map((m) => (m === 0 ? "At start" : `${reminderLabel(m)} before`)).join(", ")],
               ["Notes", event.form.description && <span className="font-medium whitespace-pre-wrap">{event.form.description}</span>],
             ]}
             secondary={
-              <Button type="button" variant="ghost" onClick={() => setAsking("delete")} disabled={pending}>
-                <Trash2Icon /> Delete
-              </Button>
+              !event.synced && (
+                <Button type="button" variant="ghost" onClick={() => setAsking("delete")} disabled={pending}>
+                  <Trash2Icon /> Delete
+                </Button>
+              )
             }
-            onEdit={() => setMode("edit")}
+            onEdit={event.synced ? undefined : () => setMode("edit")}
           >
+            {event.synced && <SyncedEvent event={event} />}
             <EventNotes event={event} />
             <LinkedItems kind="event" id={event.eventId} />
           </DetailView>
@@ -364,20 +370,7 @@ export function EventSheet({
           )}
           <div className="flex flex-col gap-1.5">
             <span className={fieldLabel}>Reminders</span>
-            <div role="group" aria-label="Reminders" className={track}>
-              {REMINDER_MINUTES.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  aria-pressed={f.reminders.includes(m)}
-                  aria-label={m === 0 ? "At start" : `${reminderLabel(m)} before`}
-                  className={pill}
-                  onClick={() => set({ reminders: f.reminders.includes(m) ? f.reminders.filter((x) => x !== m) : [...f.reminders, m] })}
-                >
-                  {reminderLabel(m)}
-                </button>
-              ))}
-            </div>
+            <ReminderPicker value={f.reminders} onChange={(reminders) => set({ reminders })} />
           </div>
           <label className="flex flex-col gap-1.5">
             <span className={fieldLabel}>Notes</span>
@@ -418,6 +411,49 @@ export function EventSheet({
         />
       </SheetContent>
     </Sheet>
+  )
+}
+
+function ReminderPicker({ value, onChange, disabled }: { value: number[]; onChange: (minutes: number[]) => void; disabled?: boolean }) {
+  return (
+    <div role="group" aria-label="Reminders" className={track}>
+      {REMINDER_MINUTES.map((m) => (
+        <button
+          key={m}
+          type="button"
+          disabled={disabled}
+          aria-pressed={value.includes(m)}
+          aria-label={m === 0 ? "At start" : `${reminderLabel(m)} before`}
+          className={pill}
+          onClick={() => onChange(value.includes(m) ? value.filter((x) => x !== m) : [...value, m])}
+        >
+          {reminderLabel(m)}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** AGD-03: what a sync leaves alone (reminders, notes, links) stays open; the rest is read-only. */
+function SyncedEvent({ event }: { event: EventView }) {
+  const [pending, start] = useActionTransition()
+  return (
+    <>
+      <p className={hint}>This event comes from Google Calendar, so you can only change or delete it there. Reminders, notes and links you add here are kept.</p>
+      <div className="flex flex-col gap-1.5">
+        <span className={fieldLabel}>Reminders</span>
+        <ReminderPicker
+          value={event.form.reminders}
+          disabled={pending}
+          onChange={(minutes) =>
+            start(async () => {
+              const r = await setEventReminders(event.eventId, minutes)
+              if (!r.ok) toast.error(r.error)
+            })
+          }
+        />
+      </div>
+    </>
   )
 }
 

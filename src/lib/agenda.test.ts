@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { buildRule, daysOf, expand, formatDuration, keptRule, parseRule, restOfRule, ruleText, weekOf, type Series } from "./agenda"
+import { buildRule, daysOf, expand, formatDuration, isSynced, keptRule, parseRule, restOfRule, ruleText, weekOf, type Series } from "./agenda"
 import { zonedToUtc } from "./dates"
 
 const tz = "Asia/Jakarta"
@@ -124,6 +124,15 @@ describe("rules the form can't express (AGD-04)", () => {
     const s = { startsAt: at(tue, "09:00") }
     expect(restOfRule("FREQ=WEEKLY;INTERVAL=2;COUNT=5", s.startsAt, at("2027-01-05", "09:00"), tz)).toBe("FREQ=WEEKLY;INTERVAL=2;COUNT=3")
     expect(restOfRule("FREQ=WEEKLY;INTERVAL=2", s.startsAt, at("2027-01-05", "09:00"), tz)).toBe("FREQ=WEEKLY;INTERVAL=2")
+  })
+})
+
+describe("synced events (AGD-03)", () => {
+  const url = "https://calendar.google.com/calendar/ical/x/basic.ics"
+  it("are the ones a sync overwrites", () => {
+    expect(isSynced("ics", url)).toBe(true)
+    expect(isSynced(null, url)).toBe(false) // added in Lifo to an imported calendar: a sync leaves it alone
+    expect(isSynced("ics", null)).toBe(false) // "Stop syncing" keeps the events, now editable
   })
 })
 
