@@ -1,12 +1,13 @@
 "use server"
 
-import { and, eq, gt, sql } from "drizzle-orm"
+import { and, eq, gt } from "drizzle-orm"
 import { refresh } from "next/cache"
 import { z } from "zod"
 import { withUser } from "@/db"
-import { aiActions, aiUsage, type AiAffected, userAiKeys, userSettings } from "@/db/schema"
-import { decryptKey, encryptKey } from "@/lib/ai/crypto"
+import { aiActions, type AiAffected, userAiKeys, userSettings } from "@/db/schema"
+import { encryptKey } from "@/lib/ai/crypto"
 import { type Content, GeminiError, generate, type Part, testKey } from "@/lib/ai/gemini"
+import { apiKey, countRequest } from "@/lib/ai/key"
 import { type Ctx, declarations, names, PartialError, runTool, ToolError, TOOLS } from "@/lib/ai/tools"
 import { todayIn, weekday } from "@/lib/dates"
 import { recordUsage } from "@/lib/usage"
@@ -27,19 +28,6 @@ async function context(): Promise<Ctx> {
   const { userId } = await requireUnlocked()
   const { timezone } = await getSettings(userId)
   return { userId, tz: timezone, today: todayIn(timezone) }
-}
-
-/** The stored key, decrypted in memory for this request only (never returned to the browser or logged). */
-async function apiKey(userId: string) {
-  const [k] = await withUser(userId, (tx) => tx.select().from(userAiKeys).where(eq(userAiKeys.userId, userId)))
-  if (!k) return null
-  try {
-    return decryptKey(userId, k.ciphertext, k.iv)
-  } catch (e) {
-    // the server secret changed: the stored key can't be read, the user saves it again
-    console.error("AI key decrypt failed", e instanceof Error ? e.message : "")
-    return null
-  }
 }
 
 function failure(e: unknown): AskResult {
@@ -71,12 +59,7 @@ export async function askAssistant(input: z.input<typeof chatInput>): Promise<As
   const key = await apiKey(ctx.userId)
   if (!key) return { ok: false, error: "no-key", message: "Add your Gemini API key in Settings." }
 
-  await withUser(ctx.userId, (tx) =>
-    tx
-      .insert(aiUsage)
-      .values({ userId: ctx.userId, day: ctx.today, requests: 1 })
-      .onConflictDoUpdate({ target: [aiUsage.userId, aiUsage.day], set: { requests: sql`${aiUsage.requests} + 1` } }),
-  )
+  await countRequest(ctx.userId, ctx.today)
 
   const n = await withUser(ctx.userId, (tx) => names(tx))
   const system = [
@@ -271,35 +254,4 @@ export async function setAiEnabled(on: boolean): Promise<Result> {
   )
   refresh()
   return { ok: true }
-}
-
-const parseOut = z.object({
-  kind: z.enum(["task", "transaction", "event", "note"]),
-  title: z.string().max(500).default(""),
-  amount: z.number().int().positive().nullable().default(null),
-  date: z.iso.date().nullable().default(null),
-  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().default(null),
-})
-export type AiParse = z.infer<typeof parseOut>
-
-/** AI-08: the + sheet's "Type anything…" with the Assistant on. null = use the rule-based parser. */
-export async function aiParse(text: string): Promise<AiParse | null> {
-  const ctx = await context()
-  if (!text.trim() || text.length > 500) return null
-  const s = await getSettings(ctx.userId)
-  if (!s.aiEnabled) return null
-  const key = await apiKey(ctx.userId).catch(() => null)
-  if (!key) return null
-  try {
-    const reply = await generate(key, {
-      system: `Classify one line the user typed into a capture box and extract fields. Today is ${ctx.today}. Return JSON {"kind":"task"|"transaction"|"event"|"note","title":string,"amount":integer rupiah or null,"date":"YYYY-MM-DD" or null,"time":"HH:MM" or null}. Money spent or earned is a transaction; something at a time with other people or a place is an event; "note:" or long text is a note; anything else is a task. The title keeps the user's words without the date, time and amount.`,
-      contents: [{ role: "user", parts: [{ text }] }],
-      json: true,
-    })
-    const out = reply.parts.map((p) => ("text" in p ? p.text : "")).join("")
-    const v = parseOut.safeParse(JSON.parse(out))
-    return v.success ? v.data : null
-  } catch {
-    return null // the rule-based parser takes over
-  }
 }
