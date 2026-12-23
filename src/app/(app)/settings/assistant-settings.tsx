@@ -33,7 +33,7 @@ export function AssistantSettings({ enabled, status, timezone }: { enabled: bool
       <div className="rounded-sm bg-sunken p-3 text-[13px] leading-[18px] text-ink-muted">
         <p className="font-semibold text-ink">What is sent to Google</p>
         <p className="mt-1">
-          Your messages, the chat so far and the data the Assistant looks up to answer (for example task titles or transaction amounts) go to the Gemini API with your own key. Never your PIN, passkeys, email or push keys. With a free-tier key Google may use them to improve
+          Your messages, what you type in the + sheet&apos;s &ldquo;Type anything&rdquo;, the chat so far and the data the Assistant looks up to answer (for example task titles or transaction amounts) go to the Gemini API with your own key. Never your PIN, passkeys, email or push keys. With a free-tier key Google may use them to improve
           its products and people may review them; with a paid (billing-enabled) project it does not. Every change needs your Confirm tap.
         </p>
       </div>
