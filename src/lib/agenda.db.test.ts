@@ -11,6 +11,7 @@ import { purgeUser } from "./jobs"
 const tz = "Asia/Jakarta"
 const first = addDays(todayIn(tz), 1)
 const start = (i: number) => zonedToUtc(addDays(first, i), "09:00", tz)
+const makeUp = zonedToUtc(addDays(first, 6), "11:00", tz) // not at another occurrence's time: reminders are unique per time
 let u = ""
 let cal = ""
 let id = ""
@@ -37,7 +38,7 @@ beforeAll(async () => {
     await tx.insert(eventReminders).values({ userId: u, eventId: id, minutesBefore: 15 })
     await tx.insert(eventExceptions).values([
       { userId: u, eventId: id, originalStart: start(1), isCancelled: true },
-      { userId: u, eventId: id, originalStart: start(5), newStartsAt: start(6), newEndsAt: new Date(start(6).getTime() + 3_600_000), newTitle: "Make-up class" },
+      { userId: u, eventId: id, originalStart: start(5), newStartsAt: makeUp, newEndsAt: new Date(makeUp.getTime() + 3_600_000), newTitle: "Make-up class" },
     ])
     await tx.insert(notes).values({ userId: u, title: "Notes", body: "", eventId: id })
     await syncEventReminders(tx, id, tz)
