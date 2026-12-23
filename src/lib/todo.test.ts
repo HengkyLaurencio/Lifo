@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { addDays, formatDue, isOverdue, todayIn, zonedToUtc } from "./dates"
 import { parseQuickAdd, withoutToken } from "./quick-add"
 import type { Weekday } from "./agenda"
-import { buildTaskRule, moveItem, nextDue, parseTaskRule, type Repeat, repeatLabel } from "./todo"
+import { buildTaskRule, copySubtasks, moveItem, nextDue, parseTaskRule, type Repeat, repeatLabel } from "./todo"
 
 const today = "2026-12-08" // a Tuesday
 
@@ -126,4 +126,34 @@ describe("editing a monthly task (TDO-01)", () => {
     expect(buildTaskRule(f, "2027-03-10", prev)).toBe("FREQ=MONTHLY;BYMONTHDAY=10")
     expect(buildTaskRule(f, "2027-02-28", { rule: "FREQ=DAILY", dueDate: "2027-02-28" })).toBe("FREQ=MONTHLY;BYMONTHDAY=28")
   })
+})
+
+describe("subtasks of the next occurrence (TDO-03)", () => {
+  it("copies them in order, as not done, after their new parent", () => {
+    const sub = (title: string, status: "open" | "done") => ({ id: title, title, notes: null, priority: 0, status, completedAt: new Date() })
+    const next = { id: "n", userId: "u", listId: "l", position: 7 }
+    const copies = copySubtasks([sub("Trash", "done"), sub("Dishes", "open")], next)
+    // no status, completedAt or id: the copy gets the defaults (open, a new id)
+    expect(copies).toEqual([
+      { userId: "u", listId: "l", parentTaskId: "n", title: "Trash", notes: null, priority: 0, position: 8 },
+      { userId: "u", listId: "l", parentTaskId: "n", title: "Dishes", notes: null, priority: 0, position: 9 },
+    ])
+    expect(copySubtasks([], next)).toEqual([])
+  })
+})
+
+describe("the next date of a late task (TDO-02)", () => {
+  it.each([
+    // [rule, due, finished on, next]
+    ["FREQ=DAILY", "2026-12-01", "2026-12-11", "2026-12-12"],
+    ["FREQ=DAILY;INTERVAL=3", "2026-12-01", "2026-12-11", "2026-12-13"], // keeps its rhythm: 4, 7, 10, 13
+    ["FREQ=DAILY;INTERVAL=3", "2026-12-01", "2026-12-10", "2026-12-13"], // 10 is today, not after it
+    ["FREQ=WEEKLY;BYDAY=MO,TH", "2026-11-05", "2026-12-08", "2026-12-10"],
+    ["FREQ=MONTHLY;BYMONTHDAY=31", "2026-08-31", "2027-02-10", "2027-02-28"],
+    ["FREQ=MONTHLY;BYMONTHDAY=31", "2026-08-31", "2027-02-28", "2027-03-31"],
+    // on time or early: the date after its own due date
+    ["FREQ=DAILY", "2026-12-08", "2026-12-08", "2026-12-09"],
+    ["FREQ=WEEKLY;BYDAY=FR", "2026-12-11", "2026-12-08", "2026-12-18"],
+    ["FREQ=MONTHLY;BYMONTHDAY=31", "2027-01-31", "2027-01-05", "2027-02-28"],
+  ])("%s due %s, finished %s", (rule, due, finished, next) => expect(nextDue(rule, due, finished)).toBe(next))
 })

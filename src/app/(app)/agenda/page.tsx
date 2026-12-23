@@ -7,7 +7,7 @@ import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { buttonVariants } from "@/components/ui/button"
 import { withUser } from "@/db"
 import { calendars, eventReminders, notes, subscriptions, tasks } from "@/db/schema"
-import { daysOf, formatDuration, newEventForm, parseRule, wallClock, weekOf } from "@/lib/agenda"
+import { daysOf, formatDuration, isSynced, newEventForm, parseRule, ruleText, wallClock, weekOf } from "@/lib/agenda"
 import { occurrencesBetween } from "@/lib/agenda-db"
 import { addDays, formatTime, todayIn, zonedToUtc } from "@/lib/dates"
 import { formatIDR } from "@/lib/finance"
@@ -26,6 +26,9 @@ export const metadata: Metadata = { title: "Agenda · Lifo" }
 const isDate = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s))
 const fmt = (date: string, o: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-US", { ...o, timeZone: "UTC" }).format(new Date(date + "T00:00:00Z"))
+
+/** All-day events first */
+const byTime = (a: { allDay: boolean; start: Date }, b: { allDay: boolean; start: Date }) => Number(b.allDay) - Number(a.allDay) || a.start.getTime() - b.start.getTime()
 
 export default async function AgendaPage({ searchParams }: PageProps<"/agenda">) {
   const { userId } = await requireUnlocked()
@@ -82,7 +85,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
 
   const items: EventView[] = occurrences
     .filter((o) => o.start < dayEnd && o.end > dayStart)
-    .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.getTime() - b.start.getTime())
+    .sort(byTime)
     .map((o) => {
       const s = wallClock(o.start, tz)
       const e = wallClock(o.allDay ? new Date(o.end.getTime() - 1) : o.end, tz)
@@ -110,6 +113,8 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
         eventId: o.eventId,
         originalStart: o.originalStart?.toISOString() ?? null,
         recurring: !!o.event.recurrenceRule,
+        synced: isSynced(o.event.externalSource, cals.find((c) => c.id === o.event.calendarId)?.icsUrl ?? null),
+        customRepeat: rule.freq === "custom" ? ruleText(o.event.recurrenceRule!) : null,
         tone: o.tone,
         title: o.title,
         time: o.allDay ? "All day" : s.date < date ? "Cont." : formatTime(s.time),
@@ -174,7 +179,10 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
             monthStart={monthStart}
             gridStart={gridStart}
             gridEnd={gridEnd}
-            counts={occurrences.flatMap((o) => daysOf(o, tz)).reduce<Record<string, number>>((c, d) => ((c[d] = (c[d] ?? 0) + 1), c), {})}
+            byDay={Map.groupBy(
+              occurrences.toSorted(byTime).flatMap((o) => daysOf(o, tz).map((day) => ({ day, key: `${o.eventId}:${o.originalStart?.toISOString() ?? ""}`, title: o.title, tone: o.tone }))),
+              (e) => e.day,
+            )}
             nav={nav}
           />
         ) : (
@@ -258,14 +266,14 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
   )
 }
 
-/** AG-08: the month as a grid with the number of events per day; a day opens its week. */
+/** AG-08: the month as a grid with the events of each day (only their number on phones); a day opens its week. */
 function MonthGrid({
   date,
   today,
   monthStart,
   gridStart,
   gridEnd,
-  counts,
+  byDay,
   nav,
 }: {
   date: string
@@ -273,7 +281,7 @@ function MonthGrid({
   monthStart: string
   gridStart: string
   gridEnd: string
-  counts: Record<string, number>
+  byDay: Map<string, { key: string; title: string; tone: "brand" | "peach" }[]>
   nav: string
 }) {
   const days: string[] = []
@@ -302,25 +310,33 @@ function MonthGrid({
           </span>
         ))}
         {days.map((d) => {
-          const n = counts[d] ?? 0
+          const list = byDay.get(d) ?? []
+          const n = list.length
+          const titles = list.slice(0, n > 3 ? 2 : 3)
           const inMonth = d.slice(0, 7) === monthStart.slice(0, 7)
           return (
             <Link
               key={d}
               href={`/agenda?date=${d}`}
               aria-current={d === today ? "date" : undefined}
-              aria-label={`${fmt(d, { weekday: "long", month: "long", day: "numeric" })}, ${n === 0 ? "no events" : n === 1 ? "1 event" : `${n} events`}`}
+              aria-label={`${fmt(d, { weekday: "long", month: "long", day: "numeric" })}, ${n === 0 ? "no events" : `${n === 1 ? "1 event" : `${n} events`}: ${titles.map((e) => e.title).join(", ")}`}`}
               className={cn(
-                "flex min-h-16 flex-col items-start gap-1 rounded-md p-2 text-left transition-colors duration-150 hover:bg-sunken",
+                "flex min-h-16 min-w-0 flex-col items-start gap-1 rounded-md p-2 text-left transition-colors duration-150 hover:bg-sunken md:min-h-28",
                 !inMonth && "opacity-45",
               )}
             >
               <span className={cn("text-sm leading-5 font-bold tabular-nums", d === today && "-m-1 grid size-7 place-items-center rounded-full bg-orange text-on-orange")}>{Number(d.slice(8))}</span>
               {n > 0 && (
-                <span className="rounded-full bg-brand-soft px-2 text-xs leading-5 font-semibold text-brand-ink tabular-nums">
+                <span className="rounded-full bg-brand-soft px-2 text-xs leading-5 font-semibold text-brand-ink tabular-nums md:hidden">
                   {n}
                 </span>
               )}
+              {titles.map((e) => (
+                <span key={e.key} className={cn("hidden w-full truncate rounded-sm px-1.5 text-xs leading-5 font-semibold md:block", e.tone === "peach" ? "bg-peach-soft text-peach-ink" : "bg-brand-soft text-brand-ink")}>
+                  {e.title}
+                </span>
+              ))}
+              {n > titles.length && <span className="hidden px-1.5 text-xs leading-4 font-semibold text-ink-muted md:block">+{n - titles.length} more</span>}
             </Link>
           )
         })}

@@ -1,7 +1,8 @@
-import { and, eq, gt, gte, inArray, isNotNull, isNull, lt, or } from "drizzle-orm"
+import { and, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm"
 import type { Tx } from "@/db"
-import { calendars, eventExceptions, eventReminders, events, notifications } from "@/db/schema"
-import { expand, wallClock } from "./agenda"
+import { calendars, eventExceptions, eventReminders, events, notes, notifications, tasks } from "@/db/schema"
+import { expand, isSynced, wallClock } from "./agenda"
+import type { EventUndo } from "./agenda-undo"
 import { addDays, formatDue, todayIn } from "./dates"
 
 /** Occurrences of events in visible calendars that overlap [from, to), with their calendar tone. */
@@ -62,4 +63,118 @@ export async function syncEventReminders(tx: Tx, eventId: string, tz: string) {
       }))
   })
   if (rows.length) await tx.insert(notifications).values(rows).onConflictDoNothing()
+}
+
+export type Scope = "all" | "this" | "following"
+
+/** A calendar the user owns (RLS hides other users' calendars; FK checks alone would not). */
+export async function ownCalendar(tx: Tx, id: string) {
+  const [c] = await tx.select({ id: calendars.id }).from(calendars).where(eq(calendars.id, id))
+  return c?.id
+}
+
+/** AGD-03: an event that may be changed here; the next sync would undo a change to a synced one. */
+async function editable(tx: Tx, id: string) {
+  const [r] = await tx.select({ e: events, icsUrl: calendars.icsUrl }).from(events).innerJoin(calendars, eq(calendars.id, events.calendarId)).where(eq(events.id, id))
+  if (!r) return { error: "Event not found" }
+  return isSynced(r.e.externalSource, r.icsUrl) ? { error: "This event comes from Google Calendar. Change it there." } : { e: r.e }
+}
+
+/** The occurrence a "this"/"following" edit targets; "following" on the first one means the whole series. */
+export async function eventTarget(tx: Tx, id: string, scope: Scope, originalStart: string | null) {
+  const { e, error } = await editable(tx, id)
+  if (!e) return { error }
+  const original = originalStart ? new Date(originalStart) : null
+  if (!e.recurrenceRule || !original || Number.isNaN(original.getTime())) return { e, scope: "all" as const, original: null }
+  if (scope === "following" && original <= e.startsAt) return { e, scope: "all" as const, original }
+  return { e, scope, original }
+}
+
+const lastDayBefore = (original: Date, tz: string) => addDays(todayIn(tz, original), -1)
+
+/** End the series the day before `original` and drop (and return) the exceptions after it. */
+export async function truncateSeries(tx: Tx, e: typeof events.$inferSelect, original: Date, tz: string) {
+  await tx
+    .update(events)
+    .set({ recurrenceUntil: lastDayBefore(original, tz) })
+    .where(eq(events.id, e.id))
+  return tx.delete(eventExceptions).where(and(eq(eventExceptions.eventId, e.id), gte(eventExceptions.originalStart, original))).returning()
+}
+
+/** AG-06: delete one occurrence, the rest of a series, or the event. Returns what Undo needs. */
+export async function removeEvent(
+  tx: Tx,
+  userId: string,
+  id: string,
+  scope: Scope,
+  originalStart: string | null,
+  tz: string,
+): Promise<{ undo: EventUndo; error?: undefined } | { undo?: undefined; error: string }> {
+  const t = await eventTarget(tx, id, scope, originalStart)
+  if (!t.e) return { error: t.error }
+  const { e, original } = t
+  let undo: EventUndo
+  if (t.scope === "this" && original) {
+    const [was] = await tx
+      .select()
+      .from(eventExceptions)
+      .where(and(eq(eventExceptions.eventId, e.id), eq(eventExceptions.originalStart, original)))
+    undo = { kind: "this", eventId: e.id, originalStart: original, was: was ?? null }
+    const cancel = { isCancelled: true, newStartsAt: null, newEndsAt: null, newTitle: null, newLocation: null }
+    await tx
+      .insert(eventExceptions)
+      .values({ userId, eventId: e.id, originalStart: original, ...cancel })
+      .onConflictDoUpdate({ target: [eventExceptions.eventId, eventExceptions.originalStart], set: cancel })
+  } else if (t.scope === "following" && original) {
+    const exceptions = await truncateSeries(tx, e, original, tz)
+    undo = { kind: "following", eventId: e.id, cut: lastDayBefore(original, tz), until: e.recurrenceUntil, exceptions }
+  } else {
+    undo = {
+      kind: "all",
+      event: e,
+      exceptions: await tx.select().from(eventExceptions).where(eq(eventExceptions.eventId, e.id)),
+      reminders: await tx.select().from(eventReminders).where(eq(eventReminders.eventId, e.id)),
+      noteIds: (await tx.select({ id: notes.id }).from(notes).where(eq(notes.eventId, e.id))).map((n) => n.id),
+      taskIds: (await tx.select({ id: tasks.id }).from(tasks).where(eq(tasks.eventId, e.id))).map((n) => n.id),
+    }
+    await tx.delete(events).where(eq(events.id, e.id))
+  }
+  await syncEventReminders(tx, e.id, tz)
+  return { undo }
+}
+
+/** AGD-05: the reverse of removeEvent, unless the event changed since. Links find it again by its id. */
+export async function putBackEvent(tx: Tx, userId: string, undo: EventUndo, tz: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const changed = { ok: false as const, error: "This event changed since then, so it can't be undone" }
+  if (undo.kind === "all") {
+    const { event } = undo
+    if (!(await ownCalendar(tx, event.calendarId))) return { ok: false, error: "The calendar of this event was deleted" }
+    const [back] = await tx.insert(events).values({ ...event, userId }).onConflictDoNothing().returning({ id: events.id })
+    if (!back) return changed
+    if (undo.exceptions.length) await tx.insert(eventExceptions).values(undo.exceptions)
+    if (undo.reminders.length) await tx.insert(eventReminders).values(undo.reminders)
+    // deleting set these to null; that was no edit, so neither is this
+    if (undo.noteIds.length)
+      await tx.update(notes).set({ eventId: event.id, updatedAt: sql`${notes.updatedAt}` }).where(and(inArray(notes.id, undo.noteIds), isNull(notes.eventId)))
+    if (undo.taskIds.length)
+      await tx.update(tasks).set({ eventId: event.id, updatedAt: sql`${tasks.updatedAt}` }).where(and(inArray(tasks.id, undo.taskIds), isNull(tasks.eventId)))
+    await syncEventReminders(tx, event.id, tz)
+    return { ok: true }
+  }
+  const { e, error } = await editable(tx, undo.eventId)
+  if (!e) return { ok: false, error }
+  if (undo.kind === "this") {
+    const [gone] = await tx
+      .delete(eventExceptions)
+      .where(and(eq(eventExceptions.eventId, e.id), eq(eventExceptions.originalStart, undo.originalStart), eq(eventExceptions.isCancelled, true)))
+      .returning({ id: eventExceptions.id })
+    if (!gone) return changed
+    if (undo.was) await tx.insert(eventExceptions).values(undo.was)
+  } else {
+    if (e.recurrenceUntil !== undo.cut) return changed
+    await tx.update(events).set({ recurrenceUntil: undo.until }).where(eq(events.id, e.id))
+    if (undo.exceptions.length) await tx.insert(eventExceptions).values(undo.exceptions).onConflictDoNothing()
+  }
+  await syncEventReminders(tx, e.id, tz)
+  return { ok: true }
 }

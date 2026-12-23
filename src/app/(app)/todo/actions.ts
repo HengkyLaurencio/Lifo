@@ -7,7 +7,7 @@ import { withUser } from "@/db"
 import { events, taskLabels, taskLists, tasks } from "@/db/schema"
 import { addDays, todayIn } from "@/lib/dates"
 import { labelIds } from "@/lib/labels-db"
-import { addQuickTask, markTaskDone, nextPosition, ownList, syncReminder } from "@/lib/todo-db"
+import { addQuickTask, markTaskDone, markTasksDone, nextPosition, ownList, syncReminder, syncReminders } from "@/lib/todo-db"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { firstIssue } from "@/lib/result"
@@ -267,21 +267,21 @@ export async function moveToTomorrow(back?: string[]): Promise<Result & { ids?: 
         ),
       )
       .returning()
-    for (const t of moved) await syncReminder(tx, t, tz)
+    await syncReminders(tx, moved, tz)
     refresh()
     return { ok: true, ids: moved.map((t) => t.id) }
   })
 }
+
+/** Each task's index in `ids`, so one UPDATE sets every position. */
+const positionIn = (ids: string[]) => sql<number>`array_position(array[${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)}], ${tasks.id}) - 1`
 
 /** TD-13: manual order within a list (ids in their new order). */
 export async function reorderTasks(listId: string, ids: string[]): Promise<Result> {
   const { userId } = await context()
   const v = z.object({ listId: z.uuid(), ids: z.array(z.uuid()).max(1000) }).safeParse({ listId, ids })
   if (!v.success) return { ok: false, error: "List not found" }
-  await withUser(userId, async (tx) => {
-    for (const [i, id] of v.data.ids.entries())
-      await tx.update(tasks).set({ position: i }).where(and(eq(tasks.id, id), eq(tasks.listId, v.data.listId)))
-  })
+  if (v.data.ids.length) await withUser(userId, (tx) => tx.update(tasks).set({ position: positionIn(v.data.ids) }).where(and(inArray(tasks.id, v.data.ids), eq(tasks.listId, v.data.listId))))
   refresh()
   return { ok: true }
 }
@@ -319,21 +319,28 @@ const bulkInput = z.object({
   ]),
 })
 
-/** TD-20: one change for many tasks; done and delete reuse the single-task rules (recurrence, reminders, Undo). */
+/** TD-20: one change for many tasks; done and delete follow the single-task rules (recurrence, reminders, Undo), in one transaction. */
 export async function bulkUpdateTasks(input: z.input<typeof bulkInput>): Promise<Result & { changed?: number }> {
   const v = bulkInput.safeParse(input)
   if (!v.success) return { ok: false, error: v.error.issues[0].message }
   const { ids, op } = v.data
-  if (op.kind === "done" || op.kind === "delete") {
-    let changed = 0
-    for (const id of ids) {
-      const r = op.kind === "done" ? await setTaskDone(id, op.done) : await setTaskDeleted(id, op.deleted)
-      if (r.ok) changed++
-    }
-    return { ok: true, changed }
-  }
   const { userId, tz } = await context()
   return withUser(userId, async (tx) => {
+    if (op.kind === "done") {
+      const changed = await markTasksDone(tx, userId, tz, ids, op.done)
+      refresh()
+      return { ok: true, changed }
+    }
+    if (op.kind === "delete") {
+      const changed = await tx
+        .update(tasks)
+        .set({ deletedAt: op.deleted ? new Date() : null })
+        .where(and(inArray(tasks.id, ids), op.deleted ? isNull(tasks.deletedAt) : isNotNull(tasks.deletedAt)))
+        .returning()
+      await syncReminders(tx, changed, tz)
+      refresh()
+      return { ok: true, changed: changed.length }
+    }
     const mine = and(inArray(tasks.id, ids), isNull(tasks.deletedAt))
     if (op.kind === "label") {
       const [labelId] = await labelIds(tx, userId, [op.name])
@@ -347,7 +354,7 @@ export async function bulkUpdateTasks(input: z.input<typeof bulkInput>): Promise
     const changed = await tx.update(tasks).set(set).where(mine).returning()
     // subtasks live in their parent's list
     if (op.kind === "list") await tx.update(tasks).set({ listId: op.listId }).where(inArray(tasks.parentTaskId, ids))
-    if (op.kind === "date") for (const t of changed) await syncReminder(tx, t, tz)
+    if (op.kind === "date") await syncReminders(tx, changed, tz)
     refresh()
     return { ok: true, changed: changed.length }
   })
