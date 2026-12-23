@@ -18,6 +18,12 @@ export function displayTitle(title: string | null, body: string) {
   return line ? plain(line).trim().slice(0, 80) : "Untitled"
 }
 
+/**
+ * Lists load only this much of each body (`left(body, …)`): far more than a title and an excerpt use.
+ * shortcut: a note that starts with some 25 photos or 2,000 blanks gets a shorter excerpt; load more if that shows up.
+ */
+export const BODY_START = 2000
+
 /** Card preview: the body as one line of plain text, minus the line used as the title. */
 export function excerpt(title: string | null, body: string) {
   const lines = body.split("\n").filter((l) => plain(l).trim())

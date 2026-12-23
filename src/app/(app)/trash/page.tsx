@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, isNull } from "drizzle-orm"
+import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm"
 import { Trash2Icon } from "lucide-react"
 import type { Metadata } from "next"
 import { EmptyState } from "@/components/empty-state"
@@ -7,7 +7,7 @@ import { withUser } from "@/db"
 import { categories, notes, taskLists, tasks, transactions } from "@/db/schema"
 import { formatDue, todayIn } from "@/lib/dates"
 import { formatIDR } from "@/lib/finance"
-import { displayTitle } from "@/lib/notes"
+import { BODY_START, displayTitle } from "@/lib/notes"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { TrashItem } from "./trash-row"
@@ -41,7 +41,7 @@ export default async function TrashPage() {
       .orderBy(desc(transactions.deletedAt))
       .limit(LIMIT),
     notes: await tx
-      .select({ id: notes.id, title: notes.title, body: notes.body, deletedAt: notes.deletedAt })
+      .select({ id: notes.id, title: notes.title, body: sql<string>`left(${notes.body}, ${BODY_START})`, deletedAt: notes.deletedAt })
       .from(notes)
       .where(isNotNull(notes.deletedAt))
       .orderBy(desc(notes.deletedAt))

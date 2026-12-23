@@ -451,13 +451,12 @@ export const TOOLS: Record<string, Tool> = {
     args: z.object({ query: z.string().min(1).max(100) }),
     run: async (tx, a: { query: string }) => {
       const like = `%${a.query}%`
-      const rows = await tx
-        .select({ id: notes.id, title: notes.title, body: notes.body })
+      return tx
+        .select({ id: notes.id, title: notes.title, start: sql<string>`left(${notes.body}, 300)` })
         .from(notes)
         .where(and(isNull(notes.deletedAt), or(ilike(notes.title, like), ilike(notes.body, like))))
         .orderBy(desc(notes.updatedAt))
         .limit(10)
-      return rows.map((n) => ({ id: n.id, title: n.title, start: n.body.slice(0, 300) }))
     },
   },
 

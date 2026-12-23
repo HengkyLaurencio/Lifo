@@ -5,7 +5,7 @@ import { categories, events, notes, payees, subscriptions, taskLists, tasks, tra
 import { wallClock } from "./agenda"
 import { formatDue, formatTime } from "./dates"
 import { transactionRows } from "./finance-db"
-import { displayTitle, excerpt, toTsQuery } from "./notes"
+import { BODY_START, displayTitle, excerpt, toTsQuery } from "./notes"
 
 const LIMIT = 5
 export type Hit = { key: string; href: string; title: string; meta: string; amount?: { type: "income" | "expense" | "transfer"; value: number } }
@@ -35,7 +35,7 @@ export async function searchAll(userId: string, rawQ: string, today: string, tz:
         transactions: await transactionRows(tx, or(ilike(transactions.note, like), ilike(categories.name, like), ilike(payees.name, like)), LIMIT),
         notes: tsq
           ? await tx
-              .select({ id: notes.id, title: notes.title, body: notes.body })
+              .select({ id: notes.id, title: notes.title, body: sql<string>`left(${notes.body}, ${BODY_START})` })
               .from(notes)
               .where(and(isNull(notes.deletedAt), sql`${notes.searchVector} @@ to_tsquery('simple', ${tsq})`))
               .orderBy(sql`ts_rank(${notes.searchVector}, to_tsquery('simple', ${tsq})) desc`)
