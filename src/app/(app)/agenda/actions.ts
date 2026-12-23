@@ -1,21 +1,21 @@
 "use server"
 
-import { and, eq, gte, inArray, isNull } from "drizzle-orm"
+import { and, eq, inArray, isNull } from "drizzle-orm"
 import { refresh } from "next/cache"
 import { z } from "zod"
 import { type Tx, withUser } from "@/db"
 import { calendars, eventExceptions, eventReminders, events, notifications } from "@/db/schema"
-import { FREQS, isSynced, keptRule, REMINDER_MINUTES, restOfRule, wallClock, WEEKDAYS } from "@/lib/agenda"
-import { addDays, todayIn, zonedToUtc } from "@/lib/dates"
+import { FREQS, keptRule, REMINDER_MINUTES, restOfRule, wallClock, WEEKDAYS } from "@/lib/agenda"
+import { addDays, zonedToUtc } from "@/lib/dates"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
-import { occurrencesBetween, syncEventReminders } from "@/lib/agenda-db"
+import { eventTarget, occurrencesBetween, ownCalendar, putBackEvent, removeEvent, type Scope, syncEventReminders, truncateSeries } from "@/lib/agenda-db"
+import { readUndo, signUndo } from "@/lib/agenda-undo"
 import { firstIssue } from "@/lib/result"
 import { isGoogleIcsUrl } from "@/lib/ics"
 import { syncIcsCalendar } from "@/lib/ics-sync"
 
 type Result = { ok: true } | { ok: false; error: string; field?: string }
-export type Scope = "all" | "this" | "following"
 
 async function context() {
   const { userId } = await requireUnlocked()
@@ -26,12 +26,6 @@ async function context() {
 async function setReminders(tx: Tx, userId: string, eventId: string, minutes: number[]) {
   await tx.delete(eventReminders).where(eq(eventReminders.eventId, eventId))
   if (minutes.length) await tx.insert(eventReminders).values(minutes.map((minutesBefore) => ({ userId, eventId, minutesBefore })))
-}
-
-/** A calendar the user owns (RLS hides other users' calendars; FK checks alone would not). */
-async function ownCalendar(tx: Tx, id: string) {
-  const [c] = await tx.select({ id: calendars.id }).from(calendars).where(eq(calendars.id, id))
-  return c?.id
 }
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Pick a time")
@@ -101,32 +95,6 @@ export async function createEvent(input: EventInput): Promise<Result & { id?: st
   })
 }
 
-/** AGD-03: an event that may be changed here; the next sync would undo a change to a synced one. */
-async function editable(tx: Tx, id: string) {
-  const [r] = await tx.select({ e: events, icsUrl: calendars.icsUrl }).from(events).innerJoin(calendars, eq(calendars.id, events.calendarId)).where(eq(events.id, id))
-  if (!r) return { error: "Event not found" }
-  return isSynced(r.e.externalSource, r.icsUrl) ? { error: "This event comes from Google Calendar. Change it there." } : { e: r.e }
-}
-
-/** The occurrence a "this"/"following" edit targets; "following" on the first one means the whole series. */
-async function target(tx: Tx, id: string, scope: Scope, originalStart: string | null) {
-  const { e, error } = await editable(tx, id)
-  if (!e) return { error }
-  const original = originalStart ? new Date(originalStart) : null
-  if (!e.recurrenceRule || !original || Number.isNaN(original.getTime())) return { e, scope: "all" as const, original: null }
-  if (scope === "following" && original <= e.startsAt) return { e, scope: "all" as const, original }
-  return { e, scope, original }
-}
-
-/** End the series the day before `original` and drop the exceptions after it. */
-async function truncate(tx: Tx, e: typeof events.$inferSelect, original: Date, tz: string) {
-  await tx
-    .update(events)
-    .set({ recurrenceUntil: addDays(todayIn(tz, original), -1) })
-    .where(eq(events.id, e.id))
-  await tx.delete(eventExceptions).where(and(eq(eventExceptions.eventId, e.id), gte(eventExceptions.originalStart, original)))
-}
-
 /** AG-07 for a synced event (AGD-03): a sync keeps the reminders set in Lifo. */
 export async function setEventReminders(id: string, minutes: number[]): Promise<Result> {
   const { userId, tz } = await context()
@@ -150,7 +118,7 @@ export async function updateEvent(id: string, input: EventInput, scope: Scope, o
   if (!v.data) return v
   return withUser(userId, async (tx) => {
     if (!(await ownCalendar(tx, v.data.calendarId))) return { ok: false, error: "Calendar not found" }
-    const t = await target(tx, id, scope, originalStart)
+    const t = await eventTarget(tx, id, scope, originalStart)
     if (!t.e) return { ok: false, error: t.error }
     const { e, original } = t
     const row = toRow(v.data, tz, e)
@@ -165,7 +133,7 @@ export async function updateEvent(id: string, input: EventInput, scope: Scope, o
       await syncEventReminders(tx, e.id, tz)
     } else if (t.scope === "following" && original) {
       // AG-06 "This and following": the old series ends, a new one starts here
-      await truncate(tx, e, original, tz)
+      await truncateSeries(tx, e, original, tz)
       const recurrenceRule = row.recurrenceRule && row.recurrenceRule === e.recurrenceRule ? restOfRule(row.recurrenceRule, e.startsAt, original, tz) : row.recurrenceRule
       const [n] = await tx.insert(events).values({ userId, ...row, recurrenceRule }).returning({ id: events.id })
       await setReminders(tx, userId, n.id, v.data.reminders)
@@ -184,26 +152,26 @@ export async function updateEvent(id: string, input: EventInput, scope: Scope, o
   })
 }
 
-export async function deleteEvent(id: string, scope: Scope, originalStart: string | null): Promise<Result> {
+/** AG-06. `undo` puts it back with restoreEvent. */
+export async function deleteEvent(id: string, scope: Scope, originalStart: string | null): Promise<Result & { undo?: string }> {
   const { userId, tz } = await context()
   return withUser(userId, async (tx) => {
-    const t = await target(tx, id, scope, originalStart)
-    if (!t.e) return { ok: false, error: t.error }
-    const { e, original } = t
-    if (t.scope === "this" && original) {
-      const cancel = { isCancelled: true, newStartsAt: null, newEndsAt: null, newTitle: null, newLocation: null }
-      await tx
-        .insert(eventExceptions)
-        .values({ userId, eventId: e.id, originalStart: original, ...cancel })
-        .onConflictDoUpdate({ target: [eventExceptions.eventId, eventExceptions.originalStart], set: cancel })
-    } else if (t.scope === "following" && original) {
-      await truncate(tx, e, original, tz)
-    } else {
-      await tx.delete(events).where(eq(events.id, e.id))
-    }
-    await syncEventReminders(tx, e.id, tz)
+    const r = await removeEvent(tx, userId, id, scope, originalStart, tz)
+    if (!r.undo) return { ok: false, error: r.error }
     refresh()
-    return { ok: true }
+    return { ok: true, undo: signUndo(userId, r.undo) }
+  })
+}
+
+/** AGD-05: Undo of deleteEvent. */
+export async function restoreEvent(token: string): Promise<Result> {
+  const { userId, tz } = await context()
+  const undo = readUndo(userId, token)
+  if (!undo) return { ok: false, error: "This event can't be restored" }
+  return withUser(userId, async (tx) => {
+    const r = await putBackEvent(tx, userId, undo, tz)
+    if (r.ok) refresh()
+    return r
   })
 }
 

@@ -43,6 +43,7 @@ Agenda is a personal calendar: classes, meetings and events tied to a specific t
 - An event keeps its rule as it was written while its repeat fields stay the same. A rule the form has no fields for (every 2 weeks, 5 times, the first Monday of the month) shows in words and is kept until another repeat is picked.
 - Exceptions (one occurrence changed or cancelled) are stored separately and override the occurrence from the rule.
 - Events synced from Google Calendar are read-only in Lifo (the next sync would undo a change); reminders, linked notes, prep tasks and links can be added and survive a sync. After "Stop syncing" they are ordinary events.
+- Deleting an event (one occurrence, the following ones or all) offers a 5-second Undo that also brings back its reminders, changed occurrences, and the notes, tasks and links that pointed at it.
 - Deleting a calendar asks for confirmation and deletes every event in it.
 
 ## Acceptance criteria

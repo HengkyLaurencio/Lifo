@@ -5,7 +5,7 @@ import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
-import { useActionTransition } from "@/components/use-action-transition"
+import { undoAction, useActionTransition } from "@/components/use-action-transition"
 import { Segmented } from "@/components/segmented"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
@@ -28,13 +28,14 @@ import {
   eventOverlaps,
   importIcsCalendar,
   saveCalendar,
+  restoreEvent,
   setCalendarVisible,
   setEventReminders,
   stopCalendarSync,
   syncCalendarNow,
   updateEvent,
-  type Scope,
 } from "./actions"
+import type { Scope } from "@/lib/agenda-db"
 import { fieldLabel, formFooter, grabber, hint, select, sheetBody } from "@/components/form"
 import { lastUsed, rememberLast, useFormDraft } from "@/components/use-form-draft"
 
@@ -212,14 +213,15 @@ export function EventSheet({
     setF({ ...next, endDate: f.allDay ? addDays(next.startDate, daysBetween(f.startDate, f.endDate)) : end.date, endTime: f.allDay ? f.endTime : end.time })
   }
 
-  const run = (fn: () => Promise<{ ok: boolean; error?: string }>, done: string, another = false) =>
+  const run = (fn: () => Promise<{ ok: boolean; error?: string; undo?: string }>, done: string, another = false) =>
     start(async () => {
       const r = await fn()
       setAsking(null)
       if (!r.ok) return setError(r.error)
       rememberLast("calendar", f.calendarId)
       draft.clear()
-      toast.success(done)
+      const { undo } = r
+      toast.success(done, undo ? { duration: 5000, action: { label: "Undo", onClick: () => undoAction(() => restoreEvent(undo)) } } : undefined)
       onSaved?.()
       // CX-03: same day and calendar for the next one
       if (another) setF({ ...initial, calendarId: f.calendarId, title: "", location: "", description: "" })
@@ -485,7 +487,7 @@ function ScopeDialog({
             ? del
               ? "Delete only this occurrence, or this one and every one after it."
               : "Only this one changes its title, place and time; the repeat, calendar, notes and reminders stay with the series."
-            : "This can't be undone."}
+            : "Undo is offered for a few seconds after."}
         </DialogDescription>
         <div className="flex flex-col gap-2">
           {recurring ? (
