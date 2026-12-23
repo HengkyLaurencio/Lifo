@@ -2,8 +2,9 @@
 
 import { FingerprintIcon, LogOutIcon, MonitorSmartphoneIcon, Trash2Icon } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { useEffect, useState, useTransition } from "react"
+import { useEffect, useState } from "react"
 import { toast } from "sonner"
+import { useActionTransition } from "@/components/use-action-transition"
 import { PinInput } from "@/components/pin-input"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { Button } from "@/components/ui/button"
@@ -24,7 +25,7 @@ import { fieldLabel, hint, select } from "@/components/form"
 export function NicknameForm({ nickname }: { nickname: string }) {
   const [value, setValue] = useState(nickname)
   const [error, setError] = useState<string>()
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   return (
     <form
       className="flex flex-col gap-1.5"
@@ -75,7 +76,7 @@ const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"
 export function RegionalForm({ timezone, weekStart, zones }: { timezone: string; weekStart: number; zones: string[] }) {
   const [tz, setTz] = useState(timezone)
   const [ws, setWs] = useState(weekStart)
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   return (
     <form
       className="flex flex-col gap-3"
@@ -121,7 +122,7 @@ export function ChangePin() {
   const [pins, setPins] = useState({ old: "", new: "" })
   const [value, setValue] = useState("")
   const [error, setError] = useState<string>()
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const router = useRouter()
 
   const reset = () => (setStep("old"), setPins({ old: "", new: "" }), setValue(""), setError(undefined))
@@ -164,7 +165,7 @@ export function ChangePin() {
 
 export function BiometricSwitch({ enabled }: { enabled: boolean }) {
   const [supported, setSupported] = useState<boolean | null>(null)
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const router = useRouter()
   useEffect(() => void biometricSupported().then(setSupported), [])
   if (supported === false && !enabled) return null // unsupported device: hide the option
@@ -203,7 +204,7 @@ export function BiometricSwitch({ enabled }: { enabled: boolean }) {
 type Device = { id: string; label: string; current: boolean; biometric: boolean; lastSeen: string }
 
 export function DeviceList({ devices, timezone }: { devices: Device[]; timezone: string }) {
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   return (
     <ul className="flex flex-col">
       {devices.map((d) => (
@@ -248,7 +249,7 @@ function Chip({ children }: { children: React.ReactNode }) {
 
 export function SignOutButton() {
   const router = useRouter()
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   return (
     <Button
       className="self-start"
@@ -272,7 +273,7 @@ type TodayPrefs = { weeklyTaskTarget: number; hideBalance: boolean; weeklyGoalKi
 
 export function TodayForm({ prefs, goals }: { prefs: TodayPrefs; goals: { id: string; name: string }[] }) {
   const [f, setF] = useState(prefs)
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const save = (next: TodayPrefs) =>
     start(async () => {
       const r = await saveTodayPrefs(next)
@@ -352,7 +353,7 @@ export function TodayForm({ prefs, goals }: { prefs: TodayPrefs; goals: { id: st
 
 /** AC-24 */
 export function UsageSwitch({ enabled }: { enabled: boolean }) {
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   return (
     <div className="flex items-center gap-3">
       <div className="min-w-0 flex-1">
@@ -378,7 +379,7 @@ export function UsageSwitch({ enabled }: { enabled: boolean }) {
 
 /** Labels shared by Todo and Notes: rename or delete. */
 export function LabelManager({ labels }: { labels: { id: string; name: string; uses: number }[] }) {
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   if (!labels.length) return <p className={hint}>No labels yet. Type #name when adding a task, or add one to a note.</p>
   return (
     <ul className="flex flex-col">

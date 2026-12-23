@@ -1,8 +1,9 @@
 "use client"
 
 import { MoreHorizontalIcon, PlusIcon } from "lucide-react"
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { toast } from "sonner"
+import { useActionTransition } from "@/components/use-action-transition"
 import { fieldLabel, select } from "@/components/form"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
@@ -33,7 +34,7 @@ function WalletForm({ wallet, onDone, submit }: { wallet?: WalletView; onDone?: 
   const [statementDay, setStatementDay] = useState(wallet?.statementDay ?? null)
   const [dueDay, setDueDay] = useState(wallet?.dueDay ?? null)
   const [error, setError] = useState<string>()
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const sign = /^\s*[-−]/
   const digits = opening.replace(sign, "")
   const amount = amountValue(digits)

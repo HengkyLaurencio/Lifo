@@ -3,8 +3,9 @@
 import { DownloadIcon, ListTodoIcon, MoreHorizontalIcon, NotebookPenIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { useEffect, useState, useTransition } from "react"
+import { useEffect, useState } from "react"
 import { toast } from "sonner"
+import { useActionTransition } from "@/components/use-action-transition"
 import { Segmented } from "@/components/segmented"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
@@ -174,7 +175,7 @@ export function EventSheet({
   const [error, setError] = useState<string>()
   const [asking, setAsking] = useState<"save" | "delete" | null>(null)
   const [overlaps, setOverlaps] = useState<string[]>([])
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const [mode, setMode] = useState<"view" | "edit">(event ? "view" : "edit") // CX-07
   const set = (patch: Partial<EventForm>) => (setF({ ...f, ...patch }), setError(undefined))
   const dirty = !event && JSON.stringify(f) !== JSON.stringify(fresh())
@@ -475,7 +476,7 @@ export function CalendarList({ calendars }: { calendars: CalendarOption[] }) {
   const [editing, setEditing] = useState<CalendarOption | "new" | null>(null)
   const [deleting, setDeleting] = useState<CalendarOption | null>(null)
   const [importing, setImporting] = useState(false)
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, done?: string, after?: () => void) =>
     start(async () => {
       const r = await fn()
@@ -563,7 +564,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState("Google Calendar")
   const [url, setUrl] = useState("")
   const [error, setError] = useState<string>()
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
@@ -616,7 +617,7 @@ function CalendarDialog({ calendar, onOpenChange }: { calendar: CalendarOption |
   const [name, setName] = useState(existing?.name ?? "")
   const [tone, setTone] = useState<"brand" | "peach">(existing?.tone ?? "brand")
   const [error, setError] = useState<string>()
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   return (
     <Dialog open={!!calendar} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -649,7 +650,7 @@ function CalendarDialog({ calendar, onOpenChange }: { calendar: CalendarOption |
 /** AG-09: meeting notes linked to this event, and a button to write one. */
 function EventNotes({ event }: { event: EventView }) {
   const router = useRouter()
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   return (
     <div className="flex flex-col gap-1.5">
       <span className={fieldLabel}>Meeting notes</span>

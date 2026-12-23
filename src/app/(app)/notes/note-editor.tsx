@@ -2,9 +2,10 @@
 
 import { ArrowLeftIcon, BoldIcon, CalendarDaysIcon, ImageIcon, ItalicIcon, LinkIcon, ListChecksIcon, ListIcon, ListOrderedIcon, PinIcon, Trash2Icon } from "lucide-react"
 import Link from "next/link"
+import { useActionTransition } from "@/components/use-action-transition"
 import { LinkedItems } from "@/components/linked-items"
 import { useRouter } from "next/navigation"
-import { useEffect, useRef, useState, useTransition } from "react"
+import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { LabelField } from "@/components/label-field"
 import { Markdown } from "@/components/markdown"
@@ -83,7 +84,7 @@ export function NoteEditor({
   const [pinned, setPinned] = useState(initialPinned)
   const [labels, setLabels] = useState(initialLabels)
   const [tone, setTone] = useState<Tone>(initialTone)
-  const [busy, start] = useTransition()
+  const [busy, start] = useActionTransition()
   const idRef = useRef(initialId)
   const [hasId, setHasId] = useState(!!initialId)
   const latest = useRef(f)

@@ -3,8 +3,9 @@
 import { ArrowRightIcon, CheckIcon, FlagIcon, GripVerticalIcon, MoreHorizontalIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useOptimistic, useRef, useState, useTransition } from "react"
+import { useOptimistic, useRef, useState } from "react"
 import { toast } from "sonner"
+import { useActionTransition } from "@/components/use-action-transition"
 import { Segmented } from "@/components/segmented"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
@@ -101,7 +102,7 @@ export function TaskRow({
   compact?: boolean
 }) {
   const [done, setDone] = useOptimistic(task.status === "done")
-  const [, start] = useTransition()
+  const [, start] = useActionTransition()
   const [open, setOpen] = useState(false)
   const fresh = useJustAdded(task.id)
   const swipe = useSwipe()
@@ -238,7 +239,7 @@ function TaskSheet({
   })
   const [f, setF] = useState(fresh)
   const [error, setError] = useState<string>()
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const [mode, setMode] = useState<"view" | "edit">("view") // CX-07
   const set = (patch: Partial<typeof f>) => setF({ ...f, ...patch })
   const hasTime = !!f.dueDate && !!f.dueTime
@@ -436,7 +437,7 @@ function TaskSheet({
 }
 
 export function TrashRow({ task }: { task: TaskView }) {
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   return (
     <li className="flex items-center gap-3 rounded-md bg-surface px-4 py-3 shadow-card">
       <div className="min-w-0 flex-1">
@@ -589,7 +590,7 @@ function NewListButton({ iconOnly }: { iconOnly?: boolean }) {
 /** TD-04: rename, reorder, archive. Inbox has no menu. */
 export function ListMenu({ id, name, archived }: { id: string; name: string; archived: boolean }) {
   const [renaming, setRenaming] = useState(false)
-  const [, start] = useTransition()
+  const [, start] = useActionTransition()
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, done?: string) =>
     start(async () => {
       const r = await fn()
@@ -643,7 +644,7 @@ function NameDialog({
 }) {
   const [name, setName] = useState(initial)
   const [error, setError] = useState<string>()
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -677,7 +678,7 @@ function NameDialog({
 /** TD-10: one level of subtasks; checked and added right away (not part of Save). */
 function Subtasks({ task }: { task: TaskView }) {
   const [title, setTitle] = useState("")
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>) =>
     start(async () => {
       const r = await fn()
@@ -759,7 +760,7 @@ function Subtasks({ task }: { task: TaskView }) {
 
 /** TD-12: all of today's unfinished tasks to tomorrow, with Undo. */
 export function MoveToTomorrowButton() {
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   return (
     <Button
       size="sm"
@@ -806,7 +807,7 @@ export function SortableTasks({
   const [order, setOrder] = useState(initial)
   const [dragging, setDragging] = useState<string | null>(null)
   const listRef = useRef<HTMLUListElement>(null)
-  const [, start] = useTransition()
+  const [, start] = useActionTransition()
   const byId = new Map(tasks.map((t) => [t.id, t]))
 
   const save = (next: string[]) => {

@@ -2,7 +2,7 @@
 
 import { ArrowRightIcon, CalendarPlusIcon, CheckSquareIcon, NotebookPenIcon, PlusIcon, ReceiptIcon, SparklesIcon } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { useEffect, useRef, useState, useTransition } from "react"
+import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { createEvent, deleteEvent } from "@/app/(app)/agenda/actions"
 import { EventSheet } from "@/app/(app)/agenda/agenda-client"
@@ -10,6 +10,7 @@ import { createTransaction, setTransactionDeleted } from "@/app/(app)/finance/ac
 import { TransactionSheet } from "@/app/(app)/finance/finance-client"
 import { quickAddTask, setTaskDeleted } from "@/app/(app)/todo/actions"
 import { type ComposerOptions, TaskComposer } from "@/app/(app)/todo/task-composer"
+import { useActionTransition } from "@/components/use-action-transition"
 import { AssistantChat } from "@/components/assistant-chat"
 import { grabber, sheetTitle } from "@/components/form"
 import { Segmented } from "@/components/segmented"
@@ -94,7 +95,7 @@ export function QuickAdd({ variant }: { variant: "nav" | "bar" }) {
   const [sheet, setSheet] = useState<"event" | "transaction" | null>(null)
   const [prefill, setPrefill] = useState<ReturnType<typeof detectKind> | null>(null)
   const [asking, setAsking] = useState<string | null>(null)
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const router = useRouter()
   // AC-24: time from the + tap to the save
   const opened = useRef(0)

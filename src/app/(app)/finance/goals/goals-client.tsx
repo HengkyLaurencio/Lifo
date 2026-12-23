@@ -1,8 +1,9 @@
 "use client"
 
 import { MoreHorizontalIcon, PlusIcon } from "lucide-react"
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { toast } from "sonner"
+import { useActionTransition } from "@/components/use-action-transition"
 import { fieldError, fieldLabel, grabber, select, sheetBody } from "@/components/form"
 import { Segmented } from "@/components/segmented"
 import { Button } from "@/components/ui/button"
@@ -46,7 +47,7 @@ export function NewGoalButton({ wallets }: { wallets: Wallet[] }) {
 export function GoalRow({ goal, wallets, today }: { goal: GoalView; wallets: Wallet[]; today: string }) {
   const [editing, setEditing] = useState(false)
   const [moving, setMoving] = useState<"in" | "out" | null>(null)
-  const [, start] = useTransition()
+  const [, start] = useActionTransition()
   const pct = Math.min(100, Math.round((Math.max(goal.saved, 0) / goal.targetAmount) * 100))
   const left = Math.max(goal.targetAmount - goal.saved, 0)
   const months = goal.targetDate ? Math.max(1, (Number(goal.targetDate.slice(0, 4)) - Number(today.slice(0, 4))) * 12 + Number(goal.targetDate.slice(5, 7)) - Number(today.slice(5, 7))) : null
@@ -135,7 +136,7 @@ function GoalSheet({ open, onOpenChange, wallets, goal }: { open: boolean; onOpe
     tone: goal?.tone ?? ("brand" as Tone),
   })
   const [error, setError] = useState<{ text?: string; field?: string }>({})
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const set = (p: Partial<typeof f>) => (setF({ ...f, ...p }), setError({}))
   const err = (k: string) => (error.field === k ? <span className={fieldError}>{error.text}</span> : null)
   return (

@@ -1,8 +1,9 @@
 "use client"
 
 import { CheckSquareIcon, Trash2Icon } from "lucide-react"
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { toast } from "sonner"
+import { useActionTransition } from "@/components/use-action-transition"
 import { select } from "@/components/form"
 import { Button } from "@/components/ui/button"
 import { formatDue } from "@/lib/dates"
@@ -15,7 +16,7 @@ export function TransactionList({ groups, options, today }: { groups: [string, T
   const [selecting, setSelecting] = useState(false)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [category, setCategory] = useState("")
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const all = groups.flatMap(([, rows]) => rows)
   // never mutate `p`: Strict Mode runs state updaters twice
   const toggle = (id: string) => setPicked((p) => (p.has(id) ? new Set([...p].filter((x) => x !== id)) : new Set([...p, id])))

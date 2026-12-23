@@ -2,8 +2,9 @@
 
 import { AppWindowIcon, CopyIcon, PlusIcon } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { toast } from "sonner"
+import { useActionTransition } from "@/components/use-action-transition"
 import { fieldLabel, hint } from "@/components/form"
 import { PinInput } from "@/components/pin-input"
 import { Button } from "@/components/ui/button"
@@ -15,7 +16,7 @@ type Connection = { id: string; name: string; lastUsed: string | null }
 
 /** XT-01: browsers whose new tab shows Todo and Notes. */
 export function NewTabSettings({ connections }: { connections: Connection[] }) {
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   return (
     <>
       <div className="flex flex-wrap items-center gap-3">
@@ -61,7 +62,7 @@ function Connect() {
   const [pin, setPin] = useState("")
   const [code, setCode] = useState<string>()
   const [error, setError] = useState<string>()
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const router = useRouter()
 
   const submit = (value: string) =>

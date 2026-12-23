@@ -2,8 +2,9 @@
 
 import { CameraIcon, CopyIcon, PlusIcon, SplitIcon, Trash2Icon, XIcon } from "lucide-react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { toast } from "sonner"
+import { useActionTransition } from "@/components/use-action-transition"
 import { CategoryIcon } from "@/components/category-icon"
 import { Segmented } from "@/components/segmented"
 import { Button } from "@/components/ui/button"
@@ -75,7 +76,7 @@ const choice =
 
 /** Keeps the run-then-toast boilerplate in one place. */
 export function useAction() {
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const run = (fn: () => Promise<Result>, done?: string, after?: () => void) =>
     start(async () => {
       const r = await fn()
@@ -225,7 +226,7 @@ export function TransactionSheet({
   }
   const [f, setF] = useState(blank)
   const [error, setError] = useState<{ message: string; field?: string }>()
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const [mode, setMode] = useState<"view" | "edit">(tx ? "view" : "edit") // CX-07: an existing one opens read-only
   const set = (patch: Partial<typeof f>) => (setF({ ...f, ...patch }), setError(undefined))
   const dirty = !tx && (f.amount !== null || f.note !== "" || f.categoryId !== null)

@@ -1,8 +1,9 @@
 "use client"
 
 import { BellRingIcon } from "lucide-react"
-import { useEffect, useState, useTransition } from "react"
+import { useEffect, useState } from "react"
 import { toast } from "sonner"
+import { useActionTransition } from "@/components/use-action-transition"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { PUSH_TYPES } from "@/lib/notify"
@@ -29,7 +30,7 @@ export function NotificationSettings({ initial }: { initial: Prefs }) {
   const [prefs, setPrefs] = useState(initial)
   const [push, setPush] = useState<boolean | null>(null) // null = checking
   const [unsupported, setUnsupported] = useState(false)
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
 
   // browser-only checks run after hydration so the server and client render the same text
   useEffect(() => {

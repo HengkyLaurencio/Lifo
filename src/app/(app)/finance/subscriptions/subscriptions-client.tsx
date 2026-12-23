@@ -1,8 +1,9 @@
 "use client"
 
 import { PlusIcon, Trash2Icon } from "lucide-react"
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { toast } from "sonner"
+import { useActionTransition } from "@/components/use-action-transition"
 import { Segmented } from "@/components/segmented"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
@@ -65,7 +66,7 @@ const REMIND = [
 /** SubscriptionList row (.hr-sub): initial logo, name, cycle + date, amount, due chip; Paid/Skip near the bill. */
 export function SubscriptionRow({ sub, choices, today }: { sub: SubView; choices: Choices; today: string }) {
   const [open, setOpen] = useState(false)
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const muted = sub.status !== "active"
   const resolve = (paid: boolean) =>
     sub.confirmDue &&
@@ -158,7 +159,7 @@ function SubscriptionSheet({
   const [cancelling, setCancelling] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [endedOn, setEndedOn] = useState(today)
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const [mode, setMode] = useState<"view" | "edit">(sub ? "view" : "edit") // CX-07
   const viewing = !!sub && mode === "view"
   const set = (patch: Partial<SubForm>) => setF({ ...f, ...patch })

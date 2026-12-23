@@ -1,8 +1,9 @@
 "use client"
 
 import { ExternalLinkIcon } from "lucide-react"
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { toast } from "sonner"
+import { useActionTransition } from "@/components/use-action-transition"
 import { fieldError, fieldLabel, hint } from "@/components/form"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -16,7 +17,7 @@ export function AssistantSettings({ enabled, status, timezone }: { enabled: bool
   const [key, setKey] = useState("")
   const [replacing, setReplacing] = useState(!status.last4)
   const [error, setError] = useState<string>()
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const fmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: timezone })
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, done: string, after?: () => void) =>
     start(async () => {

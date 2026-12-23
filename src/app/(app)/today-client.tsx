@@ -11,8 +11,9 @@ import {
   SkipForwardIcon,
 } from "lucide-react"
 import Link from "next/link"
-import { useState, useSyncExternalStore, useTransition } from "react"
+import { useState, useSyncExternalStore } from "react"
 import { toast } from "sonner"
+import { useActionTransition } from "@/components/use-action-transition"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { addDays } from "@/lib/dates"
@@ -155,7 +156,7 @@ export function NeedsAttention({ items, today }: { items: AttentionItem[]; today
   const [changed, setDismissed] = useState<string[] | null>(null)
   const dismissed: string[] = changed ?? parseList(stored)
   const [all, setAll] = useState(false)
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const keep = (next: string[]) => {
     setDismissed(next)
     try {
@@ -262,7 +263,7 @@ export function NeedsAttention({ items, today }: { items: AttentionItem[]; today
 /** TY-05: "Add a task for today" right on the Tasks card. */
 export function TodayTaskAdd() {
   const [text, setText] = useState("")
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   return (
     <form
       className="relative flex h-12 flex-none items-center"
@@ -302,7 +303,7 @@ export function TodayTaskAdd() {
 
 /** TY-15: checklist for new users (gone when every step is done) and one-tap sample data. */
 export function GettingStarted({ steps, sample }: { steps: { id: string; label: string; href: string; done: boolean }[]; sample: boolean }) {
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const left = steps.filter((s) => !s.done).length
   const run = (fn: () => Promise<{ ok: boolean; error?: string; kept?: boolean }>, done: string) =>
     start(async () => {

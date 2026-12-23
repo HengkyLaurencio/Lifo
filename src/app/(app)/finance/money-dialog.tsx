@@ -1,7 +1,8 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { toast } from "sonner"
+import { useActionTransition } from "@/components/use-action-transition"
 import { fieldError, fieldLabel, select } from "@/components/form"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
@@ -40,7 +41,7 @@ export function MoneyDialog({
   const [walletId, setWalletId] = useState(wallets[0]?.id ?? "")
   const [occurredOn, setOccurredOn] = useState(today)
   const [error, setError] = useState<{ text?: string; field?: string }>({})
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>

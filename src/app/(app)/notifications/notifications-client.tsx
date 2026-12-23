@@ -2,7 +2,7 @@
 
 import { CalendarDaysIcon, ListChecksIcon, RepeatIcon } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { useTransition } from "react"
+import { useActionTransition } from "@/components/use-action-transition"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { markAllRead, markNotificationRead } from "./actions"
@@ -11,7 +11,7 @@ const ICONS = { task: ListChecksIcon, event: CalendarDaysIcon, subscription: Rep
 
 export function NotificationRow(n: { id: string; type: string; title: string; body: string; when: string; href: string; unread: boolean }) {
   const router = useRouter()
-  const [, start] = useTransition()
+  const [, start] = useActionTransition()
   const Icon = ICONS[n.type] ?? ListChecksIcon
   return (
     <li className="[&+&]:border-t [&+&]:border-line">
@@ -52,7 +52,7 @@ export function NotificationRow(n: { id: string; type: string; title: string; bo
 }
 
 export function MarkAllRead() {
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   return (
     <Button size="sm" variant="ghost" disabled={pending} onClick={() => start(async () => void (await markAllRead()))}>
       Mark all as read

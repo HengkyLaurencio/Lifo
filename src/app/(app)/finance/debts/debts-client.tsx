@@ -1,8 +1,9 @@
 "use client"
 
 import { MoreHorizontalIcon, PlusIcon } from "lucide-react"
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { toast } from "sonner"
+import { useActionTransition } from "@/components/use-action-transition"
 import { fieldError, fieldLabel, grabber, select, sheetBody } from "@/components/form"
 import { Segmented } from "@/components/segmented"
 import { Button } from "@/components/ui/button"
@@ -46,7 +47,7 @@ export function NewDebtButton() {
 export function DebtRow({ debt, wallets, today }: { debt: DebtView; wallets: Wallet[]; today: string }) {
   const [editing, setEditing] = useState(false)
   const [paying, setPaying] = useState(false)
-  const [, start] = useTransition()
+  const [, start] = useActionTransition()
   const left = Math.max(debt.amount - debt.paid, 0)
   const chip = !debt.settled && debt.dueDate ? dueChip(debt.dueDate, today) : null
   const owe = debt.direction === "i_owe"
@@ -128,7 +129,7 @@ function DebtSheet({ open, onOpenChange, debt }: { open: boolean; onOpenChange: 
     note: debt?.note ?? "",
   })
   const [error, setError] = useState<{ text?: string; field?: string }>({})
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const set = (p: Partial<typeof f>) => (setF({ ...f, ...p }), setError({}))
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>

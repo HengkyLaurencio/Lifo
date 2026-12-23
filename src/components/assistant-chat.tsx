@@ -2,9 +2,10 @@
 
 import { CameraIcon, CheckIcon, MicIcon, SendIcon, SparklesIcon, Undo2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
-import { useEffect, useRef, useState, useTransition } from "react"
+import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { askAssistant, confirmAiAction, type ProposalCard, undoAiAction } from "@/app/(app)/assistant/actions"
+import { useActionTransition } from "@/components/use-action-transition"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { shrinkPhoto } from "@/lib/photo"
 import { cn } from "@/lib/utils"
@@ -32,7 +33,7 @@ export function AssistantChat({ initial = "", compact = false }: { initial?: str
   const [photo, setPhoto] = useState<string | null>(null)
   const [listening, setListening] = useState(false)
   const [mic, setMic] = useState(false)
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const end = useRef<HTMLDivElement>(null)
   const rec = useRef<Recognition | null>(null)
 

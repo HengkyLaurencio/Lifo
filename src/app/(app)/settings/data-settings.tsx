@@ -2,8 +2,9 @@
 
 import { DownloadIcon, Trash2Icon } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { toast } from "sonner"
+import { useActionTransition } from "@/components/use-action-transition"
 import { PinInput } from "@/components/pin-input"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
@@ -17,7 +18,7 @@ export function ExportData() {
   const [open, setOpen] = useState(false)
   const [value, setValue] = useState("")
   const [error, setError] = useState<string>()
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const router = useRouter()
 
   const submit = (pin: string) =>
@@ -64,7 +65,7 @@ export function DeleteAccount() {
   const [open, setOpen] = useState(false)
   const [value, setValue] = useState("")
   const [error, setError] = useState<string>()
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const router = useRouter()
 
   const submit = (pin: string) =>

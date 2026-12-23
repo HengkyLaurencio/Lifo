@@ -2,8 +2,9 @@
 
 import { LinkIcon, XIcon } from "lucide-react"
 import Link from "next/link"
-import { useEffect, useState, useTransition } from "react"
+import { useEffect, useState } from "react"
 import { toast } from "sonner"
+import { useActionTransition } from "@/components/use-action-transition"
 import { fieldLabel } from "@/components/form"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
@@ -16,7 +17,7 @@ export function LinkedItems({ kind, id }: { kind: LinkKind; id: string }) {
   const self: Ref = { kind, id }
   const [items, setItems] = useState<Linked[] | null>(null)
   const [picking, setPicking] = useState(false)
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   const load = () => linksOf(kind, id).then(setItems, () => setItems([]))
   useEffect(() => {
     let live = true

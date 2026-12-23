@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { moveToTomorrow } from "@/app/(app)/todo/actions"
+import { useActionTransition } from "@/components/use-action-transition"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
 import { FINANCE_NAV, NAV } from "./nav-items"
@@ -40,6 +41,7 @@ export function CommandPalette() {
   const [q, setQ] = useState("")
   const [hits, setHits] = useState<Item[]>([])
   const [active, setActive] = useState(0)
+  const [, start] = useActionTransition()
   const router = useRouter()
   const seq = useRef(0)
   const add = (detail: string) => void window.dispatchEvent(new CustomEvent(ADD_EVENT, { detail }))
@@ -110,14 +112,15 @@ export function CommandPalette() {
       key: "a:tomorrow",
       group: "Create",
       title: "Move today's tasks to tomorrow",
-      run: async () => {
-        const r = await moveToTomorrow()
-        if (!r.ok) return void toast.error(r.error)
-        const ids = r.ids ?? []
-        toast(ids.length ? `${ids.length} moved to tomorrow` : "Nothing left for today", {
-          action: ids.length ? { label: "Undo", onClick: () => void moveToTomorrow(ids) } : undefined,
-        })
-      },
+      run: () =>
+        start(async () => {
+          const r = await moveToTomorrow()
+          if (!r.ok) return void toast.error(r.error)
+          const ids = r.ids ?? []
+          toast(ids.length ? `${ids.length} moved to tomorrow` : "Nothing left for today", {
+            action: ids.length ? { label: "Undo", onClick: () => void moveToTomorrow(ids) } : undefined,
+          })
+        }),
     },
   ].filter((a) => match(a.title))
   const pages: Item[] = [

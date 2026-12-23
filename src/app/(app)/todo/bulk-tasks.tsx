@@ -1,8 +1,9 @@
 "use client"
 
 import { CheckIcon, CheckSquareIcon, Trash2Icon } from "lucide-react"
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { toast } from "sonner"
+import { useActionTransition } from "@/components/use-action-transition"
 import { select } from "@/components/form"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -17,7 +18,7 @@ export function BulkTasks({ tasks, lists, today, children }: { tasks: TaskView[]
   const [selecting, setSelecting] = useState(false)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [label, setLabel] = useState("")
-  const [pending, start] = useTransition()
+  const [pending, start] = useActionTransition()
   // the list can change under us (refresh after a save): act only on tasks still shown
   const ids = [...picked].filter((id) => tasks.some((t) => t.id === id))
   // never mutate `p`: Strict Mode runs state updaters twice
