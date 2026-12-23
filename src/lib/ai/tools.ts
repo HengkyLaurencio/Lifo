@@ -15,7 +15,7 @@ import { wallClock } from "../agenda"
 import { occurrencesBetween } from "../agenda-db"
 import { addDays, zonedToUtc } from "../dates"
 import { formatIDR, monthOf } from "../finance"
-import { periodTotals, spendingBetween, spentInCategory, transactionRows, walletsWithBalance } from "../finance-db"
+import { debtPaid, periodTotals, spendingBetween, spentInCategory, transactionRows, walletsWithBalance } from "../finance-db"
 import { requireUnlocked } from "../session"
 import { withTaskDetails } from "../todo-db"
 import type { FunctionDeclaration } from "./gemini"
@@ -218,7 +218,7 @@ export const TOOLS: Record<string, Tool> = {
           person: debts.person,
           amount: debts.amount,
           dueDate: debts.dueDate,
-          paidBack: sql<number>`coalesce((select sum(t.amount) from transactions t where t.debt_id = "debts"."id" and t.deleted_at is null), 0)`.mapWith(Number),
+          paidBack: debtPaid,
         })
         .from(debts)
         .where(isNull(debts.settledAt)),

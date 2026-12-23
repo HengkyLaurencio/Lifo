@@ -228,6 +228,9 @@ export const goalSaved = sql<number>`coalesce((
   from transactions t where t.goal_id = "goals"."id" and t.deleted_at is null
 ), 0)`.mapWith(Number)
 
+/** FN-23: what has been paid back on a debt; the rest is what is still open. */
+export const debtPaid = sql<number>`coalesce((select sum(t.amount) from transactions t where t.debt_id = "debts"."id" and t.deleted_at is null), 0)`.mapWith(Number)
+
 /** FN-11: run `write`; if it pushed an expense category past 80 % or 100 % of its budget, notify once. */
 export async function withBudgetAlert<T>(tx: Tx, userId: string, v: { type: string; categoryId: string | null; occurredOn: string }, write: () => Promise<T>) {
   if (v.type !== "expense" || !v.categoryId) return write()

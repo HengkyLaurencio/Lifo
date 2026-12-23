@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { sendNotification } from "web-push"
 import { db, withUser } from "@/db"
-import { categories, notifications, pushDevices, subscriptionCharges, subscriptions, transactions, users, userSettings, wallets } from "@/db/schema"
+import { categories, debts, notifications, pushDevices, subscriptionCharges, subscriptions, transactions, users, userSettings, wallets } from "@/db/schema"
 import { dropMovedCharge } from "./subscriptions-db"
 import { purgeUser, runBills, runPurge, runSend } from "./jobs"
 
@@ -117,6 +117,19 @@ describe("bills job", () => {
     await runBills(noon, [u]) // idempotent
     const c = await withUser(u, (tx) => tx.select().from(subscriptionCharges))
     expect(c.map((x) => [x.dueDate, x.status])).toEqual([["2026-12-09", "pending"]])
+  })
+
+  it("reminds about what is left of a debt, once, also when it was added late (FIN-05, NTF-03)", async () => {
+    const remind = async () => (await rows()).filter((n) => n.type === "debt").map((n) => [n.body, n.scheduledFor.toISOString()])
+    await withUser(u, async (tx) => {
+      const [d] = await tx.insert(debts).values({ userId: u, direction: "i_owe", person: "Budi", amount: 100_000, dueDate: "2026-12-09" }).returning()
+      const [t] = await tx.select().from(transactions)
+      await tx.insert(transactions).values({ userId: u, walletId: t.walletId, categoryId: t.categoryId, type: "expense", amount: 40_000, occurredOn: "2026-12-08", debtId: d.id })
+    })
+    await runBills(noon, [u]) // 12:00 on Dec 8: 8:00 AM today has passed
+    expect(await remind()).toEqual([["IDR 60,000 is due today", "2026-12-09T01:00:00.000Z"]])
+    await runBills(new Date("2026-12-08T17:05:00Z"), [u])
+    expect(await remind()).toHaveLength(1)
   })
 
   it("moving the bill drops the unpaid charge on its old date, and only that one (FIN-06)", async () => {

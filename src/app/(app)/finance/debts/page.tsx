@@ -7,6 +7,7 @@ import { withUser } from "@/db"
 import { debts, wallets } from "@/db/schema"
 import { todayIn } from "@/lib/dates"
 import { formatIDR } from "@/lib/finance"
+import { debtPaid } from "@/lib/finance-db"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { FinanceNav, FinanceTabs } from "../parts"
@@ -16,8 +17,6 @@ import { DebtRow, type DebtView, NewDebtButton } from "./debts-client"
 export const instant = false
 
 export const metadata: Metadata = { title: "Debts · Lifo" }
-
-const paid = sql<number>`coalesce((select sum(t.amount) from transactions t where t.debt_id = "debts"."id" and t.deleted_at is null), 0)`.mapWith(Number)
 
 /** FN-23: money you owe and money owed to you. */
 export default async function DebtsPage() {
@@ -34,7 +33,7 @@ export default async function DebtsPage() {
         dueDate: debts.dueDate,
         note: debts.note,
         settledAt: debts.settledAt,
-        paid,
+        paid: debtPaid,
       })
       .from(debts)
       .orderBy(sql`${debts.settledAt} is not null`, sql`${debts.dueDate} nulls last`, asc(debts.createdAt)),

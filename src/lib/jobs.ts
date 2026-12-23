@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto"
-import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm"
+import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm"
 import { sendNotification, type WebPushError } from "web-push"
 import { db, type Tx, withUser } from "@/db"
 import {
@@ -23,7 +23,7 @@ import {
 import { syncEventReminders } from "./agenda-db"
 import { addDays, daysBetween, formatDue, timeIn, todayIn, zonedToUtc } from "./dates"
 import { formatIDR, nextDayOfMonth } from "./finance"
-import { walletsWithBalance } from "./finance-db"
+import { debtPaid, walletsWithBalance } from "./finance-db"
 import { syncIcsCalendar } from "./ics-sync"
 import { actionRef, pushActions } from "./notify-action"
 import { recordUsage } from "./usage"
@@ -284,7 +284,7 @@ async function queueMoneyReminders(tx: Tx, userId: string, today: string, tz: st
       scheduledFor: zonedToUtc(addDays(due, -CARD_DAYS_BEFORE), "08:00", tz),
     })
   }
-  const open = await tx.select().from(debts).where(and(isNull(debts.settledAt), isNotNull(debts.dueDate)))
+  const open = await tx.select({ ...getTableColumns(debts), paid: debtPaid }).from(debts).where(and(isNull(debts.settledAt), isNotNull(debts.dueDate)))
   for (const d of open) {
     const days = daysBetween(today, d.dueDate!)
     if (days > 1 || days < 0) continue
@@ -294,7 +294,7 @@ async function queueMoneyReminders(tx: Tx, userId: string, today: string, tz: st
       sourceType: "debts",
       sourceId: d.id,
       title: d.direction === "i_owe" ? `Pay back ${d.person}` : `${d.person} owes you`,
-      body: `${formatIDR(d.amount)} is due ${d.dueDate === today ? "today" : "tomorrow"}`,
+      body: `${formatIDR(Math.max(d.amount - d.paid, 0))} is due ${d.dueDate === today ? "today" : "tomorrow"}`,
       scheduledFor: zonedToUtc(addDays(d.dueDate!, -1), "08:00", tz),
     })
   }

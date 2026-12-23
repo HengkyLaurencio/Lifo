@@ -11,7 +11,7 @@ import { daysOf, formatDuration, wallClock, weekOf } from "@/lib/agenda"
 import { occurrencesBetween } from "@/lib/agenda-db"
 import { addDays, formatDue, formatTime, timeIn, todayIn, zonedToUtc } from "@/lib/dates"
 import { budgetProgress, formatIDR, monthOf } from "@/lib/finance"
-import { goalSaved, spendingByCategory, walletsWithBalance } from "@/lib/finance-db"
+import { debtPaid, goalSaved, spendingByCategory, walletsWithBalance } from "@/lib/finance-db"
 import { eventsSummary, eventWhen } from "@/lib/day-arc"
 import { greeting, hourIn } from "@/lib/format"
 import { requireUnlocked } from "@/lib/session"
@@ -149,7 +149,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
         .from(subscriptionCharges)
         .where(eq(subscriptionCharges.status, "pending")),
       debts: await tx
-        .select({ id: debts.id, person: debts.person, amount: debts.amount, direction: debts.direction, dueDate: debts.dueDate })
+        .select({ id: debts.id, person: debts.person, amount: debts.amount, paid: debtPaid, direction: debts.direction, dueDate: debts.dueDate })
         .from(debts)
         .where(and(isNull(debts.settledAt), isNotNull(debts.dueDate), lte(debts.dueDate, horizon)))
         .orderBy(asc(debts.dueDate)),
@@ -165,6 +165,8 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
   const lists = d.lists.map((l) => ({ id: l.id, name: l.name, isInbox: l.isInbox, archived: !!l.archivedAt }))
   const openRows = d.taskRows.filter((t) => t.status === "open")
   const overdue = openRows.filter((t) => t.dueDate! < today || (t.dueDate === today && t.dueTime && t.dueTime.slice(0, 5) < nowTime.slice(0, 5)))
+
+  const openDebts = d.debts.map((x) => ({ ...x, left: Math.max(x.amount - x.paid, 0) }))
 
   // bills: active expenses due within 7 days or late, nearest first (TY-04, TY-16, TY-17)
   const due = d.subs
@@ -212,12 +214,12 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
         ? [{ key: `budget:${b.categoryId}:${month}`, kind: "budget" as const, id: b.categoryId, title: `${c.name} is over budget`, meta: `${formatIDR(c.amount - b.amount)} over`, href: "/finance/budgets" }]
         : []
     }),
-    ...d.debts.map((x) => ({
+    ...openDebts.map((x) => ({
       key: `debt:${x.id}:${x.dueDate}`,
       kind: "debt" as const,
       id: x.id,
       title: x.direction === "i_owe" ? `You owe ${x.person}` : `${x.person} owes you`,
-      meta: `${formatIDR(x.amount)} · ${formatDue(x.dueDate!, null, today)}`,
+      meta: `${formatIDR(x.left)} · ${formatDue(x.dueDate!, null, today)}`,
       href: "/finance/debts",
     })),
   ]
@@ -266,7 +268,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
         .map((o) => ({ key: `${o.eventId}:${o.start.toISOString()}`, title: o.title, meta: o.allDay ? "All day" : formatTime(wallClock(o.start, tz).time), href: `/agenda?date=${date}` })),
       ...openRows.filter((t) => t.dueDate === date).map((t) => ({ key: `task:${t.id}`, title: t.title, meta: t.dueTime ? formatTime(t.dueTime) : "Task", href: "/todo?view=upcoming" })),
       ...due.filter((s) => s.date === date).map((s) => ({ key: `bill:${s.id}`, title: s.name, meta: formatIDR(s.amount), href: "/finance/subscriptions" })),
-      ...d.debts.filter((x) => x.dueDate === date).map((x) => ({ key: `debt:${x.id}`, title: `${x.person} (debt)`, meta: formatIDR(x.amount), href: "/finance/debts" })),
+      ...openDebts.filter((x) => x.dueDate === date).map((x) => ({ key: `debt:${x.id}`, title: `${x.person} (debt)`, meta: formatIDR(x.left), href: "/finance/debts" })),
     ].map((i) => ({ ...i, day }))
   })
 
