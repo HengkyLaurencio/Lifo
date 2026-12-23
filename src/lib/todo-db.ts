@@ -147,12 +147,15 @@ export async function markTaskDone(tx: Tx, userId: string, tz: string, id: strin
       .where(eq(tasks.id, id))
       .returning()
     await syncReminder(tx, t, tz)
-    if (t.recurrenceRule && t.dueDate) {
+    const finished = done ? t.completedAt : before.completedAt
+    if (t.recurrenceRule && t.dueDate && finished) {
+      // from the day it was finished, so Undo finds the same date on a later day too
+      const dueDate = nextDue(t.recurrenceRule, t.dueDate, todayIn(tz, finished))
       const next = and(
         eq(tasks.listId, t.listId),
         eq(tasks.title, t.title),
         eq(tasks.recurrenceRule, t.recurrenceRule),
-        eq(tasks.dueDate, nextDue(t.recurrenceRule, t.dueDate)),
+        eq(tasks.dueDate, dueDate),
         eq(tasks.status, "open"),
         isNull(tasks.deletedAt),
       )
@@ -167,7 +170,7 @@ export async function markTaskDone(tx: Tx, userId: string, tz: string, id: strin
               eventId: t.eventId,
               title: t.title,
               notes: t.notes,
-              dueDate: nextDue(t.recurrenceRule, t.dueDate),
+              dueDate,
               dueTime: t.dueTime,
               priority: t.priority,
               reminderMinutes: t.reminderMinutes,
@@ -179,10 +182,10 @@ export async function markTaskDone(tx: Tx, userId: string, tz: string, id: strin
           if (own.length) await tx.insert(taskLabels).values(own.map((l) => ({ taskId: n.id, labelId: l.labelId })))
           await syncReminder(tx, n, tz)
         }
-      } else if (before.completedAt) {
+      } else {
         const gone = await tx
           .delete(tasks)
-          .where(and(next, gte(tasks.createdAt, before.completedAt)))
+          .where(and(next, gte(tasks.createdAt, finished)))
           .returning({ id: tasks.id })
         if (gone.length)
           await tx
