@@ -161,14 +161,14 @@ export function moveKey(originalStart: Date, shift: number, startsAt: Date, tz: 
   return zonedToUtc(addDays(wallClock(originalStart, tz).date, shift), wallClock(startsAt, tz).time, tz)
 }
 
-type EventSource = { externalSource: string | null; googleLocked: boolean }
-type CalendarSource = { icsUrl: string | null; googleSynced: boolean; googleWritable: boolean }
+type EventSource = { googleLocked: boolean }
+type CalendarSource = { googleSynced: boolean; googleWritable: boolean }
 
-/** AGD-03: an event that can only be changed in Google Calendar: imported by address, in a calendar the user can only view, or with guests. */
-export const isReadOnly = (e: EventSource, c: CalendarSource) => (c.googleSynced ? !c.googleWritable || e.googleLocked : e.externalSource === "ics" && !!c.icsUrl)
+/** AGD-03: an event that can only be changed in Google Calendar: in a calendar the user can only view, or with guests. */
+export const isReadOnly = (e: EventSource, c: CalendarSource) => c.googleSynced && (!c.googleWritable || e.googleLocked)
 
-/** A calendar new events can go in. One imported by address counts: a sync leaves events added here alone. */
-export const canAddTo = (c: Pick<CalendarSource, "googleSynced" | "googleWritable">) => !c.googleSynced || c.googleWritable
+/** A calendar new events can go in. */
+export const canAddTo = (c: CalendarSource) => !c.googleSynced || c.googleWritable
 
 /** Occurrences of one event that overlap [from, to). */
 export function expand(s: Series, exceptions: Exception[], from: Date, to: Date, tz: string): Occurrence[] {

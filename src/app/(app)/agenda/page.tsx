@@ -188,7 +188,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
     tone: c.tone,
     isDefault: c.isDefault,
     isVisible: c.isVisible,
-    source: c.googleSynced ? ("google" as const) : c.icsUrl ? ("ics" as const) : null,
+    source: c.googleSynced ? ("google" as const) : null,
     writable: canAddTo(c),
     syncedAt: c.syncedAt?.toISOString() ?? null,
   }))

@@ -70,12 +70,10 @@ test("an app-icon shortcut opens the Add task form; /share without a share expla
   await expect(page.getByRole("heading", { name: "Nothing shared yet" })).toBeVisible()
 })
 
-test("calendar import accepts only Google's secret iCal address", async ({ page }) => {
+test("Agenda's calendars lead to the Google Calendar settings", async ({ page }) => {
   await page.goto("/agenda")
-  await page.getByRole("button", { name: "Import from Google Calendar" }).click()
-  await page.getByLabel("Secret iCal address").fill("https://example.com/calendar.ics")
-  await page.getByRole("button", { name: "Import", exact: true }).click()
-  await expect(page.getByText("Paste the secret address in iCal format")).toBeVisible()
+  await page.getByRole("link", { name: "Google Calendar settings" }).click()
+  await expect(page).toHaveURL(/\/settings#google$/)
 })
 
 test("Today: the X hides Getting started and Undo brings it back", async ({ page, userId }, info) => {

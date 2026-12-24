@@ -3,7 +3,8 @@ import { eq } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { db, withUser } from "@/db"
 import { calendars, eventExceptions, eventReminders, events, notes, notifications, users } from "@/db/schema"
-import { putBackEvent, removeEvent, type Scope, syncEventReminders } from "./agenda-db"
+import { wallClock } from "./agenda"
+import { occurrencesBetween, putBackEvent, removeEvent, type Scope, syncEventReminders } from "./agenda-db"
 import { readUndo, signUndo } from "./agenda-undo"
 import { addDays, todayIn, zonedToUtc } from "./dates"
 import { purgeUser } from "./jobs"
@@ -68,11 +69,26 @@ describe("undo of a deleted event", () => {
     expect(strip(await state())).toEqual(strip(before))
   })
 
-  it("refuses an event that is synced from Google", async () => {
-    await withUser(u, async (tx) => {
-      await tx.update(calendars).set({ icsUrl: "https://calendar.google.com/calendar/ical/x/basic.ics" }).where(eq(calendars.id, cal))
-      await tx.update(events).set({ externalSource: "ics", externalId: "x" }).where(eq(events.id, id))
-    })
+  it("refuses an event in a Google calendar that is view only", async () => {
+    await withUser(u, (tx) => tx.update(calendars).set({ googleSynced: true }).where(eq(calendars.id, cal)))
     expect(await withUser(u, (tx) => removeEvent(tx, u, id, "all", null, tz, []))).toMatchObject({ error: expect.stringContaining("Google") })
   })
+})
+
+it("a New York series lands on Jakarta's Tuesdays, and ends there (AGD-01)", async () => {
+  const ny = "America/New_York"
+  await withUser(u, async (tx) => {
+    const [c] = await tx.insert(calendars).values({ userId: u, name: "Work" }).returning()
+    const startsAt = zonedToUtc("2027-01-04", "20:00", ny)
+    const [e] = await tx.insert(events).values({ userId: u, calendarId: c.id, title: "Call", startsAt, endsAt: new Date(startsAt.getTime() + 3_600_000), recurrenceRule: "FREQ=WEEKLY;BYDAY=MO", recurrenceUntil: "2027-02-01", timeZone: ny }).returning()
+    await tx.insert(eventExceptions).values({ userId: u, eventId: e.id, originalStart: zonedToUtc("2027-01-18", "20:00", ny), isCancelled: true })
+  })
+  const calls = async () => {
+    const all = await withUser(u, (tx) => occurrencesBetween(tx, zonedToUtc("2027-01-01", "00:00", tz), zonedToUtc("2027-03-01", "00:00", tz), tz))
+    return all.filter((o) => o.title === "Call")
+  }
+  const before = await calls()
+  expect(before.map((o) => wallClock(o.start, tz))).toEqual(["2027-01-05", "2027-01-12", "2027-01-26", "2027-02-02"].map((date) => ({ date, time: "08:00" })))
+  await withUser(u, (tx) => removeEvent(tx, u, before[2].eventId, "following", before[2].originalStart!.toISOString(), tz, []))
+  expect((await calls()).map((o) => wallClock(o.start, tz).date)).toEqual(["2027-01-05", "2027-01-12"])
 })

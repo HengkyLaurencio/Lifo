@@ -19,8 +19,6 @@ export const calendars = pgTable(
     tone: text().$type<"brand" | "peach">().notNull().default("brand"),
     isDefault: boolean().notNull().default(false),
     isVisible: boolean().notNull().default(true),
-    // AG-11: a Google Calendar secret iCal address, imported one-way into this calendar
-    icsUrl: text(),
     // AG-11: a calendar of the connected Google account. It stays set after syncing stops, so picking it again finds its events
     googleId: text(),
     googleSynced: boolean().notNull().default(false),

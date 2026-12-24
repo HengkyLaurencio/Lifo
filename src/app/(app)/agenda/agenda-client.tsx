@@ -1,6 +1,6 @@
 "use client"
 
-import { DownloadIcon, ExternalLinkIcon, ListTodoIcon, MoreHorizontalIcon, NotebookPenIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { ExternalLinkIcon, ListTodoIcon, MoreHorizontalIcon, NotebookPenIcon, PlusIcon, Settings2Icon, Trash2Icon } from "lucide-react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useState } from "react"
@@ -29,7 +29,6 @@ import {
   deleteCalendar,
   deleteEvent,
   eventOverlaps,
-  importIcsCalendar,
   saveCalendar,
   restoreEvent,
   setCalendarVisible,
@@ -78,7 +77,7 @@ export type EventView = {
   /** AG-16: the task this time is planned for */
   task: { id: string; title: string; done: boolean } | null
 }
-export type CalendarOption = { id: string; name: string; tone: "brand" | "peach"; isDefault: boolean; isVisible: boolean; source?: "google" | "ics" | null; writable?: boolean; syncedAt?: string | null }
+export type CalendarOption = { id: string; name: string; tone: "brand" | "peach"; isDefault: boolean; isVisible: boolean; source?: "google" | null; writable?: boolean; syncedAt?: string | null }
 
 // the Segmented look, for multi-select toggles
 const track = "flex flex-wrap gap-1 rounded-[22px] bg-sunken p-1"
@@ -548,7 +547,6 @@ function ScopeDialog({
 export function CalendarList({ calendars }: { calendars: CalendarOption[] }) {
   const [editing, setEditing] = useState<CalendarOption | "new" | null>(null)
   const [deleting, setDeleting] = useState<CalendarOption | null>(null)
-  const [importing, setImporting] = useState(false)
   const [pending, start] = useActionTransition()
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, done?: string, after?: () => void) =>
     start(async () => {
@@ -564,9 +562,9 @@ export function CalendarList({ calendars }: { calendars: CalendarOption[] }) {
           Calendars
         </h2>
         <div className="flex">
-          <Button variant="ghost" size="icon" aria-label="Import from Google Calendar" onClick={() => setImporting(true)}>
-            <DownloadIcon />
-          </Button>
+          <Link href="/settings#google" aria-label="Google Calendar settings" className={buttonVariants({ variant: "ghost", size: "icon" })}>
+            <Settings2Icon />
+          </Link>
           <Button variant="ghost" size="icon" aria-label="New calendar" onClick={() => setEditing("new")}>
             <PlusIcon />
           </Button>
@@ -578,7 +576,7 @@ export function CalendarList({ calendars }: { calendars: CalendarOption[] }) {
             <span aria-hidden="true" className={cn("size-3 flex-none rounded-full", c.tone === "peach" ? "bg-peach-ink" : "bg-brand-ink")} />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-semibold">{c.name}</span>
-              {c.source && <span className="block truncate text-xs text-ink-muted">Google Calendar{c.source === "ics" || !c.writable ? ", view only" : ""} · {c.syncedAt ? `synced ${new Date(c.syncedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : "not synced yet"}</span>}
+              {c.source && <span className="block truncate text-xs text-ink-muted">Google Calendar{!c.writable ? ", view only" : ""} · {c.syncedAt ? `synced ${new Date(c.syncedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : "not synced yet"}</span>}
             </span>
             <Switch
               aria-label={`Show ${c.name}`}
@@ -609,7 +607,6 @@ export function CalendarList({ calendars }: { calendars: CalendarOption[] }) {
         calendar={editing}
         onOpenChange={(o) => !o && setEditing(null)}
       />
-      {importing && <ImportDialog onClose={() => setImporting(false)} />}
       <Dialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <DialogContent>
           <DialogTitle className="text-xl leading-7 font-bold">Delete {deleting?.name}?</DialogTitle>
@@ -629,59 +626,6 @@ export function CalendarList({ calendars }: { calendars: CalendarOption[] }) {
         </DialogContent>
       </Dialog>
     </section>
-  )
-}
-
-/** AG-11: Google Calendar → Settings → the calendar → "Secret address in iCal format". */
-function ImportDialog({ onClose }: { onClose: () => void }) {
-  const [name, setName] = useState("Google Calendar")
-  const [url, setUrl] = useState("")
-  const [error, setError] = useState<string>()
-  const [pending, start] = useActionTransition()
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
-        <DialogTitle className="text-xl leading-7 font-bold">Import from Google Calendar</DialogTitle>
-        <DialogDescription className="text-sm text-ink-muted">
-          To change events from Lifo too, <Link href="/settings#google" className="font-semibold text-ink underline">connect your account in Settings</Link>. To only see them: in Google Calendar on a computer, open Settings → your calendar → Integrate calendar, and copy the <b>secret address in iCal format</b>. Events come into
-          Lifo and update every day; changes in Lifo don&apos;t go back to Google.
-        </DialogDescription>
-        <form
-          className="flex flex-col gap-3"
-          onSubmit={(e) => {
-            e.preventDefault()
-            start(async () => {
-              const r = await importIcsCalendar({ name, url })
-              if (!r.ok) return setError(r.error)
-              toast.success(`${r.count} events imported`)
-              onClose()
-            })
-          }}
-        >
-          <label className="flex flex-col gap-1.5">
-            <span className={fieldLabel}>Name</span>
-            <Input value={name} maxLength={50} onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label className="flex flex-col gap-1.5">
-            <span className={fieldLabel}>Secret iCal address</span>
-            <Input
-              value={url}
-              type="url"
-              autoComplete="off"
-              placeholder="https://calendar.google.com/calendar/ical/…/basic.ics"
-              onChange={(e) => (setUrl(e.target.value), setError(undefined))}
-              aria-invalid={!!error}
-            />
-          </label>
-          <p role="alert" className="min-h-4 text-xs text-negative">
-            {error}
-          </p>
-          <Button type="submit" variant="primary" className="self-end" disabled={pending || !url.trim() || !name.trim()}>
-            {pending ? "Importing…" : "Import"}
-          </Button>
-        </form>
-      </DialogContent>
-    </Dialog>
   )
 }
 

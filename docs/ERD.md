@@ -256,8 +256,7 @@ Revoked from Settings or on Forgot PIN = row deleted.
 | tone | text | check in (brand, peach) | Event dot color |
 | is\_default | boolean | default false; one per user |  |
 | is\_visible | boolean | default true | Shown/hidden on the calendar |
-| ics\_url | text | null | AG-11: Google Calendar secret iCal address; null = not imported |
-| synced\_at | timestamptz | null | Last successful import or sync |
+| synced\_at | timestamptz | null | Last successful sync |
 | google\_id | text | null; UQ (user\_id, google\_id) | The calendar in the connected Google account; kept after syncing stops |
 | google\_synced, google\_writable | boolean | default false | Synced now; may be written to |
 | sync\_token | text | null | Where the next sync continues; null = read everything |
@@ -277,8 +276,8 @@ Revoked from Settings or on Forgot PIN = row deleted.
 | all\_day | boolean | default false | All day: time is ignored |
 | recurrence\_rule | text | null | RRULE; null = once |
 | recurrence\_until | date | null | End of the series, for fast queries |
-| time\_zone | text | null | The zone an imported series repeats in; null = the user's own |
-| external\_source, external\_id | text | null | AG-11: `ics` + the iCal UID, or `google` + the event's id; unique per calendar when set |
+| time\_zone | text | null | The zone a synced series repeats in; null = the user's own |
+| external\_source, external\_id | text | null | AG-11: `google` + the event's id; unique per calendar when set |
 | etag | text | null | Google's version of the event, sent back with a change |
 | google\_link | text | null | The event in Google Calendar |
 | google\_locked | boolean | default false | Can't be changed from Lifo (guests, special kinds) |

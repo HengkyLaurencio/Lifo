@@ -1,11 +1,10 @@
 import "server-only"
-import { and, eq, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm"
+import { and, eq, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm"
 import { type Tx, withUser } from "@/db"
 import { calendars, eventExceptions, eventReminders, events, googleConnections, notifications } from "@/db/schema"
 import { syncEventReminders } from "./agenda-db"
 import { eventsPath, google, GoogleError } from "./google-api"
 import { exceptionOfGoogle, type GoogleEvent, isSkipped, rowOfGoogle } from "./google-map"
-import { icsCalendarId } from "./ics"
 
 const KEEP_PAST_MS = 180 * 86_400_000
 type Calendar = typeof calendars.$inferSelect
@@ -44,13 +43,6 @@ async function saveGoogleEvents(tx: Tx, userId: string, calendarId: string, item
     else rows.set(g.id, r)
   }
 
-  if (full) {
-    // a calendar that was imported by address: its rows carry the iCal UID, and go on under Google's own id
-    const imported = await tx.select({ id: events.id, uid: events.externalId }).from(events).where(and(eq(events.calendarId, calendarId), eq(events.externalSource, "ics")))
-    const byUid = new Map(items.filter((g) => g.iCalUID && rows.has(g.id)).map((g) => [g.iCalUID!, g.id]))
-    for (const o of imported) if (byUid.has(o.uid!)) await tx.update(events).set({ externalSource: "google", externalId: byUid.get(o.uid!)! }).where(eq(events.id, o.id))
-  }
-
   const ids = new Map<string, string>()
   const values = [...rows.values()].map((r) => ({ userId, calendarId, ...r.row }))
   for (let i = 0; i < values.length; i += 200) {
@@ -73,7 +65,7 @@ async function saveGoogleEvents(tx: Tx, userId: string, calendarId: string, item
 
   const live = [...rows.keys(), ...old]
   const missing = full
-    ? and(inArray(events.externalSource, ["google", "ics"]), live.length ? notInArray(events.externalId, live) : undefined)
+    ? and(eq(events.externalSource, "google"), live.length ? notInArray(events.externalId, live) : undefined)
     : gone.size
       ? inArray(events.externalId, [...gone])
       : sql`false`
@@ -159,12 +151,11 @@ export async function googleCalendars(userId: string): Promise<GoogleCalendar[]>
     .sort((a, b) => Number(b.primary) - Number(a.primary) || a.name.localeCompare(b.name))
 }
 
-/** Shows a Google calendar in Agenda. One picked before, or imported by its iCal address, goes on with the same events. */
+/** Shows a Google calendar in Agenda. One picked before goes on with the same events. */
 export async function pickCalendar(userId: string, g: GoogleCalendar) {
   return withUser(userId, async (tx) => {
-    const own = await tx.select().from(calendars).where(or(eq(calendars.googleId, g.id), isNotNull(calendars.icsUrl))).orderBy(calendars.createdAt)
-    const had = own.find((c) => c.googleId === g.id) ?? own.find((c) => !c.googleId && c.icsUrl && icsCalendarId(c.icsUrl) === g.id)
-    const set = { googleId: g.id, googleSynced: true, googleWritable: g.writable, icsUrl: null, syncToken: null }
+    const [had] = await tx.select().from(calendars).where(eq(calendars.googleId, g.id))
+    const set = { googleId: g.id, googleSynced: true, googleWritable: g.writable, syncToken: null }
     if (had) return (await tx.update(calendars).set(set).where(eq(calendars.id, had.id)).returning())[0]
     return (await tx.insert(calendars).values({ userId, name: g.name, tone: "peach", ...set }).returning())[0]
   })

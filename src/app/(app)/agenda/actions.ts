@@ -14,9 +14,7 @@ import { getSettings } from "@/lib/settings"
 import { eventTarget, googleStep, occurrencesBetween, ownCalendar, putBackEvent, removeEvent, type Scope, syncEventReminders, truncateSeries } from "@/lib/agenda-db"
 import { readUndo, signUndo } from "@/lib/agenda-undo"
 import { firstIssue } from "@/lib/result"
-import { isGoogleIcsUrl } from "@/lib/ics"
 import type { EventForm } from "./agenda-client"
-import { syncIcsCalendar } from "@/lib/ics-sync"
 import { syncGoogleCalendar, unpicked } from "@/lib/google-sync"
 import { stopWatching } from "@/lib/google-watch"
 import { changeEvents } from "@/lib/google-write"
@@ -325,44 +323,21 @@ export async function eventOverlaps(
   ].slice(0, 3)
 }
 
-const importInput = z.object({
-  name: z.string().trim().min(1, "Add a name").max(50, "At most 50 characters"),
-  url: z.string().trim().max(1000).refine(isGoogleIcsUrl, "Paste the secret address in iCal format from Google Calendar settings"),
-})
-
-/** AG-11: a new calendar filled from a Google Calendar secret iCal address (one-way, re-synced daily). */
-export async function importIcsCalendar(input: z.input<typeof importInput>): Promise<Result & { count?: number }> {
-  const { userId, tz } = await context()
-  const v = importInput.safeParse(input)
-  if (!v.success) return firstIssue(v.error)
-  const [cal] = await withUser(userId, (tx) =>
-    tx.insert(calendars).values({ userId, name: v.data.name, tone: "peach", icsUrl: v.data.url }).returning({ id: calendars.id }),
-  )
-  const r = await syncIcsCalendar(userId, cal.id, tz)
-  if (!r.ok) {
-    await withUser(userId, (tx) => tx.delete(calendars).where(eq(calendars.id, cal.id)))
-    return { ok: false, error: r.error, field: "url" }
-  }
-  refresh()
-  return { ok: true, count: r.count }
-}
-
 export async function syncCalendarNow(id: string): Promise<Result> {
   const { userId, tz } = await context()
   if (!z.uuid().safeParse(id).success) return { ok: false, error: "Calendar not found" }
-  const cal = await withUser(userId, (tx) => ownCalendar(tx, id))
-  const r = cal?.googleSynced ? await syncGoogleCalendar(userId, id, tz) : await syncIcsCalendar(userId, id, tz)
+  const r = await syncGoogleCalendar(userId, id, tz)
   refresh()
   return r
 }
 
-/** Keeps the imported events as they are, without further updates. */
+/** Keeps the synced events as they are, without further updates. */
 export async function stopCalendarSync(id: string): Promise<Result> {
   const { userId } = await context()
   if (!z.uuid().safeParse(id).success) return { ok: false, error: "Calendar not found" }
   const cal = await withUser(userId, (tx) => ownCalendar(tx, id))
   if (!cal) return { ok: false, error: "Calendar not found" }
-  await withUser(userId, (tx) => tx.update(calendars).set({ icsUrl: null, ...unpicked }).where(eq(calendars.id, id)))
+  await withUser(userId, (tx) => tx.update(calendars).set(unpicked).where(eq(calendars.id, id)))
   if (cal.googleSynced) await stopWatching(userId, cal)
   refresh()
   return { ok: true }

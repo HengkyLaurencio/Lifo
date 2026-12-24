@@ -128,18 +128,9 @@ describe("rules the form can't express (AGD-04)", () => {
 })
 
 describe("synced events (AGD-03)", () => {
-  const url = "https://calendar.google.com/calendar/ical/x/basic.ics"
-  it("are the ones a sync overwrites", () => {
-    const cal = { icsUrl: url, googleSynced: false, googleWritable: false }
-    const e = { externalSource: "ics", googleLocked: false }
-    expect(isReadOnly(e, cal)).toBe(true)
-    expect(isReadOnly({ ...e, externalSource: null }, cal)).toBe(false) // added in Lifo to an imported calendar: a sync leaves it alone
-    expect(isReadOnly(e, { ...cal, icsUrl: null })).toBe(false) // "Stop syncing" keeps the events, now editable
-  })
-
   it("in a connected calendar are the ones Google won't let Lifo change", () => {
-    const cal = { icsUrl: null, googleSynced: true, googleWritable: true }
-    const e = { externalSource: "google", googleLocked: false }
+    const cal = { googleSynced: true, googleWritable: true }
+    const e = { googleLocked: false }
     expect(isReadOnly(e, cal)).toBe(false)
     expect(isReadOnly({ ...e, googleLocked: true }, cal)).toBe(true)
     expect(isReadOnly(e, { ...cal, googleWritable: false })).toBe(true)

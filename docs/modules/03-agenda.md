@@ -22,7 +22,7 @@ Agenda is a personal calendar: classes, meetings and events tied to a specific t
 | AG-08 | Month view | Month grid with up to three event titles per day; phones show the number of events | P1 |
 | AG-09 | Meeting notes | "Write note" button on an event → creates a note linked to the event | P1 |
 | AG-10 | Tasks & bills on the calendar | Show task deadlines and subscription billing dates as markers (not editable here) | P1 |
-| AG-11 | Google Calendar | Connect one Google account in Settings and pick its calendars: their events are read and written both ways. An iCal address can still be imported one way | P1 |
+| AG-11 | Google Calendar | Connect one Google account in Settings and pick its calendars: their events are read and written both ways. | P1 |
 | AG-12 | Smart defaults | A new event starts at the next round hour (or the tapped slot), with duration chips 30m / 1h / 2h; the calendar defaults to the last used | P1 |
 | AG-13 | Conflict warning | Saving an event that overlaps another shows "Overlaps with {title}" (saving is still allowed) | P1 |
 | AG-14 | Event detail | Tapping an event opens a read-only detail (CX-07): time, location/link, calendar, recurrence, reminders, notes and linked items (CX-09), with Write note, Edit and Delete. A tapped task or bill marker opens that item's own detail | P0 |
@@ -39,14 +39,13 @@ Agenda is a personal calendar: classes, meetings and events tied to a specific t
 
 ## Business rules
 
-- Times are stored in UTC (`timestamptz`) and shown in the user's time zone; all-day events are stored as dates. A series imported from another time zone keeps that zone and repeats on its clock.
+- Times are stored in UTC (`timestamptz`) and shown in the user's time zone; all-day events are stored as dates. A series synced from another time zone keeps that zone and repeats on its clock.
 - The end time must be after the start time; the default duration is 1 hour.
 - Recurrence uses RRULE (RFC 5545); occurrences are computed on read, not stored one by one.
 - An event keeps its rule as it was written while its repeat fields stay the same. A rule the form has no fields for (every 2 weeks, 5 times, the first Monday of the month) shows in words and is kept until another repeat is picked.
 - Exceptions (one occurrence changed or cancelled) are stored separately and override the occurrence from the rule.
-- Events imported from an iCal address are read-only in Lifo (the next import would undo a change); reminders, linked notes, prep tasks and links can be added and survive it. After "Stop syncing" they are ordinary events.
 - **Google calendars:** Google is the source and Lifo keeps a copy. A change is written to Google first; if Google refuses it or can't be reached, nothing changes in Lifo and the form says so. If the event changed in Google meanwhile, the change is refused and the new version is fetched.
-- Read-only in Lifo: events with guests, kinds Lifo can't write (birthdays, focus time, …) and calendars shared for viewing only. They link to Google.
+- Read-only in Lifo: events with guests, kinds Lifo can't write (birthdays, focus time, …) and calendars shared for viewing only. They link to Google. Reminders, linked notes, prep tasks and links can still be added and survive every sync.
 - Lifo syncs when Agenda or Today opens, daily, and when Google reports a change (only on a public HTTPS address). Lifo's own reminders are not sent to Google.
 - After disconnecting or stopping a calendar, its events stay in Lifo as ordinary events; nothing is deleted in Google.
 - Deleting an event (one occurrence, the following ones or all) offers a 5-second Undo that also brings back its reminders, changed occurrences, and the notes, tasks and links that pointed at it.

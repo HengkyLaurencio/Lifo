@@ -115,7 +115,7 @@ const ok = { ok: true }
 describe("edits (AI-3)", () => {
   const event = {
     event: { id: ID, title: "Meeting", location: null, description: null, calendarId: "k1", allDay: false, recurrenceRule: null as string | null, recurrenceUntil: null, startsAt: new Date("2026-12-10T03:00:00Z"), endsAt: new Date("2026-12-10T04:00:00Z") },
-    cal: { icsUrl: null as string | null, googleSynced: false, googleWritable: false },
+    cal: { googleSynced: false, googleWritable: false },
   }
   const at3 = { ...event, event: { ...event.event, startsAt: new Date("2026-12-10T08:00:00Z"), endsAt: new Date("2026-12-10T09:00:00Z") } }
   const weekly = { ...event, event: { ...event.event, recurrenceRule: "FREQ=WEEKLY" } }
@@ -146,8 +146,8 @@ describe("edits (AI-3)", () => {
     expect(act.updateEvent).not.toHaveBeenCalled()
   })
 
-  it("refuses imported events, and a repeating event without its occurrence", async () => {
-    rowsTx([{ event: { ...event.event, externalSource: "ics" }, cal: { ...event.cal, icsUrl: "https://calendar.google.com/x.ics" } }])
+  it("refuses events only Google can change, and a repeating event without its occurrence", async () => {
+    rowsTx([{ ...event, cal: { ...event.cal, googleSynced: true } }])
     expect((await propose("update_event", { eventId: ID, title: "X" })).error).toMatch(/Google Calendar/)
     rowsTx([weekly])
     expect((await propose("update_event", { eventId: ID, title: "X" })).error).toMatch(/repeats/)

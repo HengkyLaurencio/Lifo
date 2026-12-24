@@ -142,20 +142,6 @@ describe("reading", () => {
     expect((await withUser(u, (tx) => tx.select().from(notes)))[0].eventId).toBe(a.id)
   })
 
-  it("goes on with a calendar that was imported by its address", async () => {
-    const icsUrl = "https://calendar.google.com/calendar/ical/home%40group/private-1/basic.ics"
-    const id = await withUser(u, async (tx) => {
-      const [c] = await tx.insert(calendars).values({ userId: u, name: "Home", icsUrl }).returning()
-      const [e] = await tx.insert(events).values({ userId: u, calendarId: c.id, title: "Old", startsAt: new Date("2027-03-01T02:00Z"), endsAt: new Date("2027-03-01T03:00Z"), externalSource: "ics", externalId: "dinner@google.com" }).returning()
-      return { c: c.id, e: e.id }
-    })
-    put("dinner")
-    const c = await pickCalendar(u, { id: "home@group", name: "Home", writable: true, primary: false })
-    expect(c.id).toBe(id.c)
-    await syncGoogleCalendar(u, c.id, tz)
-    expect((await all()).filter((e) => e.calendarId === c.id)).toMatchObject([{ id: id.e, title: "dinner", externalId: "dinner", externalSource: "google" }])
-  })
-
   it("lets one of two syncs at once win", async () => {
     put("a")
     const r = await Promise.all([sync(), sync()])

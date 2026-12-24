@@ -2,7 +2,7 @@
 import { RRule } from "rrule"
 import { wallClock } from "./agenda"
 import { addDays, zonedToUtc } from "./dates"
-import { icsRange, icsToUtc, icsUntil, icsZone, parseIcs } from "./ics"
+import { icsToUtc, icsUntil, icsZone, parseRepeat } from "./ics"
 
 export type GoogleTime = { date?: string | null; dateTime?: string | null; timeZone?: string | null }
 export type GoogleEvent = {
@@ -31,8 +31,6 @@ export const isSkipped = (g: GoogleEvent) => SKIPPED.includes(g.eventType ?? "de
 
 export const googleInstant = (t: GoogleTime, tz: string) => (t.dateTime ? new Date(t.dateTime) : zonedToUtc(t.date!, "00:00", tz))
 
-const icsStamp = (w: { date: string; time: string }) => `${w.date.replaceAll("-", "")}T${w.time.replace(":", "")}00`
-
 /** A one-off event or a series; its changed occurrences come as events of their own (googleException). */
 export function rowOfGoogle(g: GoogleEvent, tz: string) {
   if (!g.start || !(g.start.date || g.start.dateTime)) return null
@@ -41,18 +39,15 @@ export function rowOfGoogle(g: GoogleEvent, tz: string) {
   const end = g.end && (g.end.date || g.end.dateTime) ? googleInstant(g.end, tz) : null
   const lines = g.recurrence ?? []
   const rules = lines.filter((l) => l.startsWith("RRULE")).length
-  // the repeat goes through the iCal reader, so an imported and a synced series behave the same
   const zone = g.start.timeZone ?? "UTC"
-  const start = allDay ? `DTSTART;VALUE=DATE:${g.start.date!.replaceAll("-", "")}` : `DTSTART;TZID=${zone}:${icsStamp(wallClock(startsAt, zone))}`
-  const [e] = parseIcs(["BEGIN:VEVENT", "UID:x", start, ...lines, "END:VEVENT"].join("\n"))
-  const { endsAt } = icsRange(e, tz)
+  const e = parseRepeat(allDay ? { date: g.start.date!, time: null, tz: null } : { ...wallClock(startsAt, zone), tz: zone }, lines)
   return {
     row: {
       title: (g.summary?.trim() || "(No title)").slice(0, 500),
       location: g.location?.slice(0, 500) || null,
       description: g.description?.slice(0, 10_000) || null,
       startsAt,
-      endsAt: end && end > startsAt ? end : endsAt,
+      endsAt: end && end > startsAt ? end : allDay ? zonedToUtc(addDays(g.start.date!, 1), "00:00", tz) : new Date(startsAt.getTime() + 3_600_000),
       allDay,
       recurrenceRule: e.rrule || null,
       recurrenceUntil: e.rrule ? icsUntil(e, icsZone(e) ?? tz) : null,

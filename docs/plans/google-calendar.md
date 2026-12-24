@@ -1,8 +1,8 @@
 # Implementation plan: Google Calendar, both ways
 
-Read and write Google Calendar from Agenda (AG-11). Status: built, Dec 24, 2026 (all four phases). Not yet tried against a real Google account.
+Read and write Google Calendar from Agenda (AG-11). Status: built, Dec 24, 2026 (all four phases). The iCal import described below, and the move from it, were removed right after: Google Calendar is the only outside calendar now.
 
-Today AG-11 is a one-way import of a secret iCal address (`src/lib/ics-sync.ts`), refreshed daily or by hand. An iCal address can't be written to, so this needs the Google Calendar API.
+Before this, AG-11 was a one-way import of a secret iCal address (`src/lib/ics-sync.ts`), refreshed daily or by hand. An iCal address can't be written to, so this needs the Google Calendar API.
 
 ## Decisions
 

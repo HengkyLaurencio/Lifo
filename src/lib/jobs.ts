@@ -5,7 +5,6 @@ import { db, type Tx, withUser } from "@/db"
 import {
   aiActions,
   budgets,
-  calendars,
   debts,
   eventReminders,
   events,
@@ -34,7 +33,6 @@ import { disconnectGoogle } from "./google-connect"
 import { syncedCalendars, syncGoogleCalendar } from "./google-sync"
 import { watch } from "./google-watch"
 import { syncAllHabitReminders } from "./habits-db"
-import { syncIcsCalendar } from "./ics-sync"
 import { actionRef, pushActions } from "./notify-action"
 import { reviewWeek } from "./review"
 import { addDueCharges } from "./subscriptions-db"
@@ -251,7 +249,7 @@ async function queueSummary(tx: Tx, userId: string, s: typeof userSettings.$infe
 export async function runBills(now = new Date(), only?: string[]) {
   let charges = 0
   for (const u of await activeUsers(only)) {
-    const imported = await withUser(u.id, async (tx) => {
+    const synced = await withUser(u.id, async (tx) => {
       const s = await settingsOf(tx, u.id)
       const tz = s?.timezone ?? "Asia/Jakarta"
       const today = todayIn(tz, now)
@@ -273,16 +271,12 @@ export async function runBills(now = new Date(), only?: string[]) {
       for (const e of recurring) await syncEventReminders(tx, e.id, tz)
       await syncAllHabitReminders(tx, tz)
       const [google] = await tx.select({ status: googleConnections.status }).from(googleConnections)
-      return { tz, google: google?.status === "active" ? await syncedCalendars(tx) : [], ids: (await tx.select({ id: calendars.id }).from(calendars).where(isNotNull(calendars.icsUrl))).map((c) => c.id) }
+      return { tz, google: google?.status === "active" ? await syncedCalendars(tx) : [] }
     })
-    // AG-11: imported Google calendars, outside the transaction (network); a failing one keeps its old events
-    for (const id of imported.ids) await syncIcsCalendar(u.id, id, imported.tz).catch((e) => {
-        console.error("ics sync", id, e)
-        return logError("job", "calendar sync", e)
-      })
-    for (const c of imported.google)
+    // AG-11: outside the transaction (network); a failing calendar keeps its old events
+    for (const c of synced.google)
       try {
-        await syncGoogleCalendar(u.id, c.id, imported.tz)
+        await syncGoogleCalendar(u.id, c.id, synced.tz)
         await watch(u.id, c)
       } catch (e) {
         await logError("job", "google calendar sync", e)
