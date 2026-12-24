@@ -1,6 +1,6 @@
 "use client"
 
-import { DownloadIcon, ListTodoIcon, MoreHorizontalIcon, NotebookPenIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { DownloadIcon, ExternalLinkIcon, ListTodoIcon, MoreHorizontalIcon, NotebookPenIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useState } from "react"
@@ -8,7 +8,7 @@ import { toast } from "sonner"
 import { useRowSheet } from "@/components/use-open-param"
 import { undoAction, useActionTransition } from "@/components/use-action-transition"
 import { Segmented } from "@/components/segmented"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
@@ -16,11 +16,13 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { Switch } from "@/components/ui/switch"
 import { WeekdayPicker } from "@/components/weekday-picker"
 import { addDays, daysBetween } from "@/lib/dates"
-import { REMINDER_MINUTES, type FormFreq, type Freq, type Weekday } from "@/lib/repeat"
+import { itemHref } from "@/lib/item-href"
+import { DURATIONS, REMINDER_MINUTES, type FormFreq, type Freq, type Weekday } from "@/lib/repeat"
 import { cn } from "@/lib/utils"
 import { DetailView } from "@/components/detail-view"
 import { LinkedItems } from "@/components/linked-items"
 import { createEventNote } from "../notes/actions"
+import { ScheduleCheck } from "../today-client"
 import { createEventTask } from "../todo/actions"
 import {
   createEvent,
@@ -62,6 +64,7 @@ export type EventView = {
   recurring: boolean
   /** From a Google calendar that is still synced: read-only here (AGD-03). */
   synced: boolean
+  googleLink: string | null
   /** The repeat in words, for a rule the form can't express (AGD-04). */
   customRepeat: string | null
   tone: "brand" | "peach"
@@ -72,17 +75,13 @@ export type EventView = {
   form: EventForm
   notes: { id: string; title: string }[]
   noteTitle: string
+  /** AG-16: the task this time is planned for */
+  task: { id: string; title: string; done: boolean } | null
 }
-export type CalendarOption = { id: string; name: string; tone: "brand" | "peach"; isDefault: boolean; isVisible: boolean; imported?: boolean; syncedAt?: string | null }
+export type CalendarOption = { id: string; name: string; tone: "brand" | "peach"; isDefault: boolean; isVisible: boolean; source?: "google" | "ics" | null; writable?: boolean; syncedAt?: string | null }
 
 // the Segmented look, for multi-select toggles
 const track = "flex flex-wrap gap-1 rounded-[22px] bg-sunken p-1"
-const DURATIONS = [
-  [30, "30 min"],
-  [60, "1 hour"],
-  [90, "1.5 hours"],
-  [120, "2 hours"],
-] as const
 const pill =
   "tap relative h-9 flex-1 rounded-full px-2 text-sm font-semibold whitespace-nowrap text-ink-muted transition-colors duration-150 aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-card"
 const FREQ_LABELS: [Freq, string][] = [
@@ -109,22 +108,27 @@ export function EventRow({ ev, calendars }: { ev: EventView; calendars: Calendar
   const dot = ev.tone === "peach" ? "border-peach-ink" : "border-brand-ink"
   return (
     <li className="relative pb-4 last:pb-0 [&:not(:last-child)]:before:absolute [&:not(:last-child)]:before:top-[18px] [&:not(:last-child)]:before:bottom-0.5 [&:not(:last-child)]:before:left-[81px] [&:not(:last-child)]:before:w-0.5 [&:not(:last-child)]:before:rounded-full [&:not(:last-child)]:before:bg-line">
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="grid w-full grid-cols-[64px_12px_1fr] gap-x-3 rounded-sm text-left"
-        aria-label={`${ev.title}, ${ev.time}${ev.isNow ? ", happening now" : ""}`}
-      >
+      <div className="relative grid grid-cols-[64px_12px_1fr] gap-x-3">
         <span className="text-[13px] leading-5 font-semibold text-ink-muted tabular-nums">{ev.time}</span>
-        <span
-          aria-hidden="true"
-          className={cn("mt-1 size-3 rounded-full border-[3px]", dot, ev.isNow && (ev.tone === "peach" ? "bg-peach-ink" : "bg-brand-ink"))}
-        />
-        <span className="min-w-0">
-          <span className="block truncate text-[15px] leading-5 font-semibold">{ev.title}</span>
+        {ev.task ? (
+          <ScheduleCheck id={ev.task.id} title={ev.task.title} done={ev.task.done} />
+        ) : (
+          <span
+            aria-hidden="true"
+            className={cn("mt-1 size-3 rounded-full border-[3px]", dot, ev.isNow && (ev.tone === "peach" ? "bg-peach-ink" : "bg-brand-ink"))}
+          />
+        )}
+        {/* the whole line is the button; a task's checkbox sits above it */}
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="min-w-0 rounded-sm text-left after:absolute after:inset-0"
+          aria-label={`${ev.title}, ${ev.time}${ev.isNow ? ", happening now" : ""}`}
+        >
+          <span className={cn("block truncate text-[15px] leading-5 font-semibold", ev.task?.done && "text-ink-muted line-through")}>{ev.title}</span>
           {ev.meta && <span className="block truncate text-[13px] leading-[18px] text-ink-muted">{ev.meta}</span>}
-        </span>
-      </button>
+        </button>
+      </div>
       <EventSheet key={String(open)} open={open} onOpenChange={setOpen} initial={ev.form} calendars={calendars} event={ev} />
     </li>
   )
@@ -165,6 +169,7 @@ export function EventSheet({
   initial,
   calendars,
   event,
+  taskId,
   onSaved,
 }: {
   open: boolean
@@ -172,19 +177,23 @@ export function EventSheet({
   initial: EventForm
   calendars: CalendarOption[]
   event?: EventView
+  /** AG-16: the new event plans time for this task */
+  taskId?: string
   /** Called after each successful save (usage events). */
   onSaved?: () => void
 }) {
   // CX-05: the calendar used last on this device
+  const lastKey = taskId ? "block-calendar" : "calendar"
   const fresh = () => {
-    const last = lastUsed("calendar")
-    return !event && calendars.some((c) => c.id === last) ? { ...initial, calendarId: last! } : initial
+    const last = lastUsed(lastKey)
+    return !event && calendars.some((c) => c.id === last && c.writable !== false) ? { ...initial, calendarId: last! } : initial
   }
   const [f, setF] = useState(fresh)
   const [error, setError] = useState<string>()
   const [asking, setAsking] = useState<"save" | "delete" | null>(null)
   const [overlaps, setOverlaps] = useState<string[]>([])
   const [pending, start] = useActionTransition()
+  const inGoogle = calendars.find((c) => c.id === event?.form.calendarId)?.source === "google"
   const [mode, setMode] = useState<"view" | "edit">(event ? "view" : "edit") // CX-07
   const set = (patch: Partial<EventForm>) => (setF({ ...f, ...patch }), setError(undefined))
   const dirty = !event && JSON.stringify(f) !== JSON.stringify(fresh())
@@ -222,7 +231,7 @@ export function EventSheet({
       const r = await fn()
       setAsking(null)
       if (!r.ok) return setError(r.error)
-      rememberLast("calendar", f.calendarId)
+      rememberLast(lastKey, f.calendarId)
       draft.clear()
       const { undo } = r
       toast.success(done, undo ? { duration: 5000, action: { label: "Undo", onClick: () => undoAction(() => restoreEvent(undo)) } } : undefined)
@@ -235,7 +244,7 @@ export function EventSheet({
 
   const save = (scope: Scope, another = false) =>
     pending || // held-down Ctrl+Enter would save again
-    run(() => (event ? updateEvent(event.eventId, f, scope, event.originalStart) : createEvent(f)), event ? "Event saved" : "Event added", another)
+    run(() => (event ? updateEvent(event.eventId, f, scope, event.originalStart) : createEvent(f, undefined, taskId)), event ? "Event saved" : taskId ? "Time blocked" : "Event added", another)
   const remove = (scope: Scope) => event && run(() => deleteEvent(event.eventId, scope, event.originalStart), "Event deleted")
 
   return (
@@ -248,7 +257,7 @@ export function EventSheet({
     >
       <SheetContent side="bottom" className={sheetBody}>
         {grabber}
-        <SheetTitle className="text-xl leading-7 font-bold text-ink">{event && mode === "view" ? event.title : event ? "Edit event" : "New event"}</SheetTitle>
+        <SheetTitle className="text-xl leading-7 font-bold text-ink">{event && mode === "view" ? event.title : event ? "Edit event" : taskId ? "Block time" : "New event"}</SheetTitle>
         <SheetDescription className="sr-only">Title, time, repeat and reminders</SheetDescription>
         {event && mode === "view" ? (
           <DetailView
@@ -256,6 +265,14 @@ export function EventSheet({
               ["When", event.time],
               ["Date", event.form.startDate === event.form.endDate ? longDate(event.form.startDate) : `${longDate(event.form.startDate)} → ${longDate(event.form.endDate)}`],
               ["Calendar", calendars.find((c) => c.id === event.form.calendarId)?.name],
+              [
+                "Task",
+                event.task && (
+                  <Link href={itemHref("task", event.task.id)} className="tap relative hover:underline">
+                    {event.task.title}
+                  </Link>
+                ),
+              ],
               ["Where", event.form.location],
               ["Repeats", event.form.freq !== "none" && (event.customRepeat ?? FREQ_LABELS.find(([v]) => v === event.form.freq)?.[1])],
               ["Reminders", !event.synced && event.form.reminders.map((m) => (m === 0 ? "At start" : `${reminderLabel(m)} before`)).join(", ")],
@@ -342,7 +359,8 @@ export function EventSheet({
             <label className="flex flex-col gap-1.5">
               <span className={fieldLabel}>Calendar</span>
               <select className={select} value={f.calendarId} onChange={(e) => set({ calendarId: e.target.value })}>
-                {calendars.map((c) => (
+                {/* an event stays on its own side: Lifo's calendars or that Google calendar */}
+                {calendars.filter((c) => (event ? c.id === event.form.calendarId || (!inGoogle && c.source !== "google") : c.writable !== false)).map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>
@@ -397,7 +415,7 @@ export function EventSheet({
               <Button type="button" variant="ghost" onClick={() => (setF(fresh()), setError(undefined), setMode("view"))} disabled={pending}>
                 Cancel
               </Button>
-            ) : (
+            ) : !taskId && (
               <Button type="button" variant="ghost" onClick={() => save("all", true)} disabled={pending || !f.title.trim()}>
                 Save & add another
               </Button>
@@ -447,6 +465,11 @@ function SyncedEvent({ event }: { event: EventView }) {
   return (
     <>
       <p className={hint}>This event comes from Google Calendar, so you can only change or delete it there. Reminders, notes and links you add here are kept.</p>
+      {event.googleLink && (
+        <a href={event.googleLink} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: "soft" }), "self-start")}>
+          <ExternalLinkIcon /> Open in Google Calendar
+        </a>
+      )}
       <div className="flex flex-col gap-1.5">
         <span className={fieldLabel}>Reminders</span>
         <ReminderPicker
@@ -555,7 +578,7 @@ export function CalendarList({ calendars }: { calendars: CalendarOption[] }) {
             <span aria-hidden="true" className={cn("size-3 flex-none rounded-full", c.tone === "peach" ? "bg-peach-ink" : "bg-brand-ink")} />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-semibold">{c.name}</span>
-              {c.imported && <span className="block truncate text-xs text-ink-muted">Google Calendar · {c.syncedAt ? `synced ${new Date(c.syncedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : "not synced yet"}</span>}
+              {c.source && <span className="block truncate text-xs text-ink-muted">Google Calendar{c.source === "ics" || !c.writable ? ", view only" : ""} · {c.syncedAt ? `synced ${new Date(c.syncedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : "not synced yet"}</span>}
             </span>
             <Switch
               aria-label={`Show ${c.name}`}
@@ -569,7 +592,7 @@ export function CalendarList({ calendars }: { calendars: CalendarOption[] }) {
               </DropdownMenuTrigger>
               <DropdownMenuContent className="w-44">
                 <DropdownMenuItem onClick={() => setEditing(c)}>Edit</DropdownMenuItem>
-                {c.imported && (
+                {c.source && (
                   <>
                     <DropdownMenuItem onClick={() => run(() => syncCalendarNow(c.id), "Calendar synced")}>Sync now</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => run(() => stopCalendarSync(c.id), "Sync stopped; the events stay")}>Stop syncing</DropdownMenuItem>
@@ -590,7 +613,7 @@ export function CalendarList({ calendars }: { calendars: CalendarOption[] }) {
       <Dialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <DialogContent>
           <DialogTitle className="text-xl leading-7 font-bold">Delete {deleting?.name}?</DialogTitle>
-          <DialogDescription className="text-sm text-ink-muted">Every event in this calendar is deleted too. This can&apos;t be undone.</DialogDescription>
+          <DialogDescription className="text-sm text-ink-muted">{deleting?.source === "google" ? "It is removed from Lifo with everything you linked to its events. Google Calendar keeps it." : "Every event in this calendar is deleted too. This can't be undone."}</DialogDescription>
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setDeleting(null)}>
               Cancel
@@ -620,7 +643,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
       <DialogContent>
         <DialogTitle className="text-xl leading-7 font-bold">Import from Google Calendar</DialogTitle>
         <DialogDescription className="text-sm text-ink-muted">
-          In Google Calendar on a computer, open Settings → your calendar → Integrate calendar, and copy the <b>secret address in iCal format</b>. Events come into
+          To change events from Lifo too, <Link href="/settings#google" className="font-semibold text-ink underline">connect your account in Settings</Link>. To only see them: in Google Calendar on a computer, open Settings → your calendar → Integrate calendar, and copy the <b>secret address in iCal format</b>. Events come into
           Lifo and update every day; changes in Lifo don&apos;t go back to Google.
         </DialogDescription>
         <form

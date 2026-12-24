@@ -8,7 +8,7 @@ Source of truth for the schema: `src/db/schema/*.ts` (Drizzle) and the migration
 
 Adjusted to use the standard Better Auth schema and the data isolation supported by Neon + Drizzle.
 
-- **Standard Better Auth tables:** `users`, `sessions`, `accounts` (Google OAuth data), `verifications` (temporary challenges), `passkeys`. Two new tables → 24 tables at the time (38 now, counted in `src/db/schema/`).
+- **Standard Better Auth tables:** `users`, `sessions`, `accounts` (Google OAuth data), `verifications` (temporary challenges), `passkeys`. Two new tables → 24 tables at the time (41 now, counted in `src/db/schema/`).
 - **Finance `accounts` → `wallets`.** The name `accounts` is used by Better Auth. Columns change with it: `transactions.wallet_id`, `transactions.to_wallet_id`, `subscriptions.wallet_id`. The UI still calls them "Accounts".
 - **`users`:** `full_name` → `name`, `avatar_url` → `image`, added `email_verified`; `google_sub` removed (replaced by a unique `accounts(provider_id = 'google', account_id = sub)`); `email` is `text` (Better Auth lowercases it). Added `pin_verified_at` (the PIN must be typed every 7 days) and `pin_reset_requested_at` (Forgot PIN flow).
 - **`sessions`:** standard Better Auth columns (`token`, `expires_at`, `ip_address`, `user_agent`); `token_hash`, `device_label`, `revoked_at` removed (a revoked session's row is deleted; the device label comes from `user_agent`). `last_unlocked_at` → `unlocked_at` + `last_seen_at` + `unlock_challenge`.
@@ -42,6 +42,12 @@ Not yet in `src/db/schema/`; added when each feature is built. Details in "Plann
 - **New columns:** `push_devices.session_id` (deleted with its session; null for devices registered before), `events.time_zone`.
 - **Trigger:** `transactions_relink_charge_on_restore`.
 
+## Added Dec 24, 2026 — Planning
+
+- **New tables:** `google_connections` (Agenda), `habits`, `habit_checks` (Habits).
+- **New columns:** the `google_*`, `sync_token` and `channel_*` columns of `calendars`; `events.etag`, `google_link`, `google_locked`, `task_id`; `tasks.estimate_minutes`; `user_settings.reviewed_week`.
+- **`notifications.type`** also takes `habit`.
+
 ## Summary and conventions
 
 | Group | Tables | Count |
@@ -49,10 +55,11 @@ Not yet in `src/db/schema/`; added when each feature is built. Details in "Plann
 | Account & Settings | `users`, `sessions`, `accounts`, `verifications`, `passkeys`, `user_settings`, `push_devices`, `notifications`, `extension_tokens`, `error_log` | 10 |
 | Shared | `labels` | 1 |
 | Todo | `task_lists`, `tasks`, `task_labels` | 3 |
-| Agenda | `calendars`, `events`, `event_exceptions`, `event_reminders` | 4 |
+| Agenda | `calendars`, `events`, `event_exceptions`, `event_reminders`, `google_connections` | 5 |
 | Finance | `wallets`, `categories`, `transactions`, `budgets` | 4 |
 | Subscriptions | `subscriptions`, `subscription_charges` | 2 |
 | Notes | `notes`, `note_labels` | 2 |
+| Habits | `habits`, `habit_checks` | 2 |
 
 **Conventions**
 
@@ -226,6 +233,7 @@ Revoked from Settings or on Forgot PIN = row deleted.
 | status | text | check in (open, done), default open | Overdue is computed, not stored |
 | completed\_at | timestamptz | null | Set when done |
 | reminder\_minutes | integer | null | Minutes before the deadline |
+| estimate\_minutes | integer | null; 5–1440 | TD-23 duration |
 | recurrence\_rule | text | null | RRULE, e.g. FREQ=WEEKLY;BYDAY=MO |
 | position | integer | not null | Manual order within the list |
 | deleted\_at | timestamptz | null | Trash |
@@ -249,7 +257,11 @@ Revoked from Settings or on Forgot PIN = row deleted.
 | is\_default | boolean | default false; one per user |  |
 | is\_visible | boolean | default true | Shown/hidden on the calendar |
 | ics\_url | text | null | AG-11: Google Calendar secret iCal address; null = not imported |
-| synced\_at | timestamptz | null | Last successful import |
+| synced\_at | timestamptz | null | Last successful import or sync |
+| google\_id | text | null; UQ (user\_id, google\_id) | The calendar in the connected Google account; kept after syncing stops |
+| google\_synced, google\_writable | boolean | default false | Synced now; may be written to |
+| sync\_token | text | null | Where the next sync continues; null = read everything |
+| channel\_id, channel\_resource\_id, channel\_expires\_at | text, timestamptz | null | The channel on which Google reports changes |
 
 **events** — one row per event or per recurring series.
 
@@ -266,7 +278,11 @@ Revoked from Settings or on Forgot PIN = row deleted.
 | recurrence\_rule | text | null | RRULE; null = once |
 | recurrence\_until | date | null | End of the series, for fast queries |
 | time\_zone | text | null | The zone an imported series repeats in; null = the user's own |
-| external\_source, external\_id | text | null | AG-11 import: `ics` + the iCal UID; unique per calendar when set |
+| external\_source, external\_id | text | null | AG-11: `ics` + the iCal UID, or `google` + the event's id; unique per calendar when set |
+| etag | text | null | Google's version of the event, sent back with a change |
+| google\_link | text | null | The event in Google Calendar |
+| google\_locked | boolean | default false | Can't be changed from Lifo (guests, special kinds) |
+| task\_id | uuid | FK tasks, on delete set null | AG-16: time reserved for this task |
 
 **event\_exceptions** — one occurrence of a series that was changed or cancelled.
 
@@ -284,6 +300,16 @@ Revoked from Settings or on Forgot PIN = row deleted.
 | --- | --- | --- | --- |
 | event\_id | uuid | FK events, on delete cascade |  |
 | minutes\_before | integer | 0–10080; UQ (event\_id, minutes\_before) | 0, 5, 15, 30, 60, 1440 |
+
+**google\_connections** — one row per user, the connected account (AG-11).
+
+| Column | Type | Constraint | Notes |
+| --- | --- | --- | --- |
+| user\_id | uuid | PK, FK users |  |
+| email | text | not null | Shown in Settings |
+| refresh\_token, access\_token (each with its iv) | text | encrypted, AES-256-GCM | Never sent to the browser, not in the export |
+| access\_expires\_at | timestamptz | null |  |
+| status | text | check in (active, reconnect) | reconnect: Google no longer accepts the token |
 
 ### Finance
 
@@ -391,6 +417,27 @@ The balance is not stored; it is computed = `opening_balance` + Σ income − Σ
 | --- | --- | --- | --- |
 | note\_id | uuid | PK, FK notes, on delete cascade |  |
 | label\_id | uuid | PK, FK labels, on delete cascade |  |
+
+### Habits
+
+**habits**
+
+| Column | Type | Constraint | Notes |
+| --- | --- | --- | --- |
+| name | text | 1–80 characters |  |
+| tone | text | check in (brand, peach) |  |
+| days | text[] | 1–7 of SU…SA | Days it is planned |
+| starts\_on | date | not null | Earlier days are blank |
+| reminder\_time | time | null |  |
+| position | integer | not null |  |
+| archived\_at | timestamptz | null |  |
+
+**habit\_checks** — one row per day done; no row = not done.
+
+| Column | Type | Constraint | Notes |
+| --- | --- | --- | --- |
+| habit\_id, day | uuid, date | PK; FK habits, on delete cascade | The day in the user's time zone |
+| user\_id | uuid | FK users |  |
 
 ## Indexes, integrity and implementation notes
 

@@ -9,6 +9,7 @@ import {
   debts,
   eventReminders,
   events,
+  googleConnections,
   links,
   notes,
   notifications,
@@ -23,13 +24,19 @@ import {
   userSettings,
 } from "@/db/schema"
 import { LINK_KINDS, type LinkKind } from "@/db/schema/links"
+import { weekOf } from "./agenda"
 import { syncEventReminders } from "./agenda-db"
 import { addDays, daysBetween, formatDue, timeIn, todayIn, zonedToUtc } from "./dates"
 import { formatIDR, nextDayOfMonth } from "./finance"
 import { debtPaid, walletsWithBalance } from "./finance-db"
 import { logError, purgeErrors } from "./error-log"
+import { disconnectGoogle } from "./google-connect"
+import { syncedCalendars, syncGoogleCalendar } from "./google-sync"
+import { watch } from "./google-watch"
+import { syncAllHabitReminders } from "./habits-db"
 import { syncIcsCalendar } from "./ics-sync"
 import { actionRef, pushActions } from "./notify-action"
+import { reviewWeek } from "./review"
 import { addDueCharges } from "./subscriptions-db"
 import { recordUsage } from "./usage"
 import { heldUntil, inQuietHours, notificationHref, quietEndsAt, reminderAt, stripMoney, summaryText } from "./notify"
@@ -226,6 +233,13 @@ async function queueSummary(tx: Tx, userId: string, s: typeof userSettings.$infe
     .from(transactions)
     .where(and(eq(transactions.type, "expense"), eq(transactions.occurredOn, today), isNull(transactions.deletedAt)))
   const body = summaryText(open.n, spent.n)
+  // TY-19: on the last day of the week it asks for the review, also when there is nothing else to say
+  const week = reviewWeek(today, s.weekStart)
+  if (week === weekOf(today, s.weekStart) && week !== s.reviewedWeek)
+    return void (await tx
+      .insert(notifications)
+      .values({ userId, type: "summary", sourceType: "review", sourceId: userId, title: "Time to review your week", body: body ?? "Look back at it and plan the next one", scheduledFor: at })
+      .onConflictDoNothing())
   if (body)
     await tx
       .insert(notifications)
@@ -257,13 +271,22 @@ export async function runBills(now = new Date(), only?: string[]) {
         .innerJoin(eventReminders, eq(eventReminders.eventId, events.id))
         .where(isNotNull(events.recurrenceRule))
       for (const e of recurring) await syncEventReminders(tx, e.id, tz)
-      return { tz, ids: (await tx.select({ id: calendars.id }).from(calendars).where(isNotNull(calendars.icsUrl))).map((c) => c.id) }
+      await syncAllHabitReminders(tx, tz)
+      const [google] = await tx.select({ status: googleConnections.status }).from(googleConnections)
+      return { tz, google: google?.status === "active" ? await syncedCalendars(tx) : [], ids: (await tx.select({ id: calendars.id }).from(calendars).where(isNotNull(calendars.icsUrl))).map((c) => c.id) }
     })
     // AG-11: imported Google calendars, outside the transaction (network); a failing one keeps its old events
     for (const id of imported.ids) await syncIcsCalendar(u.id, id, imported.tz).catch((e) => {
         console.error("ics sync", id, e)
         return logError("job", "calendar sync", e)
       })
+    for (const c of imported.google)
+      try {
+        await syncGoogleCalendar(u.id, c.id, imported.tz)
+        await watch(u.id, c)
+      } catch (e) {
+        await logError("job", "google calendar sync", e)
+      }
   }
   return { charges }
 }
@@ -364,6 +387,7 @@ export async function runPurge(now = new Date(), only?: string[]) {
 
 /** Permanently delete one user. Rows that RESTRICT wallets/categories go first, then the cascade does the rest. */
 export async function purgeUser(userId: string) {
+  await disconnectGoogle(userId)
   await withUser(userId, async (tx) => {
     await tx.delete(transactions).where(sql`true`)
     await tx.delete(subscriptions).where(sql`true`)

@@ -10,6 +10,7 @@ export const PUSH_TYPES = [
   ["subscription", "Bills & subscriptions", "Bills before they are charged, regular income and transfers"],
   ["credit_card", "Credit cards", "Before a card payment is due"],
   ["debt", "Debts", "When money you owe or are owed is due"],
+  ["habit", "Habits", "At the time you set for a habit"],
   ["budget", "Budget", "When a category reaches 80% and 100%"],
   ["summary", "Evening summary", "Unfinished tasks and today's spending"],
 ] as const
@@ -67,6 +68,8 @@ const ITEM: Record<string, LinkKind> = { tasks: "task", events: "event", subscri
 export function notificationHref(n: { sourceType: string | null; sourceId: string | null; scheduledFor: Date }) {
   if (n.sourceType === "budgets") return "/finance/budgets"
   if (n.sourceType === "summary") return "/todo"
+  if (n.sourceType === "review") return "/review"
+  if (n.sourceType === "habits") return "/habits"
   const kind = n.sourceType && ITEM[n.sourceType]
   return kind && n.sourceId ? itemHref(kind, n.sourceId, kind === "event" ? n.scheduledFor : undefined) : "/"
 }

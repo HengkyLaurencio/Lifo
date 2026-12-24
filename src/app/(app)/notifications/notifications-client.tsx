@@ -1,6 +1,6 @@
 "use client"
 
-import { BellIcon, CalendarDaysIcon, HandCoinsIcon, LandmarkIcon, ListChecksIcon, MoonIcon, PiggyBankIcon, RepeatIcon } from "lucide-react"
+import { BellIcon, CalendarDaysIcon, CircleCheckBigIcon, HandCoinsIcon, LandmarkIcon, ListChecksIcon, MoonIcon, PiggyBankIcon, RepeatIcon } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useActionTransition } from "@/components/use-action-transition"
 import { Button } from "@/components/ui/button"
@@ -14,6 +14,7 @@ const ICONS: Record<string, typeof BellIcon> = {
   credit_card: LandmarkIcon,
   debt: HandCoinsIcon,
   budget: PiggyBankIcon,
+  habit: CircleCheckBigIcon,
   summary: MoonIcon,
 }
 /** Money types share Finance's tone, as bills already do. */

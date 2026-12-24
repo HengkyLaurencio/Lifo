@@ -1,8 +1,28 @@
 import "server-only"
-import { and, eq, notInArray, sql, type SQL, type SQLWrapper } from "drizzle-orm"
+import { and, eq, gte, isNull, lt, notInArray, sql, type SQL, type SQLWrapper } from "drizzle-orm"
 import type { AnyPgColumn } from "drizzle-orm/pg-core"
 import type { Tx } from "@/db"
-import { events, pushDevices, type SampleData, subscriptions, tasks, wallets } from "@/db/schema"
+import { events, pushDevices, type SampleData, subscriptions, tasks, transactions, wallets } from "@/db/schema"
+import { addDays, zonedToUtc } from "./dates"
+
+/** TY-12/19: tasks finished and money spent in the week from `week`, and in the one before; both weeks in one query each. */
+export async function weekNumbers(tx: Tx, week: string, tz: string) {
+  const [prev, next] = [addDays(week, -7), addDays(week, 7)]
+  const start = zonedToUtc(week, "00:00", tz)
+  const [t] = await tx
+    .select({
+      done: sql<number>`count(*) filter (where ${gte(tasks.completedAt, start)})`.mapWith(Number),
+      donePrev: sql<number>`count(*) filter (where ${lt(tasks.completedAt, start)})`.mapWith(Number),
+    })
+    .from(tasks)
+    .where(and(isNull(tasks.deletedAt), isNull(tasks.parentTaskId), gte(tasks.completedAt, zonedToUtc(prev, "00:00", tz)), lt(tasks.completedAt, zonedToUtc(next, "00:00", tz))))
+  const spentIf = (when: SQL) => sql<number>`coalesce(sum(${transactions.amount}) filter (where ${when}), 0)`.mapWith(Number)
+  const [s] = await tx
+    .select({ spent: spentIf(gte(transactions.occurredOn, week)), spentPrev: spentIf(lt(transactions.occurredOn, week)) })
+    .from(transactions)
+    .where(and(isNull(transactions.deletedAt), eq(transactions.type, "expense"), gte(transactions.occurredOn, prev), lt(transactions.occurredOn, next)))
+  return { ...t, ...s }
+}
 
 const notSample = (col: AnyPgColumn, ids: string[] | undefined): SQL | undefined => (ids?.length ? notInArray(col, ids) : undefined)
 

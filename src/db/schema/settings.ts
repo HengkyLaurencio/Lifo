@@ -31,7 +31,7 @@ export const usageEvents = pgTable(
   ],
 )
 
-export const NOTIFY_TYPES = ["task", "event", "subscription", "budget", "summary", "credit_card", "debt"] as const
+export const NOTIFY_TYPES = ["task", "event", "subscription", "budget", "summary", "credit_card", "debt", "habit"] as const
 export type NotifyType = (typeof NOTIFY_TYPES)[number]
 
 export const userSettings = pgTable(
@@ -52,7 +52,7 @@ export const userSettings = pgTable(
     notifyPrefs: jsonb()
       .$type<Record<NotifyType, boolean>>()
       .notNull()
-      .default({ task: true, event: true, subscription: true, budget: true, summary: true, credit_card: true, debt: true }),
+      .default({ task: true, event: true, subscription: true, budget: true, summary: true, credit_card: true, debt: true, habit: true }),
     hideBalance: boolean().notNull().default(false),
     // AI-11: the Assistant stays off until the user accepts what is sent to Google
     aiEnabled: boolean().notNull().default(false),
@@ -63,6 +63,8 @@ export const userSettings = pgTable(
     // TY-10: card order per column and hidden cards; null = default layout
     todayLayout: jsonb().$type<TodayLayout>(),
     usageEventsEnabled: boolean().notNull().default(true),
+    // TY-19: first day of the last week that was reviewed
+    reviewedWeek: date(),
     // TY-15: ids of the sample rows, so one tap removes exactly them; null = none
     sampleData: jsonb().$type<SampleData>(),
     ...timestamps,
@@ -132,7 +134,7 @@ export const notifications = pgTable(
     ...timestamps,
   },
   (t) => [
-    check("notifications_type_ck", sql`${t.type} in ('task', 'event', 'subscription', 'budget', 'summary', 'credit_card', 'debt')`),
+    check("notifications_type_ck", sql`${t.type} in ('task', 'event', 'subscription', 'budget', 'summary', 'credit_card', 'debt', 'habit')`),
     // one notification per source per scheduled time
     uniqueIndex("notifications_source_uq").on(t.userId, t.sourceType, t.sourceId, t.scheduledFor),
     index("notifications_pending_idx").on(t.scheduledFor).where(sql`${t.sentAt} is null`),

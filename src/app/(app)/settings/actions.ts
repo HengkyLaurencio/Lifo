@@ -4,7 +4,7 @@ import { and, eq, ne } from "drizzle-orm"
 import { refresh } from "@/lib/refresh"
 import { z } from "zod"
 import { withUser, db } from "@/db"
-import { extensionTokens, labels, passkeys, sessions, userSettings, users } from "@/db/schema"
+import { calendars, extensionTokens, labels, passkeys, sessions, userSettings, users } from "@/db/schema"
 import { createCode } from "@/lib/newtab-db"
 import { checkPin, type PinResult } from "@/lib/pin-check"
 import { THEMES } from "@/lib/mood"
@@ -46,7 +46,11 @@ export async function saveRegional(timezone: string, weekStart: number): Promise
   await withUser(userId, async (tx) => {
     const [old] = await tx.select({ timezone: userSettings.timezone }).from(userSettings).where(eq(userSettings.userId, userId))
     await tx.update(userSettings).set(v.data).where(eq(userSettings.userId, userId))
-    if (old?.timezone !== v.data.timezone) await rescheduleReminders(tx, v.data.timezone)
+    if (old?.timezone !== v.data.timezone) {
+      await rescheduleReminders(tx, v.data.timezone)
+      // all-day events are stored as local midnights: the next sync reads the Google calendars again in the new zone
+      await tx.update(calendars).set({ syncToken: null, syncedAt: null }).where(eq(calendars.googleSynced, true))
+    }
   })
   refresh()
   return { ok: true }

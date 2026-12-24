@@ -1,23 +1,25 @@
-import { and, asc, desc, eq, exists, inArray, isNull, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, exists, gte, inArray, isNull, lte, notExists, or, sql } from "drizzle-orm"
 import { CalendarDaysIcon, CheckSquareIcon, ChevronLeftIcon, ChevronRightIcon, RepeatIcon } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { redirect } from "next/navigation"
 import { z } from "zod"
 import { EmptyState } from "@/components/empty-state"
+import { GoogleSync } from "@/components/google-sync"
 import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { buttonVariants } from "@/components/ui/button"
 import { withUser } from "@/db"
-import { calendars, eventReminders, notes, subscriptionCharges, subscriptions, tasks } from "@/db/schema"
-import { daysOf, formatDuration, isSynced, newEventForm, parseEventRule, ruleText, wallClock, weekOf } from "@/lib/agenda"
-import { eventDay, occurrencesBetween } from "@/lib/agenda-db"
-import { addDays, formatTime, todayIn, zonedToUtc } from "@/lib/dates"
+import { calendars, eventReminders, events, googleConnections, notes, subscriptionCharges, subscriptions, taskLists, tasks } from "@/db/schema"
+import { canAddTo, daysOf, isReadOnly, newEventForm, parseEventRule, ruleText, wallClock, weekOf } from "@/lib/agenda"
+import { eventDay, occurrencesBetween, tasksOf } from "@/lib/agenda-db"
+import { addDays, formatDue, formatDuration, formatTime, todayIn, zonedToUtc } from "@/lib/dates"
 import { formatIDR } from "@/lib/finance"
 import { BODY_START, displayTitle } from "@/lib/notes"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { cn } from "@/lib/utils"
 import { CalendarList, EventRow, NewEventButton, type EventForm, type EventView } from "./agenda-client"
+import { DayPlan } from "./day-grid"
 import { SlidingPill } from "@/components/sliding-pill"
 
 // Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
@@ -46,6 +48,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
   }
   const date = isDate(sp.date) ? sp.date : today
   const month = sp.view === "month" // AG-08
+  const hours = sp.view === "day" // AG-17
   const monthStart = date.slice(0, 8) + "01"
   const monthEnd = addDays(addDays(monthStart, 32).slice(0, 8) + "01", -1)
   const week = weekOf(date, weekStart)
@@ -54,12 +57,13 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
   const from = zonedToUtc(gridStart, "00:00", tz)
   const to = zonedToUtc(gridEnd, "00:00", tz)
 
-  const { cals, occurrences, reminders, linkedNotes, dueTasks, bills } = await withUser(userId, async (tx) => {
+  const { cals, connection, occurrences, reminders, linkedNotes, planned, toPlan, dueTasks, bills } = await withUser(userId, async (tx) => {
     const cals = await tx.select().from(calendars).orderBy(desc(calendars.isDefault), asc(calendars.createdAt))
     const occurrences = await occurrencesBetween(tx, from, to, tz)
     const ids = [...new Set(occurrences.map((o) => o.eventId))]
     return {
       cals,
+      connection: (await tx.select({ status: googleConnections.status }).from(googleConnections))[0],
       occurrences,
       reminders: ids.length ? await tx.select().from(eventReminders).where(inArray(eventReminders.eventId, ids)) : [],
       // AG-09 / NT-09: notes written from an event
@@ -70,15 +74,35 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
             .where(and(inArray(notes.eventId, ids), isNull(notes.deletedAt)))
             .orderBy(desc(notes.updatedAt))
         : [],
+      planned: await tasksOf(tx, occurrences),
+      // AG-17: open tasks due by this day or undated, without time still ahead of them
+      toPlan: hours
+        ? await tx
+            .select({ id: tasks.id, title: tasks.title, dueDate: tasks.dueDate, dueTime: tasks.dueTime, minutes: tasks.estimateMinutes })
+            .from(tasks)
+            .innerJoin(taskLists, eq(taskLists.id, tasks.listId))
+            .where(
+              and(
+                eq(tasks.status, "open"),
+                isNull(tasks.deletedAt),
+                isNull(tasks.parentTaskId),
+                isNull(taskLists.archivedAt),
+                or(lte(tasks.dueDate, date), isNull(tasks.dueDate)),
+                notExists(tx.select({ id: events.id }).from(events).where(and(eq(events.taskId, tasks.id), gte(events.endsAt, now)))),
+              ),
+            )
+            .orderBy(sql`${tasks.dueDate} asc nulls last`, sql`${tasks.dueTime} asc nulls last`, desc(tasks.priority), asc(tasks.position))
+            .limit(50)
+        : [],
       // AG-10: task deadlines and billing dates, shown as markers (edited in their own module)
-      dueTasks: month
+      dueTasks: month || hours
         ? []
         : await tx
             .select({ id: tasks.id, title: tasks.title, dueTime: tasks.dueTime })
             .from(tasks)
             .where(and(eq(tasks.dueDate, date), eq(tasks.status, "open"), isNull(tasks.deletedAt), isNull(tasks.parentTaskId)))
             .orderBy(asc(tasks.dueTime)),
-      bills: month
+      bills: month || hours
         ? []
         : await tx
             .select({ id: subscriptions.id, name: subscriptions.name, amount: subscriptions.amount })
@@ -135,7 +159,9 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
         eventId: o.eventId,
         originalStart: o.originalStart?.toISOString() ?? null,
         recurring: !!o.event.recurrenceRule,
-        synced: isSynced(o.event.externalSource, cals.find((c) => c.id === o.event.calendarId)?.icsUrl ?? null),
+        synced: isReadOnly(o.event, cals.find((c) => c.id === o.event.calendarId)!),
+        googleLink: o.event.googleLink,
+        task: planned.get(o.event.taskId ?? "") ?? null,
         customRepeat: rule.freq === "custom" ? ruleText(o.event.recurrenceRule!) + (o.event.timeZone && o.event.timeZone !== tz ? `, ${o.event.timeZone.replaceAll("_", " ")} time` : "") : null,
         tone: o.tone,
         title: o.title,
@@ -155,14 +181,15 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
       }
     })
 
-  const defaults = newEventForm(cals.find((c) => c.isDefault)?.id ?? cals[0]?.id ?? "", date, today, now, tz)
+  const defaults = newEventForm(cals.find((c) => c.isDefault)?.id ?? cals.find(canAddTo)?.id ?? "", date, today, now, tz)
   const calendarOptions = cals.map((c) => ({
     id: c.id,
     name: c.name,
     tone: c.tone,
     isDefault: c.isDefault,
     isVisible: c.isVisible,
-    imported: !!c.icsUrl,
+    source: c.googleSynced ? ("google" as const) : c.icsUrl ? ("ics" as const) : null,
+    writable: canAddTo(c),
     syncedAt: c.syncedAt?.toISOString() ?? null,
   }))
   const nav = buttonVariants({ variant: "ghost", size: "icon" })
@@ -176,6 +203,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
             <SlidingPill className="rounded-full bg-surface shadow-card" />
             {(
               [
+                ["day", "Day", `/agenda?view=day&date=${date}`],
                 ["week", "Week", `/agenda?date=${date}`],
                 ["month", "Month", `/agenda?view=month&date=${date}`],
               ] as const
@@ -184,7 +212,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
                 key={v}
                 href={href}
                 data-tab
-                aria-current={(v === "month") === month ? "page" : undefined}
+                aria-current={v === (month ? "month" : hours ? "day" : "week") ? "page" : undefined}
                 className="tap relative flex h-9 items-center rounded-full px-4 text-sm font-semibold text-ink-muted transition-colors duration-300 aria-[current=page]:text-ink"
               >
                 {label}
@@ -193,6 +221,12 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
           </nav>
         </div>
       </PageHeader>
+      {connection?.status === "active" && <GoogleSync />}
+      {connection?.status === "reconnect" && (
+        <p className="mb-4 rounded-lg bg-surface p-4 text-sm shadow-card">
+          Google Calendar stopped syncing. <Link href="/settings#google" className="font-semibold underline">Connect it again</Link>
+        </p>
+      )}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_280px] lg:items-start">
         {month ? (
           <MonthGrid
@@ -208,17 +242,17 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
             nav={nav}
           />
         ) : (
-        <section aria-label="Week" className="flex min-w-0 flex-col gap-4 rounded-lg bg-surface p-5 shadow-card">
+        <section aria-label={hours ? "Day" : "Week"} className="flex min-w-0 flex-col gap-4 rounded-lg bg-surface p-5 shadow-card">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1">
-              <Link href={`/agenda?date=${addDays(date, -7)}`} className={nav} aria-label="Previous week">
+              <Link href={hours ? `/agenda?view=day&date=${addDays(date, -1)}` : `/agenda?date=${addDays(date, -7)}`} className={nav} aria-label={hours ? "Previous day" : "Previous week"}>
                 <ChevronLeftIcon />
               </Link>
-              <Link href={`/agenda?date=${addDays(date, 7)}`} className={nav} aria-label="Next week">
+              <Link href={hours ? `/agenda?view=day&date=${addDays(date, 1)}` : `/agenda?date=${addDays(date, 7)}`} className={nav} aria-label={hours ? "Next day" : "Next week"}>
                 <ChevronRightIcon />
               </Link>
               {date !== today && (
-                <Link href="/agenda" className={buttonVariants({ size: "sm" })}>
+                <Link href={hours ? "/agenda?view=day" : "/agenda"} className={buttonVariants({ size: "sm" })}>
                   Today
                 </Link>
               )}
@@ -229,7 +263,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
             {Array.from({ length: 7 }, (_, i) => addDays(week, i)).map((d) => (
               <Link
                 key={d}
-                href={`/agenda?date=${d}`}
+                href={hours ? `/agenda?view=day&date=${d}` : `/agenda?date=${d}`}
                 aria-current={d === date ? "date" : undefined}
                 aria-label={`${fmt(d, { weekday: "long", month: "long", day: "numeric" })}${busy.has(d) ? ", has events" : ""}`}
                 className="flex flex-col items-center gap-0.5 rounded-md py-2 text-xs leading-4 font-semibold text-ink-muted transition-colors duration-150 hover:bg-sunken aria-[current=date]:bg-orange aria-[current=date]:text-on-orange"
@@ -246,7 +280,16 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
           <h2 className="text-base leading-6 font-bold">
             {date === today ? "Today" : fmt(date, { weekday: "long" })}, {fmt(date, { month: "short", day: "numeric" })}
           </h2>
-          {items.length === 0 ? (
+          {hours ? (
+            <DayPlan
+              date={date}
+              now={date === today ? now.getTime() / 60_000 - dayStart.getTime() / 60_000 : null}
+              events={items}
+              tasks={toPlan.map((t) => ({ id: t.id, title: t.title, minutes: t.minutes, meta: t.dueDate ? formatDue(t.dueDate, t.dueTime, today) : "" }))}
+              calendars={calendarOptions}
+              initial={defaults}
+            />
+          ) : items.length === 0 ? (
             <EmptyState icon={CalendarDaysIcon} title="No events this day" text="Add a class, meeting or plan with the button above." />
           ) : (
             <ul className="flex flex-col" aria-label="Events">

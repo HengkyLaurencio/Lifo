@@ -2,8 +2,9 @@ import "server-only"
 import { and, asc, eq, gte, inArray, isNull, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Tx } from "@/db"
-import { labels, notifications, taskLabels, taskLists, tasks } from "@/db/schema"
-import { addDays, formatDue, todayIn, zonedToUtc } from "./dates"
+import { events, labels, notifications, taskLabels, taskLists, tasks } from "@/db/schema"
+import { wallClock } from "./agenda"
+import { addDays, formatDue, formatTime, todayIn, zonedToUtc } from "./dates"
 import { labelIds } from "./labels-db"
 import { parseQuickAdd } from "./quick-add"
 import { buildTaskRule, copySubtasks, nextDue } from "./todo"
@@ -33,6 +34,28 @@ export async function withTaskDetails<T extends { id: string }>(tx: Tx, rows: T[
     ...r,
     labels: tags.filter((l) => l.taskId === r.id).map((l) => l.name),
     subtasks: subs.filter((t) => t.parentId === r.id).map((t) => ({ id: t.id, title: t.title, done: t.status === "done" })),
+  }))
+}
+
+/** AG-16: the time still ahead that is planned for each task on screen. */
+export async function withBlocks<T extends { id: string }>(tx: Tx, rows: T[], tz: string) {
+  const blocks = rows.length
+    ? await tx
+        .select({ id: events.id, taskId: events.taskId, startsAt: events.startsAt, endsAt: events.endsAt, allDay: events.allDay })
+        .from(events)
+        .where(and(inArray(events.taskId, rows.map((r) => r.id)), gte(events.endsAt, new Date())))
+        .orderBy(asc(events.startsAt))
+    : []
+  const today = todayIn(tz)
+  return rows.map((r) => ({
+    ...r,
+    blocks: blocks
+      .filter((b) => b.taskId === r.id)
+      .map((b) => {
+        const s = wallClock(b.startsAt, tz)
+        const day = formatDue(s.date, null, today)
+        return { id: b.id, label: b.allDay ? day : `${day}, ${formatTime(s.time)} – ${formatTime(wallClock(b.endsAt, tz).time)}` }
+      }),
   }))
 }
 
@@ -181,6 +204,7 @@ export async function markTaskDone(tx: Tx, userId: string, tz: string, id: strin
               dueTime: t.dueTime,
               priority: t.priority,
               reminderMinutes: t.reminderMinutes,
+              estimateMinutes: t.estimateMinutes,
               recurrenceRule: t.recurrenceRule,
               position: await nextPosition(tx, t.listId),
             })

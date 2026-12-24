@@ -19,6 +19,7 @@ type Prefs = {
   summary: boolean
   credit_card: boolean
   debt: boolean
+  habit: boolean
   quietStart: string
   quietEnd: string
   summaryTime: string

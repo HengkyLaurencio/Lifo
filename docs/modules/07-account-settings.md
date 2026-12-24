@@ -23,7 +23,7 @@ The base module every other module uses: user identity, preferences (theme, time
 | AC-07 | Theme | Auto (time of day): light by day, dark from 5:00 PM to 6:00 AM in the Settings time zone; Light; Dark; System. Auto is the default for new accounts. The choice follows the account; the sky on Today always follows the time (TY-18) | P0 |
 | AC-08 | Regional | Time zone (default Asia/Jakarta), currency (IDR), start of week (Monday) | P0 |
 | AC-09 | Notification center | List of in-app notifications; mark as read; tap → open its source; kept for 90 days | P0 |
-| AC-10 | Notification preferences | On/off per type (tasks, events, subscriptions, budget, summary); quiet hours (default 10:00 PM–6:00 AM) | P0 |
+| AC-10 | Notification preferences | On/off per type (tasks, events, subscriptions, budget, summary, habits); quiet hours (default 10:00 PM–6:00 AM) | P0 |
 | AC-11 | PWA push | Register the device for web push | P0 |
 | AC-12 | Devices & sessions | List of signed-in devices and registered biometrics; sign out a device or revoke biometrics remotely | P0 |
 | AC-13 | Global search | A search button in the top nav (phones: in the header) on every page opens the command palette (AC-19); search across modules, results grouped by module; a result opens the item itself (`?open=<id>`), a repeating event on its next date. Covers tasks, events, notes, transactions, bills, accounts, goals, debts and categories; an amount ("25k") finds money. Up to 50 per group on the Search page | P0 |
@@ -38,6 +38,7 @@ The base module every other module uses: user identity, preferences (theme, time
 | AC-23 | Combined Trash | One Trash page with deleted tasks, transactions and notes; Restore or delete forever per item | P2 |
 | AC-24 | Usage events | First-party events (app opened, + tapped → saved with duration, bill missed, assistant action confirmed/undone) stored in Lifo's own database for the success metrics; no content, no third-party analytics; can be turned off | P2 |
 | AC-25 | Assistant settings | Enter, test, replace or remove your own Gemini API key; turn the Assistant on/off (default off); see what is sent to Google, requests today, and the log of actions it took (see 8. Assistant) | P1 |
+| AC-27 | Google Calendar | Connect or disconnect a Google account, pick its calendars and sync now (AG-11). A permission of its own: sign-in asks for nothing more. The account may differ from the sign-in one | P1 |
 | AC-26 | App errors | Server errors of the last 30 days in Settings: kind, code, route and count, from Lifo's own `error_log`. No message, content or user is stored; purged after 90 days | P1 |
 
 ## Security: PIN and biometrics
@@ -57,7 +58,8 @@ The base module every other module uses: user identity, preferences (theme, time
 | Events | Event reminder | As chosen (0–60 minutes, 1 day) |
 | Subscriptions | Bill approaching / on the day | x days before at 8:00 AM and on the day at 8:00 AM |
 | Budget | Category at 80% and 100% | When a transaction is saved |
-| Evening summary | Unfinished tasks + spending today | 9:00 PM (configurable) |
+| Evening summary | Unfinished tasks + spending today; on the last day of the week, the weekly review | 9:00 PM (configurable) |
+| Habits | A planned habit not done yet | At the habit's reminder time |
 | Credit card due | Credit card due day approaching | 3 days before and on the day at 8:00 AM |
 | Debt due | Debt due date approaching | 1 day before and on the day at 8:00 AM |
 

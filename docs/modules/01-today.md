@@ -27,13 +27,14 @@ Today is the first screen after sign-in: one page that summarizes today's tasks,
 | TY-08 | Spending this month | Merged into the Money card (TY-04) in v1.3 | — |
 | TY-09 | Global + button | Sheet with a universal input (CX-06) and the choices Add task, Log transaction, Add event, Write note, Ask AI | P0 |
 | TY-10 | Arrange cards | The user hides or reorders the cards (one list). Default on desktop: Needs attention, Tasks, Money; This week, Coming up (2 columns wide); Schedule (full width). Phones use a fixed order: Needs attention, Money, Tasks, Schedule, This week, Coming up | P1 |
-| TY-11 | Evening summary | 9:00 PM notification: unfinished tasks + total spending today, option to move them to tomorrow | P1 |
-| TY-12 | Weekly summary | A card every Monday: last week vs this week (tasks, money) | P2 |
+| TY-11 | Evening summary | 9:00 PM notification: unfinished tasks + total spending today, option to move them to tomorrow. On the last day of the week it asks for the weekly review instead (TY-19) | P1 |
+| TY-12 | Weekly summary | A card with the week's tasks and money against the week before, and a link to the review (TY-19). It shows from the last day of the week until the review is finished, at most through the second day of the next week | P2 |
 | TY-13 | Focus mode | Shows only Needs attention, Schedule and Tasks; toggled below the cards | P2 |
 | TY-14 | Flexible weekly goal | The goal card tracks one of: tasks done (default), staying within the monthly budget, or a savings goal (Finance FN-22); chosen in Settings | P2 |
 | TY-15 | Getting started | For new users: optional sample data (removable with one tap) and a checklist card (add an account, a task, an event, a bill; turn on notifications) that disappears when done | P2 |
 | TY-16 | Needs attention | Overdue tasks (Done), bills due today (Paid), over-budget categories (View), debts due within 7 days (View); Tomorrow, Skip and Hide for today are in each row's "⋮" menu, with Undo. At most 3 rows plus "Show all"; when empty it says "All clear" | P0 |
 | TY-17 | Coming up | The next 7 days of events, bills, tasks and debts, nearest first, 8 items plus "Show all"; tap an item → its detail (CX-07) | P1 |
+| TY-19 | Weekly review | `/review`: tasks, money and habits of the week, the tasks left over (move, change or delete them), the next week per day, and a few optional words saved as a note with the label "review". Opened from the card, the notification or the command palette. "Finish review" closes the week | P2 |
 | TY-18 | Horizon scenery | Full-width landscape at the top: the sky is day (06:00–17:00), dusk (17:00–20:00) or night (moon and stars) by the Settings time zone, whatever the theme. The arc is today from 06:00 to 20:00, linear in time: the sun is now, the solid part is past, the dotted part is ahead, events are dots. See the rules below | P0 |
 
 ## Main flows
@@ -53,6 +54,9 @@ Today is the first screen after sign-in: one page that summarizes today's tasks,
 - Summary line counts: open tasks due today (with or without a time), events today, bills due today.
 - Sun path (TY-18): at most 3 labels, chosen in this order: now, next, then past; events too close for their own label are counted on a neighbor ("Standup +2"); all events are also read out to screen readers. Times outside 06:00–20:00 sit at the ends of the arc with their real time. An event that began yesterday shows "Until 10:00 AM". All-day events get a line under the summary. At night the moon has a fixed place and only events still to come are labelled.
 - Text over the scenery follows the sky, not the theme, and keeps ≥ 4.5:1 contrast (checked in `src/app/tokens.test.ts`).
+- The week to review is the one that ends today, otherwise the one before; it follows the start of the week in Settings. Its numbers are counted when the page opens, not stored. One note per week at most, and none without text.
+- A block of time for a task (AG-16) shows on the Schedule with the task's check: ticking it finishes the task.
+- The Habits card (HB-02) is hidden on days without a planned habit.
 - Empty data shows an empty state with one call to action ("No tasks for today. Add one small task.").
 
 ## Acceptance criteria
@@ -70,4 +74,4 @@ Today is the first screen after sign-in: one page that summarizes today's tasks,
 
 ## Data used
 
-No tables of its own. Reads `tasks`, `events`, `transactions`, `wallets`, `budgets`, `subscriptions`, `debts` and `user_settings` (see the ERD).
+No tables of its own (`user_settings.reviewed_week` marks the last week reviewed). Reads `tasks`, `events`, `transactions`, `wallets`, `budgets`, `subscriptions`, `debts`, `habits` and `user_settings` (see the ERD).

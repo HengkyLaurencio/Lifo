@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowRightIcon, CheckIcon, FlagIcon, GripVerticalIcon, MoreHorizontalIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react"
+import { ArrowRightIcon, CalendarPlusIcon, CheckIcon, FlagIcon, GripVerticalIcon, MoreHorizontalIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useOptimistic, useRef, useState } from "react"
@@ -19,9 +19,13 @@ import { DetailView } from "@/components/detail-view"
 import { LinkedItems } from "@/components/linked-items"
 import { RowAction, RowActions, useSwipe } from "@/components/row-actions"
 import { useJustAdded } from "@/components/use-just-added"
-import { addDays, formatDue, isOverdue } from "@/lib/dates"
+import { EventSheet } from "@/components/shell/lazy-forms"
+import { addDays, formatDue, formatDuration, isOverdue } from "@/lib/dates"
+import { DURATIONS } from "@/lib/repeat"
+import { itemHref } from "@/lib/item-href"
 import { buildTaskRule, moveItem, parseTaskRule, type Repeat, repeatLabel } from "@/lib/todo"
 import { cn } from "@/lib/utils"
+import { blockForm } from "../agenda/actions"
 import {
   addSubtask,
   bulkUpdateTasks,
@@ -50,6 +54,9 @@ export type TaskView = {
   listName: string
   reminderMinutes: number | null
   recurrenceRule: string | null
+  estimateMinutes: number | null
+  /** Time planned for it that is still ahead (AG-16) */
+  blocks: { id: string; label: string }[]
   labels: string[]
   subtasks: { id: string; title: string; done: boolean }[]
 }
@@ -149,7 +156,7 @@ export function TaskRow({
       if (!r.ok) return void toast.error(r.error)
       toast("Task moved to Trash", {
         duration: 5000,
-        action: { label: "Undo", onClick: () => undoAction(() => setTaskDeleted(task.id, false)) },
+        action: { label: "Undo", onClick: () => undoAction(() => setTaskDeleted(task.id, false, r.undo)) },
       })
     })
 
@@ -236,6 +243,7 @@ function TaskSheet({
     dueTime: task.dueTime?.slice(0, 5) ?? "",
     priority: task.priority,
     listId: task.listId,
+    estimate: task.estimateMinutes,
     reminder: task.reminderMinutes == null ? "" : String(task.reminderMinutes),
     ...parseTaskRule(task.recurrenceRule, task.dueDate),
     labels: task.labels,
@@ -244,6 +252,7 @@ function TaskSheet({
   const [error, setError] = useState<string>()
   const [pending, start] = useActionTransition()
   const [mode, setMode] = useState<"view" | "edit">("view") // CX-07
+  const [block, setBlock] = useState<Extract<Awaited<ReturnType<typeof blockForm>>, { ok: true }> | null>(null)
   const set = (patch: Partial<typeof f>) => setF({ ...f, ...patch })
   const hasTime = !!f.dueDate && !!f.dueTime
 
@@ -259,6 +268,7 @@ function TaskSheet({
         reminderMinutes: hasTime && f.reminder !== "" ? Number(f.reminder) : null,
         recurrenceRule: f.dueDate ? buildTaskRule(f, f.dueDate, { rule: task.recurrenceRule, dueDate: task.dueDate }) : null,
         labels: f.labels,
+        estimateMinutes: f.estimate,
       })
       if (!r.ok) return setError(r.error)
       setMode("view")
@@ -272,7 +282,7 @@ function TaskSheet({
       onOpenChange(false)
       toast("Task moved to Trash", {
         duration: 5000,
-        action: { label: "Undo", onClick: () => undoAction(() => setTaskDeleted(task.id, false)) },
+        action: { label: "Undo", onClick: () => undoAction(() => setTaskDeleted(task.id, false, r.undo)) },
       })
     })
 
@@ -300,6 +310,16 @@ function TaskSheet({
               ["Priority", PRIORITIES[task.priority]?.[1]],
               ["Repeat", repeatLabel(task.recurrenceRule, task.dueDate)],
               ["Reminder", task.reminderMinutes == null ? null : REMINDERS.find(([v]) => v === String(task.reminderMinutes))?.[1]],
+              ["Duration", task.estimateMinutes && formatDuration(task.estimateMinutes * 60_000)],
+              [
+                "Planned",
+                task.blocks.length > 0 &&
+                  task.blocks.map((b) => (
+                    <Link key={b.id} href={itemHref("event", b.id)} className="tap relative block hover:underline">
+                      {b.label}
+                    </Link>
+                  )),
+              ],
               ["Labels", task.labels.map((l) => `#${l}`).join(" ")],
               ["Notes", task.notes && <span className="font-medium whitespace-pre-wrap">{task.notes}</span>],
             ]}
@@ -315,6 +335,29 @@ function TaskSheet({
             }
             onEdit={() => setMode("edit")}
           >
+            {!done && (
+              <Button
+                type="button"
+                variant="soft"
+                className="self-start"
+                disabled={pending}
+                onClick={() =>
+                  start(async () => {
+                    const r = await blockForm(task.id)
+                    if (r.ok) setBlock(r)
+                    else setError(r.error)
+                  })
+                }
+              >
+                <CalendarPlusIcon /> Block time
+              </Button>
+            )}
+            {error && (
+              <p role="alert" className="text-xs text-negative">
+                {error}
+              </p>
+            )}
+            {block && <EventSheet open onOpenChange={(o) => !o && setBlock(null)} initial={block.form} calendars={block.calendars} taskId={task.id} />}
             <Subtasks task={task} />
             <LinkedItems kind="task" id={task.id} />
           </DetailView>
@@ -406,6 +449,17 @@ function TaskSheet({
                 ))}
               </select>
               {!f.dueDate && <span className={hint}>Set a date to repeat.</span>}
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <span className={fieldLabel}>Duration</span>
+              <select className={select} value={f.estimate ?? ""} onChange={(e) => set({ estimate: Number(e.target.value) || null })}>
+                <option value="">No duration</option>
+                {DURATIONS.map(([m, label]) => (
+                  <option key={m} value={m}>
+                    {label}
+                  </option>
+                ))}
+              </select>
             </label>
             {f.dueDate && f.repeat === "days" && (
               <label className="flex flex-col gap-1.5">

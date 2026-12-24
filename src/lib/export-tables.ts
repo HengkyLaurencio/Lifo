@@ -8,6 +8,8 @@ import {
   eventReminders,
   events,
   goals,
+  habitChecks,
+  habits,
   labels,
   links,
   noteImages,
@@ -46,6 +48,7 @@ export const EXPORT_TABLES = {
     subscription_charges: subscriptionCharges,
   },
   notes: { notes, note_labels: noteLabels, note_images: noteImages },
+  habits: { habits, habit_checks: habitChecks },
   links: { links },
   settings: { user_settings: userSettings, notifications, usage_events: usageEvents, ai_actions: aiActions },
 }
@@ -61,6 +64,7 @@ export const NOT_EXPORTED = [
   "passkeys",
   "push_devices",
   "user_ai_keys",
+  "google_connections",
   "ai_usage",
   "error_log",
 ]

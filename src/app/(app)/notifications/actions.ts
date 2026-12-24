@@ -44,6 +44,7 @@ const prefsInput = z.object({
   summary: z.boolean(),
   credit_card: z.boolean(),
   debt: z.boolean(),
+  habit: z.boolean(),
   quietStart: time,
   quietEnd: time,
   summaryTime: time,

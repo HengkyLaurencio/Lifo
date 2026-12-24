@@ -78,3 +78,11 @@ export function isOverdue(dueDate: string | null, dueTime: string | null, today:
   if (!dueDate) return false
   return dueDate < today || (dueDate === today && !!dueTime && dueTime.slice(0, 5) < now)
 }
+
+/** "45 min", "2 hr", "1 hr 30 min" */
+export function formatDuration(ms: number) {
+  const min = Math.round(ms / 60_000)
+  const h = Math.floor(min / 60)
+  const m = min % 60
+  return [h && `${h} hr`, m && `${m} min`].filter(Boolean).join(" ") || "0 min"
+}

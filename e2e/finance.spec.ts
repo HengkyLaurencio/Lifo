@@ -45,7 +45,7 @@ test("the Finance menu reaches every section; the old Subscriptions URL redirect
   // the main pages stay in reach
   if (mobile) {
     await nav.getByRole("button", { name: "More" }).click()
-    await expect(page.getByRole("menuitem")).toHaveText(["Agenda", "Notes"])
+    await expect(page.getByRole("menuitem")).toHaveText(["Agenda", "Notes", "Habits"])
     await page.getByRole("menuitem", { name: "Notes" }).click()
     await expect(page).toHaveURL(/\/notes$/)
     await expect(nav.getByRole("button", { name: "More" })).toHaveAttribute("aria-current", "page")

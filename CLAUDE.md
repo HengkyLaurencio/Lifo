@@ -1,6 +1,6 @@
 # Lifo
 
-"All in one" personal dashboard (Today, Todo, Agenda, Finance with Bills & Subscriptions, Notes, Assistant, Account & Settings). Everything is in English: UI text, routes, code, comments and docs. Formatting: `en-US`; currency: IDR.
+"All in one" personal dashboard (Today, Todo, Agenda, Finance with Bills & Subscriptions, Notes, Habits, Assistant, Account & Settings). Everything is in English: UI text, routes, code, comments and docs. Formatting: `en-US`; currency: IDR.
 
 ## Read before building a feature
 
@@ -16,4 +16,4 @@
 - Colors and components follow the existing tokens and components; do not add new colors or component variants when the existing ones are enough.
 - Themes via `[data-theme="light|dark"]`; the sky via `[data-mood="day|dusk|night"]` (`src/lib/mood.ts`). Text over the sky uses the `--sky-*` tokens, not the theme's.
 - Orange is the one accent: fills and underlines, never text.
-- Navigation: top nav (≥ 768px), bottom nav on phones (the same on every page). Finance's sections: a side menu (≥ 768px), a scrolling tab row under the title on phones. No sidebar for the main nav.
+- Navigation: top nav (≥ 768px), bottom nav on phones (the same on every page). Habits (`/habits`) and the weekly review (`/review`) are not in the top nav; Habits is under More on phones. Finance's sections: a side menu (≥ 768px), a scrolling tab row under the title on phones. No sidebar for the main nav.
