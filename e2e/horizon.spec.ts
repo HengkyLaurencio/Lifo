@@ -38,7 +38,8 @@ test("Settings: Auto, Light and Dark apply at once and are saved", async ({ page
   await expect(html).toHaveAttribute("data-theme", "light")
   await page.getByRole("button", { name: "Auto", exact: true }).click()
   await expect(html).toHaveAttribute("data-theme", "dark")
-  await page.waitForLoadState("networkidle") // the save
+  // a reload would cut off the save: wait until it is stored
+  await expect.poll(() => withUser(userId, async (tx) => (await tx.select({ t: userSettings.theme }).from(userSettings))[0].t)).toBe("auto")
   await page.reload()
   await expect(page.getByRole("button", { name: "Auto", exact: true })).toHaveAttribute("aria-pressed", "true")
   await expect(html).toHaveAttribute("data-theme", "dark")

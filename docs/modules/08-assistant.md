@@ -12,7 +12,7 @@ The Assistant is an AI chat that can do almost everything the user can do in Lif
 
 | ID | Feature | Description | Priority |
 | --- | --- | --- | --- |
-| AI-01 | Chat | `/assistant` page and an "Ask AI" sheet from the + button and the command palette; streaming replies; suggested prompts when empty | P0 |
+| AI-01 | Chat | `/assistant` page and an "Ask AI" sheet from the + button; a chat panel from the top nav, the floating button on phones and the command palette; streaming replies; suggested prompts when empty | P0 |
 | AI-02 | Read tools | Tasks (by view/list/label/date), events (by range), transactions (filters as in FN-05), balances, budgets, recurring items, goals, debts, notes (search), report numbers | P0 |
 | AI-03 | Write tools | Create/update/delete for tasks, subtasks, lists, labels, events (incl. "only this one" for recurring), transactions (incl. transfers), budgets, recurring items (incl. Paid/Skip), goals, debts, notes; "move today's tasks to tomorrow" and other existing bulk actions | P0 |
 | AI-04 | Confirmation cards | Every write is proposed as a card in the chat showing exactly what will be created, or a before → after for edits; nothing is written until the user taps **Confirm**. Deletes, bulk changes (> 1 item) and anything touching money are always shown item by item | P0 |

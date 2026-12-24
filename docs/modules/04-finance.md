@@ -15,7 +15,7 @@ Finance logs money in and out of several accounts (cash, bank, e-wallet, credit 
 
 ## Navigation
 
-Finance is a main page (Today, Todo, Agenda, Notes, Finance), also reached from the Money card on Today ("Open Finance") and with `Ctrl/⌘+K`. Each section keeps its own URL.
+Finance is a main page (Today, Todo, Agenda, Notes, Finance), also reached with `Ctrl/⌘+K`. Each section keeps its own URL.
 
 - **Finance menu (desktop and tablet):** a side menu left of the page with every section, in the order of the table below. It stays in view while the page scrolls.
 - **Phones:** the same sections are a scrolling tab row under the page title, which stays in view with the header and starts with the active tab visible. The bottom nav does not change: Today, Todo, +, Finance, More (Agenda, Notes).

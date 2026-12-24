@@ -6,7 +6,7 @@ import { useEffect } from "react"
  * The on-screen keyboard. iOS doesn't shrink the layout when it opens, it only shifts the visible area, so fixed
  * sheets and sticky headers would stay behind at the top. This keeps CSS vars on <html> for the visible area:
  * --vv-top / --vv-h / --vv-bottom (px), and `data-typing` while a text field has focus on a touch screen
- * (the bottom nav steps aside then). Android resizes the layout itself (viewport
+ * (the bottom nav and floating buttons step aside then). Android resizes the layout itself (viewport
  * interactive-widget=resizes-content), where these vars just match the window.
  */
 export function KeyboardViewport() {

@@ -19,7 +19,7 @@ Reviewed December 23, 2026, on `main` at `4efcd24`. Line numbers refer to that c
 - FIN-15: every bill that passes unpaid waits as its own charge, the oldest shown first. The first daily run adds the bills that were held back until now. Resuming a paused bill skips the time it was paused.
 - AGD-01: an imported series keeps its own time zone. Migration `0015`; events imported earlier get it with the next daily sync.
 - QLT-01: Lifo's own `error_log`, without messages, content or users, shown under Settings, App errors. Migration `0016`. Errors that only happen in the browser are not in it.
-- UX-01: no floating button on phones; Ask AI is in the + sheet.
+- UX-01: the floating button was removed on phones, then brought back on December 24, 2026: quick access to the chat matters more than the amounts it can cover until you scroll.
 
 **Suspected findings that were checked**
 
