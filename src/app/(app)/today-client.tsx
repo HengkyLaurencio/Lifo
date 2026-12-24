@@ -41,7 +41,7 @@ const plain = (n: number) => formatIDR(n).replace("IDR ", "")
 
 /**
  * TY-04 Money card: balance (AC-17: masked until tapped when "Hide balance" is on), this month's spending with the
- * budget bar and top categories, the next bill, and the way into Finance.
+ * budget bar and top categories, and the next bill.
  */
 export function MoneyCard({ m, masked }: { m: MoneySummary; masked: boolean }) {
   const [hidden, setHidden] = useState(masked)
@@ -114,9 +114,6 @@ export function MoneyCard({ m, masked }: { m: MoneySummary; masked: boolean }) {
           <span className="tabular-nums">{hidden ? "••••" : plain(m.bill.amount)}</span>
         </Link>
       )}
-      <Link href="/finance" className="mt-auto inline-flex h-11 items-center gap-2 self-start text-[15px] font-bold hover:underline">
-        Open Finance <ArrowRightIcon className="size-4" strokeWidth={2} aria-hidden="true" />
-      </Link>
     </section>
   )
 }
