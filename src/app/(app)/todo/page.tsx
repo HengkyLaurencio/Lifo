@@ -10,7 +10,7 @@ import { labels, taskLabels, taskLists, tasks } from "@/db/schema"
 import { addDays, timeIn, todayIn, zonedToUtc } from "@/lib/dates"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
-import { withTaskDetails } from "@/lib/todo-db"
+import { withBlocks, withTaskDetails } from "@/lib/todo-db"
 import { BulkTasks } from "./bulk-tasks"
 import { ListMenu, MoveToTomorrowButton, SortableTasks, TaskRow, TrashRow, ViewNav, type TaskView } from "./todo-client"
 import { TaskComposer } from "./task-composer"
@@ -96,6 +96,7 @@ export default async function TodoPage({ searchParams }: PageProps<"/todo">) {
         listName: taskLists.name,
         reminderMinutes: tasks.reminderMinutes,
         recurrenceRule: tasks.recurrenceRule,
+        estimateMinutes: tasks.estimateMinutes,
       })
       .from(tasks)
       .innerJoin(taskLists, eq(taskLists.id, tasks.listId))
@@ -114,7 +115,7 @@ export default async function TodoPage({ searchParams }: PageProps<"/todo">) {
             ]),
       )
       .limit(view === "done" || view === "trash" ? 100 : 500)
-    return withTaskDetails(tx, rows)
+    return withBlocks(tx, await withTaskDetails(tx, rows), tz)
   })
 
   const meta = VIEWS[view]

@@ -5,11 +5,11 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Suspense } from "react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { isActive, NAV, type NavItem } from "./nav-items"
+import { HABITS, isActive, NAV, type NavItem } from "./nav-items"
 import { SlidingPill } from "@/components/sliding-pill"
 import { QuickAdd } from "./quick-add"
 
-/** Floating BottomNav (<768px): Today, Todo, +, Finance, More (Agenda, Notes), the same on every page. Suspense: see TopNav. */
+/** Floating BottomNav (<768px): Today, Todo, +, Finance, More (Agenda, Notes, Habits), the same on every page. Suspense: see TopNav. */
 export function BottomNav() {
   return (
     <Suspense fallback={<BottomNavBar pathname="" />}>
@@ -25,7 +25,7 @@ function ActiveBottomNav() {
 const tab = "press flex h-14 min-w-12 flex-col items-center justify-center gap-1 text-xs font-medium text-ink-muted duration-300 aria-[current=page]:text-ink max-[359px]:text-[11px]"
 const icon = "size-5"
 const [today, todo, agenda, notes, finance] = NAV
-const MORE = [agenda, notes]
+const MORE = [agenda, notes, HABITS]
 
 function BottomNavBar({ pathname }: { pathname: string }) {
   return (

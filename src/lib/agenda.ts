@@ -161,8 +161,14 @@ export function moveKey(originalStart: Date, shift: number, startsAt: Date, tz: 
   return zonedToUtc(addDays(wallClock(originalStart, tz).date, shift), wallClock(startsAt, tz).time, tz)
 }
 
-/** AGD-03: an imported event the next sync would overwrite, so it can't be changed here. */
-export const isSynced = (externalSource: string | null, icsUrl: string | null) => externalSource === "ics" && !!icsUrl
+type EventSource = { externalSource: string | null; googleLocked: boolean }
+type CalendarSource = { icsUrl: string | null; googleSynced: boolean; googleWritable: boolean }
+
+/** AGD-03: an event that can only be changed in Google Calendar: imported by address, in a calendar the user can only view, or with guests. */
+export const isReadOnly = (e: EventSource, c: CalendarSource) => (c.googleSynced ? !c.googleWritable || e.googleLocked : e.externalSource === "ics" && !!c.icsUrl)
+
+/** A calendar new events can go in. One imported by address counts: a sync leaves events added here alone. */
+export const canAddTo = (c: Pick<CalendarSource, "googleSynced" | "googleWritable">) => !c.googleSynced || c.googleWritable
 
 /** Occurrences of one event that overlap [from, to). */
 export function expand(s: Series, exceptions: Exception[], from: Date, to: Date, tz: string): Occurrence[] {
@@ -223,12 +229,19 @@ export function weekOf(date: string, weekStart: number) {
   return addDays(date, -back)
 }
 
-/** "45 min", "2 hr", "1 hr 30 min" */
-export function formatDuration(ms: number) {
-  const min = Math.round(ms / 60_000)
-  const h = Math.floor(min / 60)
-  const m = min % 60
-  return [h && `${h} hr`, m && `${m} min`].filter(Boolean).join(" ") || "0 min"
+const QUARTER = 15 * 60_000
+
+/** AG-16: the first gap of `minutes` between 08:00 and 20:00, on `date` or up to 7 days later. null: none. */
+export function freeSlot(busy: Pick<Occurrence, "start" | "end" | "allDay">[], minutes: number, date: string, now: Date, tz: string) {
+  const taken = busy.filter((b) => !b.allDay).sort((a, b) => a.start.getTime() - b.start.getTime())
+  for (let i = 0; i <= 7; i++) {
+    const day = addDays(date, i)
+    const last = zonedToUtc(day, "20:00", tz).getTime() - minutes * 60_000
+    let at = Math.max(zonedToUtc(day, "08:00", tz).getTime(), Math.ceil(now.getTime() / QUARTER) * QUARTER)
+    for (const b of taken) if (b.end.getTime() > at && b.start.getTime() < at + minutes * 60_000) at = Math.ceil(b.end.getTime() / QUARTER) * QUARTER
+    if (at <= last) return new Date(at)
+  }
+  return null
 }
 
 /** A new event on `date`: the next full hour today, 9:00 AM on other days. */

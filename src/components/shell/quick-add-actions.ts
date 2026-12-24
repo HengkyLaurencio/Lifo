@@ -3,7 +3,7 @@
 import { asc, desc, isNull, sql } from "drizzle-orm"
 import { withUser } from "@/db"
 import { calendars, labels, taskLists, wallets } from "@/db/schema"
-import { newEventForm } from "@/lib/agenda"
+import { canAddTo, newEventForm } from "@/lib/agenda"
 import { todayIn } from "@/lib/dates"
 import { formOptions } from "@/lib/finance-db"
 import { requireUnlocked } from "@/lib/session"
@@ -18,7 +18,7 @@ export async function quickAddData() {
   const now = new Date()
   const today = todayIn(tz, now)
   return withUser(userId, async (tx) => {
-    const cals = await tx.select().from(calendars).orderBy(desc(calendars.isDefault), asc(calendars.createdAt))
+    const cals = (await tx.select().from(calendars).orderBy(desc(calendars.isDefault), asc(calendars.createdAt))).filter(canAddTo)
     return {
       today,
       options: await formOptions(tx),

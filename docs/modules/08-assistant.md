@@ -13,7 +13,7 @@ The Assistant is an AI chat that can do almost everything the user can do in Lif
 | ID | Feature | Description | Priority |
 | --- | --- | --- | --- |
 | AI-01 | Chat | `/assistant` page and an "Ask AI" sheet from the + button; a chat panel from the top nav, the floating button on phones and the command palette; streaming replies; suggested prompts when empty | P0 |
-| AI-02 | Read tools | Tasks (by view/list/label/date), events (by range), transactions (filters as in FN-05), balances, budgets, recurring items, goals, debts, notes (search), report numbers | P0 |
+| AI-02 | Read tools | Tasks (by view/list/label/date), events (by range), transactions (filters as in FN-05), balances, budgets, recurring items, goals, debts, habits, notes (search), report numbers | P0 |
 | AI-03 | Write tools | Create/update/delete for tasks, subtasks, lists, labels, events (incl. "only this one" for recurring), transactions (incl. transfers), budgets, recurring items (incl. Paid/Skip), goals, debts, notes; "move today's tasks to tomorrow" and other existing bulk actions | P0 |
 | AI-04 | Confirmation cards | Every write is proposed as a card in the chat showing exactly what will be created, or a before → after for edits; nothing is written until the user taps **Confirm**. Deletes, bulk changes (> 1 item) and anything touching money are always shown item by item | P0 |
 | AI-05 | Undo | After a confirmed action: toast + "Undo" on the card (restores from Trash or reverts the edit) | P0 |
@@ -41,6 +41,8 @@ The Assistant is an AI chat that can do almost everything the user can do in Lif
 - **Confirmation:** write tools return a *proposal*; only the user's Confirm tap executes it. The model cannot confirm its own proposals. Proposals expire when the chat is closed or after 10 minutes.
 - **Names:** an account, category, list or calendar the user didn't name becomes a question in the chat, never the first one in the list. The only defaults are the Inbox (tasks), the default calendar (events) and the Subscriptions or Salary category (recurring items).
 - **Edits:** events, transactions, recurring items and notes can be edited; the card shows each changed value as before → after. If the item changed after the card was made, Confirm changes nothing and says so; Undo likewise never overwrites a later change. A repeating event: only one occurrence, never the whole series. Refused with a reason: events of an imported Google calendar (the next sync would overwrite them) and split expenses. A note edit adds text or replaces one passage, so text the Assistant didn't read is never lost.
+- **Google calendars:** events there go through the same server actions, so a change reaches Google before the card says it is done.
+- **Habits:** ticking and unticking (today or up to 7 days back); Undo changes only what the action changed.
 - **Not built yet:** streaming replies (AI-01); and of AI-03, edits of goals and debts, of a task's other fields than its date and done state, lists and labels, and Paid/Skip.
 - **Several items at once:** completing tasks is all or nothing. Moving or deleting several runs one item at a time; if one fails, the card says how many were done and Undo takes back exactly those.
 - **Untrusted content:** text from notes, task titles, payees and shared content is data, not instructions; because every write needs a Confirm tap, text inside the user's data cannot make the Assistant change anything on its own.

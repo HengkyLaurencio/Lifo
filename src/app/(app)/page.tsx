@@ -1,32 +1,38 @@
-import { and, asc, desc, eq, getTableColumns, gte, isNotNull, isNull, lt, lte, or, type SQL, sql } from "drizzle-orm"
+import { and, asc, desc, eq, getTableColumns, gte, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm"
 import { CrosshairIcon, WalletIcon } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { EmptyState } from "@/components/empty-state"
+import { GoogleSync } from "@/components/google-sync"
 import { PhoneActions } from "@/components/shell/page-header"
 import { buttonVariants } from "@/components/ui/button"
 import { withUser } from "@/db"
-import { budgets, debts, goals, subscriptionCharges, subscriptions, taskLists, tasks, transactions } from "@/db/schema"
-import { daysOf, formatDuration, wallClock, weekOf } from "@/lib/agenda"
-import { occurrencesBetween } from "@/lib/agenda-db"
-import { addDays, formatDue, formatTime, timeIn, todayIn, zonedToUtc } from "@/lib/dates"
+import { budgets, debts, goals, googleConnections, subscriptionCharges, subscriptions, taskLists, tasks, transactions } from "@/db/schema"
+import { daysOf, wallClock, weekOf } from "@/lib/agenda"
+import { occurrencesBetween, tasksOf } from "@/lib/agenda-db"
+import { addDays, formatDue, formatDuration, formatTime, timeIn, todayIn, zonedToUtc } from "@/lib/dates"
 import { budgetProgress, formatIDR, monthOf } from "@/lib/finance"
 import { debtPaid, goalSaved, spendingByCategory, walletsWithBalance } from "@/lib/finance-db"
 import { eventsSummary, eventWhen } from "@/lib/day-arc"
 import { greeting, hourIn } from "@/lib/format"
+import { scheduledOn, weekCount } from "@/lib/habits"
+import { habitsWithDays } from "@/lib/habits-db"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { dueChip, dueOf } from "@/lib/subscriptions"
-import { budgetGoal, percentChange, savingsGoal, weekChange, weekGoal } from "@/lib/today"
-import { labelNames, withTaskDetails } from "@/lib/todo-db"
+import { budgetGoal, percentChange, savingsGoal, weekGoal } from "@/lib/today"
+import { labelNames, withBlocks, withTaskDetails } from "@/lib/todo-db"
 import { cn } from "@/lib/utils"
+import { HabitsCard } from "./habits/habits-client"
 import { TaskRow } from "./todo/todo-client"
 import { ShowMore } from "./show-more"
 import { type TodayCard, TodayCards } from "./today-cards"
 import { type AttentionItem, GettingStarted, MoneyCard, NeedsAttention, ScheduleCheck, TodayTaskAdd } from "./today-client"
 import { TodayScene } from "./today-scene"
 import { card, cardGrid, cardHead, cardMeta, cardTitle, onGround } from "./today-styles"
-import { setupProgress } from "@/lib/today-db"
+import { reviewWeek, showReview } from "@/lib/review"
+import { setupProgress, weekNumbers } from "@/lib/today-db"
+import { WeekNumbers } from "./week-numbers"
 
 // Every page reads the signed-in user's data on each request, so navigations wait on the server by design.
 export const instant = false
@@ -65,29 +71,11 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
   const open = eq(tasks.status, "open")
   const notDeleted = isNull(transactions.deletedAt)
 
-  // TY-12: on the first day of the week, last week next to the week before
-  const lastFrom = addDays(week, -7)
-  const prevFrom = addDays(week, -14)
+  // TY-12/19: from the last day of a week until it is reviewed, at most through the second day of the next one
+  const reviewing = showReview(today, weekStart, settings.reviewedWeek) ? reviewWeek(today, weekStart) : null
 
   // one transaction for the whole page: each extra one costs database round trips
   const d = await withUser(userId, async (tx) => {
-    // both weeks in one query each
-    const lastWeek = async () => {
-      const lastStart = zonedToUtc(lastFrom, "00:00", tz)
-      const [t] = await tx
-        .select({
-          done: sql<number>`count(*) filter (where ${gte(tasks.completedAt, lastStart)})`.mapWith(Number),
-          donePrev: sql<number>`count(*) filter (where ${lt(tasks.completedAt, lastStart)})`.mapWith(Number),
-        })
-        .from(tasks)
-        .where(and(isNull(tasks.deletedAt), isNull(tasks.parentTaskId), gte(tasks.completedAt, zonedToUtc(prevFrom, "00:00", tz)), lt(tasks.completedAt, weekFrom)))
-      const spentIf = (when: SQL) => sql<number>`coalesce(sum(${transactions.amount}) filter (where ${when}), 0)`.mapWith(Number)
-      const [s] = await tx
-        .select({ spent: spentIf(gte(transactions.occurredOn, lastFrom)), spentPrev: spentIf(lt(transactions.occurredOn, lastFrom)) })
-        .from(transactions)
-        .where(and(notDeleted, eq(transactions.type, "expense"), gte(transactions.occurredOn, prevFrom), lt(transactions.occurredOn, week)))
-      return { ...t, ...s }
-    }
     // open tasks up to a week ahead (overdue, today, coming up) and the ones checked off today
     // shortcut: capped at 300 rows; a backlog bigger than that leaves the farthest ones out of Coming up
     const taskRows = await tx
@@ -103,6 +91,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
         listName: taskLists.name,
         reminderMinutes: tasks.reminderMinutes,
         recurrenceRule: tasks.recurrenceRule,
+        estimateMinutes: tasks.estimateMinutes,
       })
       .from(tasks)
       .innerJoin(taskLists, eq(taskLists.id, tasks.listId))
@@ -111,11 +100,12 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
       .limit(300)
     const timed = (t: (typeof taskRows)[number]) => t.dueDate === today && !!t.dueTime
     const cardRows = taskRows.filter((t) => !timed(t) && (t.status === "done" || (t.dueDate && t.dueDate <= today)))
+    const occurrences = await occurrencesBetween(tx, weekFrom, occTo, tz)
     return {
-      lastWeek: today === week ? await lastWeek() : null,
+      lastWeek: reviewing ? await weekNumbers(tx, reviewing, tz) : null,
       lists: await tx.select().from(taskLists).orderBy(desc(taskLists.isInbox), asc(taskLists.position)),
       taskRows,
-      cardTasks: await withTaskDetails(tx, cardRows),
+      cardTasks: await withBlocks(tx, await withTaskDetails(tx, cardRows), tz),
       labelNames: await labelNames(tx),
       weekTasks: (
         await tx
@@ -144,7 +134,9 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
       wallets: await walletsWithBalance(tx),
       byCategory: await spendingByCategory(tx, month),
       budgets: await tx.select({ categoryId: budgets.categoryId, amount: budgets.amount }).from(budgets).where(eq(budgets.month, month)),
-      occurrences: await occurrencesBetween(tx, weekFrom, occTo, tz),
+      occurrences,
+      planned: await tasksOf(tx, occurrences),
+      habits: (await habitsWithDays(tx, week)).filter((h) => scheduledOn(h, today)),
       // with each bill's oldest unpaid charge
       subs: await tx
         .select({ ...getTableColumns(subscriptions), pending: sql<string | null>`min(${subscriptionCharges.dueDate})` })
@@ -161,6 +153,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
         weeklyGoalKind === "savings" && weeklyGoalRefId
           ? (await tx.select({ name: goals.name, target: goals.targetAmount, saved: goalSaved }).from(goals).where(eq(goals.id, weeklyGoalRefId)))[0]
           : undefined,
+      google: (await tx.select({ status: googleConnections.status }).from(googleConnections))[0]?.status === "active",
       // TY-15: what a new user has set up, sample rows left out
       setup: await setupProgress(tx, sampleData),
     }
@@ -240,6 +233,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
       .map((s) => ({ key: `bill:${s.id}`, sort: "00:00", time: "Bill", title: s.name, meta: idr(s.amount), href: "/finance/subscriptions", tone: "peach" as const })),
     ...todays.map((o) => {
       const s = wallClock(o.start, tz)
+      const task = d.planned.get(o.event.taskId ?? "")
       return {
         key: `${o.eventId}:${o.originalStart?.toISOString() ?? ""}`,
         sort: o.allDay || s.date < today ? "00:01" : s.time,
@@ -249,6 +243,8 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
         href: `/agenda?date=${today}`,
         tone: o.tone,
         isNow: !o.allDay && o.start <= now && now < o.end,
+        done: task?.done,
+        taskId: task?.id,
       }
     }),
     ...d.taskRows
@@ -472,11 +468,25 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
       ),
     },
   }
+  // HB-02: hidden on days without one
+  const habitCards: TodayCard[] = d.habits.length
+    ? [
+        {
+          id: "habits",
+          label: "Habits",
+          span: 3,
+          order: 3,
+          node: (
+            <HabitsCard today={today} habits={d.habits.map((h) => ({ id: h.id, name: h.name, tone: h.tone, done: h.done.includes(today), week: weekCount(h, new Set(h.done), week) }))} />
+          ),
+        },
+      ]
+    : []
   const extra: TodayCard[] = [
     ...(d.setup.done < d.setup.steps.length || sampleData
       ? [{ id: "start", label: "Getting started", span: 3 as const, dismissible: true, order: 0, node: <GettingStarted steps={d.setup.steps} sample={!!sampleData} /> }]
       : []),
-    ...(d.lastWeek ? [{ id: "weekly", label: "Last week", span: 3 as const, order: 7, node: <WeeklySummary idr={idr} {...d.lastWeek} /> }] : []),
+    ...(d.lastWeek ? [{ id: "weekly", label: "Last week", span: 3 as const, order: 7, node: <WeekCard idr={idr} numbers={d.lastWeek} title={reviewing === week ? "Your week so far" : "Last week"} /> }] : []),
   ]
 
   const date = fmt(today, { weekday: "long", month: "long", day: "numeric" })
@@ -495,6 +505,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
         <p>{date}</p>
         <PhoneActions />
       </div>
+      {d.google && <GoogleSync />}
       <TodayScene events={arcEvents} now={nowMinutes} today={today} timezone={tz} />
       {/* phones: 30px and 209px down, so the greeting never touches the sun at any hour. Under the sun's path, above the valley; the cards start at the foot of the mountains */}
       <header className="flex min-h-[312px] flex-col items-center pt-[124px] text-center text-sky-ink [--focus:var(--sky-ink)] md:min-h-[424px] md:pt-[130px]">
@@ -533,7 +544,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
       ) : (
         <TodayCards
           saved={settings.todayLayout}
-          cards={[...extra.filter((c) => c.id === "start"), cards.attn, cards.tasks, cards.money, cards.goal, cards.upcoming, cards.plan, ...extra.filter((c) => c.id === "weekly")]}
+          cards={[...extra.filter((c) => c.id === "start"), cards.attn, cards.tasks, cards.money, cards.goal, cards.upcoming, ...habitCards, cards.plan, ...extra.filter((c) => c.id === "weekly")]}
         >
           {focusLink}
         </TodayCards>
@@ -577,42 +588,19 @@ function Timeline({ lines, label }: { lines: Line[]; label: string }) {
   )
 }
 
-/** TY-12: last week's finished tasks and spending, each against the week before. */
-function WeeklySummary({ idr, done, donePrev, spent, spentPrev }: { idr: (n: number) => string; done: number; donePrev: number; spent: number; spentPrev: number }) {
-  const rows = [
-    { label: "Tasks finished", value: String(done), change: weekChange(done, donePrev), good: (n: number) => n >= 0 },
-    { label: "Spent", value: idr(spent), change: weekChange(spent, spentPrev), good: (n: number) => n <= 0 },
-  ]
+/** TY-12: last week's finished tasks and spending, each against the week before; the way into the review (TY-19). */
+function WeekCard({ title, idr, numbers }: { title: string; idr: (n: number) => string; numbers: Awaited<ReturnType<typeof weekNumbers>> }) {
   return (
     <section aria-labelledby="weekly-title" className={card}>
       <div className={cn(cardHead, "mb-3")}>
         <h2 id="weekly-title" className={cardTitle}>
-          Last week
+          {title}
         </h2>
+        <Link href="/review" className={linkCls}>
+          Review your week
+        </Link>
       </div>
-      <dl className="grid grid-cols-2 gap-3">
-        {rows.map((r) => (
-          <div key={r.label} className="flex flex-col gap-1">
-            <dt className="text-[13px] leading-[18px] font-medium text-ink-muted">{r.label}</dt>
-            <dd className="font-display text-[22px] leading-7 font-light tracking-[-0.02em] tabular-nums">{r.value}</dd>
-            <dd className="text-[13px] text-ink-muted">
-              {r.change ? (
-                <span
-                  className={cn(
-                    "inline-flex h-6 items-center rounded-full px-2.5 font-semibold",
-                    r.good(r.change.diff) ? "bg-brand-soft text-brand-ink" : "bg-peach-soft text-peach-ink",
-                  )}
-                >
-                  {r.change.pct > 0 ? "+" : ""}
-                  {r.change.pct}% vs the week before
-                </span>
-              ) : (
-                "Nothing to compare yet"
-              )}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <WeekNumbers idr={idr} {...numbers} />
     </section>
   )
 }

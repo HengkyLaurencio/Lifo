@@ -34,7 +34,7 @@ The arc across the mountains is your day from 6:00 AM to 8:00 PM. The sun is now
 
 - **Today.** What needs attention, today's tasks, your balance, the week's goal and what is coming up. Arrange the cards your way, or turn on focus mode.
 - **Todo.** Type `Draft intro tomorrow 2pm !3` and the date, time and priority are picked up. Lists, labels, subtasks, repeats and reminders.
-- **Agenda.** Week and month views, recurring events, several calendars, and import from Google Calendar.
+- **Agenda.** Week and month views, recurring events, several calendars, a day view to plan tasks by the hour, and Google Calendar both ways.
 - **Finance.** Accounts, transactions, budgets, bills and subscriptions, savings goals, debts and reports. Amounts are in Indonesian rupiah (IDR).
 - **Notes.** Markdown, checklists, labels, templates, photos and full-text search.
 - **Assistant (optional).** Ask about your data or change it in plain English or Indonesian, with your own Gemini API key. Nothing is saved until you tap Confirm.
@@ -103,7 +103,7 @@ CREATE ROLE lifo_app LOGIN PASSWORD 'choose-a-strong-password';
 | `DATABASE_URL_OWNER` | Direct connection string for the owner, used only for migrations |
 | `BETTER_AUTH_SECRET` | Random secret of at least 32 characters |
 | `BETTER_AUTH_URL` | `http://localhost:3000` in development |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Your OAuth client, with the redirect URI `http://localhost:3000/api/auth/callback/google` |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Your OAuth client, with the redirect URIs `http://localhost:3000/api/auth/callback/google` and, for Google Calendar, `http://localhost:3000/api/google/callback` |
 
 Push notifications, scheduled jobs and the send gate are optional in development. [`.env.example`](.env.example) explains every variable.
 
@@ -168,7 +168,7 @@ e2e/                  Playwright tests
 Lifo is set up for [Vercel](https://vercel.com) with Neon.
 
 1. Import the repository and add the variables from `.env.example`. Set `DATABASE_URL_OWNER` for **Production** only, and `BETTER_AUTH_URL` to your domain.
-2. Add `https://your-domain/api/auth/callback/google` to the OAuth client.
+2. Add `https://your-domain/api/auth/callback/google` and `https://your-domain/api/google/callback` to the OAuth client. Google Calendar also needs [a few steps in Google Cloud](docs/plans/google-calendar.md#google-cloud-setup-done-by-hand-once).
 3. Deploy. Every production build applies pending migrations first.
 4. For reminders, call `/api/jobs/send` every minute from a scheduler such as [cron-job.org](https://cron-job.org), with the header `Authorization: Bearer <CRON_SECRET>`. The daily jobs in [`vercel.json`](vercel.json) run by themselves.
 

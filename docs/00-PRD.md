@@ -26,7 +26,7 @@ Today, daily needs are spread over 4–6 apps (to-do, calendar, a finance spread
 
 - Collaboration or sharing with others (teams, family).
 - Automatic sync with bank accounts or e-wallets.
-- Focus (Pomodoro), Habits (habit tracker) and Mood journal — out of scope to keep the product light (Habits may come back later: see "Roadmap ideas").
+- Focus (Pomodoro) and Mood journal — out of scope to keep the product light.
 - Investments, taxes and formal accounting reports.
 
 ## Users and daily scenarios
@@ -49,7 +49,7 @@ The main persona is one person managing their own life; there are no admin or te
 
 ## Module map
 
-Lifo has 6 feature modules and 1 base module (account, settings, notifications, search). The **Today** module stores no data of its own: it reads from the other modules. **Finance** is a main page with its own menu of sections. The **Assistant** stores no domain data either: it reads and writes through the other modules' actions. Full specs are in each module file; table design is in the ERD.
+Lifo has 7 feature modules and 1 base module (account, settings, notifications, search). The **Today** module stores no data of its own: it reads from the other modules. **Finance** is a main page with its own menu of sections. The **Assistant** stores no domain data either: it reads and writes through the other modules' actions. Full specs are in each module file; table design is in the ERD.
 
 | Module | Purpose | Main data | Core features (P0) | Spec |
 | --- | --- | --- | --- | --- |
@@ -61,6 +61,7 @@ Lifo has 6 feature modules and 1 base module (account, settings, notifications, 
 | Account & Settings | Identity, preferences, notifications, data | User, preferences, notifications, devices | Sign in with Google, app PIN + biometrics, themes (Auto, Light, Dark, System), time zone & currency, notification center, data export | 7. Account & Settings |
 | Assistant | AI chat that reads and changes data in every module | AI action log, usage | Chat, create/edit/delete through confirmation cards, answers about the user's data | 8. Assistant |
 | New tab extension | Today's tasks and a note on the browser's new tab | Reads and writes Todo and Notes; its settings stay in the browser | Connection code, sync, Todo and Note widgets, layout | [9. New tab](modules/09-new-tab.md) |
+| Habits | Small things on fixed days | Habits, days done | Tick on Today, week, streak | [10. Habits](modules/10-habits.md) |
 
 Subscriptions (formerly module 5) is now the **Bills & Subscriptions** section of Finance; its SB-xx feature IDs are kept.
 
@@ -71,7 +72,7 @@ The rules below apply to every module; module files only list their exceptions.
 | Area | Requirement |
 | --- | --- |
 | Platform | Responsive web (≥ 768px with a top nav, phones < 768px with a bottom nav) and a PWA installable on phones. Stack: Next.js + Tailwind + shadcn/ui, PostgreSQL. |
-| Navigation | The main nav is Today, Todo, Agenda, Notes, Finance (a top nav on desktop and tablet, with search, Assistant, notifications, "+ Add" and the profile). On phones the bottom nav is Today, Todo, +, Finance, More (Agenda, Notes), the same on every page. Finance has its own menu of sections (see 4. Finance → Navigation). |
+| Navigation | The main nav is Today, Todo, Agenda, Notes, Finance (a top nav on desktop and tablet, with search, Assistant, notifications, "+ Add" and the profile). On phones the bottom nav is Today, Todo, +, Finance, More (Agenda, Notes, Habits), the same on every page. Finance has its own menu of sections (see 4. Finance → Navigation). |
 | Appearance | "Horizon" design: Figtree, deep green and slate neutrals, hairlines, one orange accent (tokens in `src/app/tokens.css`). Themes: Auto (time of day), Light, Dark, System (AC-07). Today has the landscape (TY-18); other pages share the style without it; English UI; `en-US` formatting (IDR 4,560,000, 6:00 PM, Dec 8, 2026). Currency is IDR. |
 | Quick add | The + button ("+ Add" in the top nav, the orange + in the bottom nav) is on every screen: Add task, Log transaction, Add event, Write note, Ask AI. Short form in a sheet, ≤ 3 required fields. |
 | Create forms | See "Create form standard" below. |
@@ -129,7 +130,7 @@ The MVP focuses on the core daily flow; convenience features follow once there i
 | v1.3 — Organize & speed | Redesign of Dec 11, 2026 (prototype v2), in this order: (1) speed: same-region functions and batched reads; (2) Finance space and navigation: Finance menu, header palette field, new bottom nav; (3) detail first (CX-07) and row actions (CX-08); (4) Today redesign (summary line, Needs attention, Schedule, Money card, Coming up); (5) smart quick add (CX-06); (6) linked items (CX-09) | Server response < 400 ms; capture speed ≤ 8 s; no regression in E2E create flows |
 | v2 | P2 features: bank statement CSV import, home-screen widget, list sharing, split transactions, receipt scan | Decided from v1.2 user feedback |
 
-**Roadmap ideas (not committed).** Weekly review, Habits, and more Spaces like Finance (Health, Study, Home, People). They are ideas only, with no release or feature IDs yet.
+**Roadmap ideas (not committed).** More Spaces like Finance (Health, Study, Home, People). They are ideas only, with no release or feature IDs yet.
 
 ## Assumptions and open questions
 
@@ -144,6 +145,7 @@ The MVP focuses on the core daily flow; convenience features follow once there i
 
 ## Change log
 
+- **Dec 24, 2026 — Planning.** Google Calendar both ways (AG-11, AC-27), time blocking with a day view (TD-23, TD-24, AG-16, AG-17), the weekly review (TY-19) and Habits (module 10, HB-01…06), which leaves the non-goals.
 - **Dec 21, 2026 — New tab extension.** A browser extension with the Horizon sky and widgets that syncs Todo and Notes through its own API and connection codes (module 9, XT-01…10).
 - **Dec 21, 2026 — Finance in the main nav.** Finance joins the top nav, with its sections in a side menu instead of a second row. On phones the bottom nav no longer changes inside Finance (Today, Todo, +, Finance, More) and the sections are a scrolling tab row under the title (FN-13).
 - **Dec 19, 2026 — Horizon.** New design across the app: mountain landscape with three skies on Today, the sun's path as today's timeline (TY-18), Auto theme (AC-07), top nav instead of the sidebar with Finance sections in a second row (FN-13), new tokens and font, 44px touch targets. Today's cards are one arrangeable list (TY-10).

@@ -12,7 +12,13 @@ Markdown copy of the "Lifo — PRD & ERD" document (original source: https://cla
   - [07 Account & Settings](modules/07-account-settings.md)
   - [08 Assistant](modules/08-assistant.md) — AI chat
   - [09 New tab extension](modules/09-new-tab.md) — browser extension: install, sync rules
+  - [10 Habits](modules/10-habits.md) — habits ticked off on Today
 - [plans/new-tab-extension.md](plans/new-tab-extension.md) — implementation plan for the Lifo New Tab browser extension
+- Plans built on Dec 24, 2026 (decisions and what was left out):
+  - [plans/google-calendar.md](plans/google-calendar.md) — read and write Google Calendar; the setup in Google Cloud
+  - [plans/time-blocking.md](plans/time-blocking.md) — reserve time for a task in Agenda
+  - [plans/weekly-review.md](plans/weekly-review.md) — close the week and prepare the next one
+  - [plans/habit-tracker.md](plans/habit-tracker.md) — habits ticked off on Today
 - [ERD.md](ERD.md) — PostgreSQL tables, indexes, integrity rules, scheduled jobs, planned tables
 
-Feature IDs: TY (Today), TD (Todo), AG (Agenda), FN (Finance), SB (Bills & Subscriptions, inside Finance), NT (Notes), AC (Account & Settings), AI (Assistant), XT (New tab extension), CX (cross-module).
+Feature IDs: TY (Today), TD (Todo), AG (Agenda), FN (Finance), SB (Bills & Subscriptions, inside Finance), NT (Notes), AC (Account & Settings), AI (Assistant), XT (New tab extension), HB (Habits), CX (cross-module).

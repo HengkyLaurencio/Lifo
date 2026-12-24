@@ -34,6 +34,8 @@ Todo holds all of the user's tasks: from ones due at a specific time to small id
 | TD-20 | Bulk actions | Select several tasks → move to a date, change list/priority/labels, mark done, delete (with Undo) | P2 |
 | TD-21 | Task detail | Tapping a task opens a read-only detail (CX-07): title, notes, deadline, priority, list, labels, subtasks, recurrence and linked items (CX-09), with Done, Edit and Delete | P0 |
 | TD-22 | Row actions | Done / Tomorrow / Delete on hover or focus (desktop) or by swiping left (phones), each with Undo (CX-08) | P1 |
+| TD-23 | Duration | Optional estimate per task: 30 min, 1 hour, 1.5 hours or 2 hours; a repeating task passes it on. Used as the length of a block | P1 |
+| TD-24 | Block time | In the task's detail: opens the event form with the task's title, its duration and the next free hour (see AG-16). The detail lists the blocks still to come | P1 |
 
 ## Main flows
 
@@ -48,6 +50,7 @@ Todo holds all of the user's tasks: from ones due at a specific time to small id
 - A task without a time is due at 11:59 PM that day.
 - This week's goal = tasks done Monday–Sunday ÷ tasks due that week, compared with the goal in Settings.
 - Deleting a list moves its tasks to Inbox; they are not deleted with it.
+- Blocks never change the deadline, and a block that has passed doesn't finish the task. Deleting a task deletes its blocks still to come; Undo brings them back.
 - Recurring tasks: finishing one occurrence creates a new task with the next deadline; history is kept. A task finished late skips the dates it missed: the next deadline is the first one after today (every x days still counts from the old deadline). Its subtasks are copied, all not done.
 
 ## Acceptance criteria

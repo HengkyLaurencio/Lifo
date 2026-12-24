@@ -5,7 +5,7 @@ import Link from "next/link"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { db, withUser } from "@/db"
-import { extensionTokens, goals, labels, noteLabels, passkeys, sessions, taskLabels } from "@/db/schema"
+import { extensionTokens, goals, googleConnections, labels, noteLabels, passkeys, sessions, taskLabels } from "@/db/schema"
 import { Avatar } from "@/components/avatar"
 import { PageHeader, PageTitle } from "@/components/shell/page-header"
 import { deviceLabel } from "@/lib/device"
@@ -13,6 +13,7 @@ import { formatDateTime } from "@/lib/format"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { DeleteAccount, ExportData } from "./data-settings"
+import { GoogleSettings } from "./google-settings"
 import { NewTabSettings } from "./new-tab-settings"
 import { NotificationSettings } from "./notification-settings"
 import { AssistantSettings } from "./assistant-settings"
@@ -27,7 +28,7 @@ export const instant = false
 
 export const metadata: Metadata = { title: "Settings · Lifo" }
 
-export default async function SettingsPage() {
+export default async function SettingsPage({ searchParams }: PageProps<"/settings">) {
   const { user, userId, sessionId } = await requireUnlocked()
   const settings = await getSettings(userId)
   const devices = await db
@@ -45,7 +46,7 @@ export default async function SettingsPage() {
 
   const errors = await recentErrors()
   const ai = await aiStatus(userId, todayIn(settings.timezone))
-  const [goalRows, labelRows] = await withUser(userId, async (tx) => [
+  const [goalRows, labelRows, [google]] = await withUser(userId, async (tx) => [
     await tx.select({ id: goals.id, name: goals.name }).from(goals).where(isNull(goals.archivedAt)).orderBy(asc(goals.createdAt)),
     await tx
       .select({
@@ -55,7 +56,9 @@ export default async function SettingsPage() {
       })
       .from(labels)
       .orderBy(sql`lower(${labels.name})`),
+    await tx.select({ email: googleConnections.email, status: googleConnections.status }).from(googleConnections),
   ] as const)
+  const { google: googleResult } = await searchParams
 
   return (
     <>
@@ -104,11 +107,15 @@ export default async function SettingsPage() {
               // added later: rows saved before then have no key, which means on
               credit_card: settings.notifyPrefs.credit_card ?? true,
               debt: settings.notifyPrefs.debt ?? true,
+              habit: settings.notifyPrefs.habit ?? true,
               quietStart: settings.quietStart.slice(0, 5),
               quietEnd: settings.quietEnd.slice(0, 5),
               summaryTime: settings.dailySummaryTime.slice(0, 5),
             }}
           />
+        </Card>
+        <Card title="Google Calendar" id="google">
+          <GoogleSettings connection={google ?? null} result={typeof googleResult === "string" ? googleResult : undefined} />
         </Card>
         <Card title="Assistant" id="assistant">
           <AssistantSettings enabled={settings.aiEnabled} status={ai} timezone={settings.timezone} />

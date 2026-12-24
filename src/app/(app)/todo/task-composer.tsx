@@ -1,6 +1,6 @@
 "use client"
 
-import { BellIcon, CalendarIcon, ChevronDownIcon, ClockIcon, FlagIcon, FolderIcon, PlusIcon, RepeatIcon, TagIcon, XIcon } from "lucide-react"
+import { BellIcon, CalendarIcon, ChevronDownIcon, ClockIcon, FlagIcon, FolderIcon, PlusIcon, RepeatIcon, TagIcon, TimerIcon, XIcon } from "lucide-react"
 import { useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { useActionTransition } from "@/components/use-action-transition"
@@ -14,8 +14,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
-import { addDays, formatDue, formatTime, weekday } from "@/lib/dates"
+import { addDays, formatDue, formatDuration, formatTime, weekday } from "@/lib/dates"
 import { OFFLINE_SAVED, orQueue } from "@/lib/offline"
+import { DURATIONS } from "@/lib/repeat"
 import { parseQuickAdd, type Token, type TokenKind, withoutToken } from "@/lib/quick-add"
 import { buildTaskRule, type RepeatFields, repeatLabel } from "@/lib/todo"
 import { createTask } from "./actions"
@@ -50,6 +51,7 @@ type Overrides = {
   listId?: string | null
   labels?: string[]
   reminderMinutes?: number | null
+  estimateMinutes?: number | null
   repeat?: RepeatFields | null
 }
 
@@ -142,6 +144,7 @@ export function TaskComposer({
         listId: list,
         labels,
         reminderMinutes,
+        estimateMinutes: o.estimateMinutes ?? null,
         recurrenceRule: rule,
         subtasks: [...subtasks, ...(subtask.trim() ? [subtask.trim()] : [])],
       }
@@ -261,6 +264,20 @@ export function TaskComposer({
             )}
           </>
         )}
+
+        <DropdownMenu>
+          <DropdownMenuTrigger className={chip} data-set={!!o.estimateMinutes}>
+            <TimerIcon className="size-4" aria-hidden="true" />
+            {o.estimateMinutes ? formatDuration(o.estimateMinutes * 60_000) : "Duration"}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="w-40">
+            {([[null, "No duration"], ...DURATIONS] as const).map(([m, name]) => (
+              <DropdownMenuItem key={name} onClick={() => override({ estimateMinutes: m })}>
+                {name}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         <DropdownMenu>
           <DropdownMenuTrigger className={chip} data-set={priority > 0}>

@@ -82,6 +82,8 @@ export const tasks = pgTable(
     status: text().$type<"open" | "done">().notNull().default("open"),
     completedAt: timestamp({ withTimezone: true }),
     reminderMinutes: integer(),
+    // TD-23
+    estimateMinutes: integer(),
     recurrenceRule: text(),
     position: integer().notNull(),
     deletedAt: deletedAt(),
@@ -91,6 +93,7 @@ export const tasks = pgTable(
     check("tasks_title_ck", sql`char_length(${t.title}) between 1 and 500`),
     check("tasks_due_time_ck", sql`${t.dueTime} is null or ${t.dueDate} is not null`),
     check("tasks_priority_ck", sql`${t.priority} between 0 and 3`),
+    check("tasks_estimate_ck", sql`${t.estimateMinutes} between 5 and 1440`),
     check("tasks_status_ck", sql`${t.status} in ('open', 'done')`),
     index("tasks_due_idx").on(t.userId, t.status, t.dueDate).where(sql`${t.deletedAt} is null`),
     index("tasks_list_position_idx").on(t.listId, t.position),

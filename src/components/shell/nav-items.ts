@@ -2,6 +2,7 @@ import {
   ArrowLeftRightIcon,
   ChartColumnIcon,
   CalendarDaysIcon,
+  CircleCheckBigIcon,
   FileTextIcon,
   HandCoinsIcon,
   HouseIcon,
@@ -26,6 +27,9 @@ export const NAV: NavItem[] = [
   { href: "/notes", label: "Notes", icon: FileTextIcon },
   { href: "/finance", label: "Finance", icon: WalletIcon },
 ]
+
+/** Not in the top nav: opened from Today, the palette and the phone's More menu. */
+export const HABITS: NavItem = { href: "/habits", label: "Habits", icon: CircleCheckBigIcon }
 
 /** Finance's sections: a side menu (≥768px), a scrolling tab row under the title on phones. */
 export const FINANCE_NAV: NavItem[] = [

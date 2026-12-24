@@ -125,6 +125,8 @@ export function CommandPalette() {
   ].filter((a) => match(a.title))
   const pages: Item[] = [
     ...NAV.map((n) => ({ key: `p:${n.href}`, group: "Jump to", title: n.label, run: () => go(n.href) })),
+    { key: "p:/habits", group: "Jump to", title: "Habits", run: () => go("/habits") },
+    { key: "p:/review", group: "Jump to", title: "Review your week", run: () => go("/review") },
     // without Overview: that is "Finance" above
     ...FINANCE_NAV.slice(1).map(({ href, label }) => ({
       key: `p:${href}`,

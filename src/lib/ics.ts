@@ -160,3 +160,12 @@ export function icsUntil(e: Pick<IcsEvent, "start" | "until">, tz: string) {
   const date = todayIn(tz, end)
   return timeIn(tz, end) < timeIn(tz, icsToUtc(e.start, tz)) ? addDays(date, -1) : date
 }
+
+/** The Google calendar a secret address belongs to: /calendar/ical/{calendar id}/private-…/basic.ics */
+export function icsCalendarId(url: string) {
+  try {
+    return decodeURIComponent(new URL(url).pathname.split("/")[3])
+  } catch {
+    return null
+  }
+}

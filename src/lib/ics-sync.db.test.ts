@@ -48,7 +48,7 @@ it("imports and ends a New York series on Jakarta's Tuesdays", async () => {
   // no longer synced: delete "this and following" from Jan 26 on
   await withUser(u, async (tx) => {
     await tx.update(calendars).set({ icsUrl: null })
-    await removeEvent(tx, u, before[2].eventId, "following", before[2].originalStart!.toISOString(), tz)
+    await removeEvent(tx, u, before[2].eventId, "following", before[2].originalStart!.toISOString(), tz, [])
   })
   expect((await calls()).map((o) => wallClock(o.start, tz).date)).toEqual(["2027-01-05", "2027-01-12"])
 })

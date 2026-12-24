@@ -57,14 +57,14 @@ describe("undo of a deleted event", () => {
     ["all", 4],
   ])("%s, occurrence %i: everything is back", async (scope, i) => {
     const before = await state()
-    const r = await withUser(u, (tx) => removeEvent(tx, u, id, scope, start(i).toISOString(), tz))
+    const r = await withUser(u, (tx) => removeEvent(tx, u, id, scope, start(i).toISOString(), tz, []))
     expect((await state()).pending.length).toBeLessThan(before.pending.length)
     const undo = readUndo(u, signUndo(u, r.undo!))!
-    expect(await withUser(u, (tx) => putBackEvent(tx, u, undo, tz))).toEqual({ ok: true })
+    expect(await withUser(u, (tx) => putBackEvent(tx, u, undo, tz, []))).toEqual({ ok: true })
     const strip = (s: typeof before) => ({ ...s, events: s.events.map((e) => ({ ...e, updatedAt: null })) })
     expect(strip(await state())).toEqual(strip(before))
     // a second Undo changes nothing
-    expect(await withUser(u, (tx) => putBackEvent(tx, u, undo, tz))).toMatchObject({ ok: false })
+    expect(await withUser(u, (tx) => putBackEvent(tx, u, undo, tz, []))).toMatchObject({ ok: false })
     expect(strip(await state())).toEqual(strip(before))
   })
 
@@ -73,6 +73,6 @@ describe("undo of a deleted event", () => {
       await tx.update(calendars).set({ icsUrl: "https://calendar.google.com/calendar/ical/x/basic.ics" }).where(eq(calendars.id, cal))
       await tx.update(events).set({ externalSource: "ics", externalId: "x" }).where(eq(events.id, id))
     })
-    expect(await withUser(u, (tx) => removeEvent(tx, u, id, "all", null, tz))).toMatchObject({ error: expect.stringContaining("Google") })
+    expect(await withUser(u, (tx) => removeEvent(tx, u, id, "all", null, tz, []))).toMatchObject({ error: expect.stringContaining("Google") })
   })
 })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { buildRule, daysOf, expand, formatDuration, isSynced, keptRule, moveKey, parseRule, restOfRule, ruleText, seriesEdit, shiftRule, weekOf, type Series, nearestOccurrence, parseEventRule, keptRepeat, wallClock } from "./agenda"
-import { zonedToUtc } from "./dates"
+import { buildRule, daysOf, expand, freeSlot, isReadOnly, keptRule, moveKey, parseRule, restOfRule, ruleText, seriesEdit, shiftRule, weekOf, type Series, nearestOccurrence, parseEventRule, keptRepeat, wallClock } from "./agenda"
+import { formatDuration, zonedToUtc } from "./dates"
 
 const tz = "Asia/Jakarta"
 const at = (date: string, time: string, zone = tz) => zonedToUtc(date, time, zone)
@@ -130,9 +130,20 @@ describe("rules the form can't express (AGD-04)", () => {
 describe("synced events (AGD-03)", () => {
   const url = "https://calendar.google.com/calendar/ical/x/basic.ics"
   it("are the ones a sync overwrites", () => {
-    expect(isSynced("ics", url)).toBe(true)
-    expect(isSynced(null, url)).toBe(false) // added in Lifo to an imported calendar: a sync leaves it alone
-    expect(isSynced("ics", null)).toBe(false) // "Stop syncing" keeps the events, now editable
+    const cal = { icsUrl: url, googleSynced: false, googleWritable: false }
+    const e = { externalSource: "ics", googleLocked: false }
+    expect(isReadOnly(e, cal)).toBe(true)
+    expect(isReadOnly({ ...e, externalSource: null }, cal)).toBe(false) // added in Lifo to an imported calendar: a sync leaves it alone
+    expect(isReadOnly(e, { ...cal, icsUrl: null })).toBe(false) // "Stop syncing" keeps the events, now editable
+  })
+
+  it("in a connected calendar are the ones Google won't let Lifo change", () => {
+    const cal = { icsUrl: null, googleSynced: true, googleWritable: true }
+    const e = { externalSource: "google", googleLocked: false }
+    expect(isReadOnly(e, cal)).toBe(false)
+    expect(isReadOnly({ ...e, googleLocked: true }, cal)).toBe(true)
+    expect(isReadOnly(e, { ...cal, googleWritable: false })).toBe(true)
+    expect(isReadOnly({ ...e, googleLocked: true }, { ...cal, googleSynced: false })).toBe(false) // disconnected: Lifo's own now
   })
 })
 
@@ -260,5 +271,32 @@ describe("a series from another time zone (AGD-01)", () => {
     const edit = seriesEdit(call, shown, { ...call, startsAt: at("2026-10-20", "13:00"), endsAt: at("2026-10-20", "14:00") }, ny)!
     expect(edit.row.recurrenceRule).toBe("FREQ=WEEKLY;BYDAY=TU")
     expect(starts(edit.row)[0]).toEqual({ date: "2026-10-20", time: "13:00" })
+  })
+})
+
+describe("the first free slot for a task (AG-16)", () => {
+  const day = "2026-12-22"
+  const early = at(day, "06:00")
+  const e = (a: string, b: string, allDay = false) => ({ start: at(day, a), end: at(day, b), allDay })
+  const slot = (busy: ReturnType<typeof e>[], minutes = 60, now = early) => {
+    const s = freeSlot(busy, minutes, day, now, tz)
+    return s && Object.values(wallClock(s, tz)).join(" ")
+  }
+  it("starts at 8, or at the next quarter hour today", () => {
+    expect(slot([])).toBe("2026-12-22 08:00")
+    expect(slot([], 60, at(day, "10:07"))).toBe("2026-12-22 10:15")
+  })
+  it("fits between events, also overlapping ones; all-day ones don't count", () => {
+    expect(slot([e("08:00", "09:10"), e("08:30", "09:00"), e("10:00", "11:00"), e("00:00", "23:59", true)])).toBe("2026-12-22 11:00")
+    expect(slot([e("08:00", "09:10"), e("10:00", "11:00")], 45)).toBe("2026-12-22 09:15")
+  })
+  it("goes on to the next day when it is full, late, or an event runs past midnight", () => {
+    expect(slot([e("08:00", "19:30")])).toBe("2026-12-23 08:00")
+    expect(slot([], 60, at(day, "19:01"))).toBe("2026-12-23 08:00")
+    expect(slot([{ start: at(day, "07:00"), end: at("2026-12-23", "08:20"), allDay: false }])).toBe("2026-12-23 08:30")
+  })
+  it("gives up after a week", () => {
+    expect(slot([{ start: early, end: at("2027-01-05", "00:00"), allDay: false }])).toBeNull()
+    expect(slot([], 1440)).toBeNull()
   })
 })

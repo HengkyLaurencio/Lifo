@@ -3,9 +3,12 @@
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm"
 import { refresh } from "@/lib/refresh"
 import { z } from "zod"
-import { withUser } from "@/db"
+import { type Tx, withUser } from "@/db"
 import { events, taskLabels, taskLists, tasks } from "@/db/schema"
+import { type GoogleSteps, putBackEvent, removeBlocks } from "@/lib/agenda-db"
+import { readUndo, signUndo } from "@/lib/agenda-undo"
 import { addDays, todayIn } from "@/lib/dates"
+import { changeEvents } from "@/lib/google-write"
 import { labelIds } from "@/lib/labels-db"
 import { addQuickTask, markTaskDone, markTasksDone, nextPosition, ownList, syncReminder, syncReminders } from "@/lib/todo-db"
 import { requireUnlocked } from "@/lib/session"
@@ -58,6 +61,7 @@ const taskFields = z.object({
   priority: z.number().int().min(0).max(3),
   listId: z.uuid(),
   reminderMinutes: z.number().int().min(0).max(10_080).nullable(),
+  estimateMinutes: z.number().int().min(5).max(1440).nullish(), // left out: unchanged
   recurrenceRule: z
     .string()
     .regex(/^FREQ=(DAILY(;INTERVAL=\d{1,3})?|WEEKLY;BYDAY=(SU|MO|TU|WE|TH|FR|SA)(,(SU|MO|TU|WE|TH|FR|SA)){0,6}|MONTHLY;BYMONTHDAY=([1-9]|[12]\d|3[01]))$/)
@@ -140,10 +144,21 @@ export async function updateTask(id: string, input: TaskInput): Promise<Result> 
   })
 }
 
-/** TD-07: soft delete to Trash (purged after 30 days by the cleanup job). */
-export async function setTaskDeleted(id: string, deleted: boolean): Promise<Result> {
+type Undo = { undo?: string[] }
+
+/** AG-16: tasks that go to Trash take their planned time along; Undo brings back what was signed then. */
+async function moveBlocks(tx: Tx, userId: string, tz: string, ids: string[], deleted: boolean, undo: string[] | undefined, steps: GoogleSteps) {
+  if (deleted) return (await removeBlocks(tx, userId, ids, tz, steps)).map((u) => signUndo(userId, u))
+  for (const token of undo ?? []) {
+    const u = readUndo(userId, token)
+    if (u?.kind === "all" && ids.includes(u.event.taskId ?? "")) await putBackEvent(tx, userId, u, tz, steps)
+  }
+}
+
+/** TD-07: soft delete to Trash (purged after 30 days by the cleanup job). `undo`: what the deletion returned. */
+export async function setTaskDeleted(id: string, deleted: boolean, undo?: string[]): Promise<Result & Undo> {
   const { userId, tz } = await context()
-  return withUser(userId, async (tx) => {
+  return changeEvents<Result & Undo>(userId, tz, async (tx, steps) => {
     const [t] = await tx
       .update(tasks)
       .set({ deletedAt: deleted ? new Date() : null })
@@ -151,8 +166,9 @@ export async function setTaskDeleted(id: string, deleted: boolean): Promise<Resu
       .returning()
     if (!t) return { ok: false, error: "Task not found" }
     await syncReminder(tx, t, tz)
+    const blocks = await moveBlocks(tx, userId, tz, [t.id], deleted, undo, steps)
     refresh()
-    return { ok: true }
+    return { ok: true, undo: blocks }
   })
 }
 
@@ -313,7 +329,7 @@ const bulkInput = z.object({
   ids: z.array(z.uuid()).min(1, "Select at least one task").max(200),
   op: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("done"), done: z.boolean() }),
-    z.object({ kind: z.literal("delete"), deleted: z.boolean() }),
+    z.object({ kind: z.literal("delete"), deleted: z.boolean(), undo: z.array(z.string()).max(1000).optional() }),
     z.object({ kind: z.literal("date"), dueDate: z.iso.date().nullable() }),
     z.object({ kind: z.literal("list"), listId: z.uuid() }),
     z.object({ kind: z.literal("priority"), priority: z.number().int().min(0).max(3) }),
@@ -322,12 +338,12 @@ const bulkInput = z.object({
 })
 
 /** TD-20: one change for many tasks; done and delete follow the single-task rules (recurrence, reminders, Undo), in one transaction. */
-export async function bulkUpdateTasks(input: z.input<typeof bulkInput>): Promise<Result & { changed?: number; ids?: string[] }> {
+export async function bulkUpdateTasks(input: z.input<typeof bulkInput>): Promise<Result & Undo & { changed?: number; ids?: string[] }> {
   const v = bulkInput.safeParse(input)
   if (!v.success) return { ok: false, error: v.error.issues[0].message }
   const { ids, op } = v.data
   const { userId, tz } = await context()
-  return withUser(userId, async (tx) => {
+  return changeEvents<Result & Undo & { changed?: number; ids?: string[] }>(userId, tz, async (tx, steps) => {
     if (op.kind === "done") {
       const changed = await markTasksDone(tx, userId, tz, ids, op.done)
       refresh()
@@ -340,8 +356,9 @@ export async function bulkUpdateTasks(input: z.input<typeof bulkInput>): Promise
         .where(and(inArray(tasks.id, ids), op.deleted ? isNull(tasks.deletedAt) : isNotNull(tasks.deletedAt)))
         .returning()
       await syncReminders(tx, changed, tz)
+      const undo = await moveBlocks(tx, userId, tz, ids, op.deleted, op.undo, steps)
       refresh()
-      return { ok: true, changed: changed.length }
+      return { ok: true, changed: changed.length, undo }
     }
     const mine = and(inArray(tasks.id, ids), isNull(tasks.deletedAt))
     if (op.kind === "label") {

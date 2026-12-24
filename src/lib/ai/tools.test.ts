@@ -8,7 +8,7 @@ vi.mock("@/db", () => ({ withUser: (_u: string, fn: (tx: unknown) => unknown) =>
 vi.mock("@/lib/session", () => ({ requireUnlocked: async () => ({ userId: "u" }) }))
 vi.mock("@/lib/settings", () => ({ getSettings: async () => ({ timezone: "Asia/Jakarta" }) }))
 vi.mock("@/lib/usage", () => ({ recordUsage: async () => {} }))
-vi.mock("@/lib/agenda-db", () => ({ occurrencesBetween: async () => [], syncEventReminders: async () => {} }))
+vi.mock("@/lib/agenda-db", () => ({ occurrencesBetween: async () => [], syncEventReminders: async () => {}, googleStep: async () => {}, occurrenceState: () => "cancelled" }))
 vi.mock("@/app/(app)/agenda/actions", () => ({ updateEvent: act.updateEvent }))
 vi.mock("@/app/(app)/finance/actions", () => ({ updateTransaction: act.updateTransaction }))
 vi.mock("@/app/(app)/finance/debts/actions", () => ({}))
@@ -54,7 +54,7 @@ describe("a write over several items that fails half-way (AI-1)", () => {
     expect(row).toMatchObject({ status: "confirmed", affected: [{ id: "a" }, { id: "b" }] })
     act.setTaskDeleted.mockClear()
     expect(await undoAiAction(ID)).toEqual({ ok: true })
-    expect(act.setTaskDeleted.mock.calls).toEqual([["a", false], ["b", false]])
+    expect(act.setTaskDeleted.mock.calls).toEqual([["a", false, undefined], ["b", false, undefined]])
   })
   it("changes nothing and says so when the first one fails", async () => {
     const row = actionRow({ tool: "delete_notes", input: { noteIds: ["a", "b"] }, status: "proposed" })
@@ -115,9 +115,9 @@ const ok = { ok: true }
 describe("edits (AI-3)", () => {
   const event = {
     event: { id: ID, title: "Meeting", location: null, description: null, calendarId: "k1", allDay: false, recurrenceRule: null as string | null, recurrenceUntil: null, startsAt: new Date("2026-12-10T03:00:00Z"), endsAt: new Date("2026-12-10T04:00:00Z") },
-    icsUrl: null as string | null,
+    cal: { icsUrl: null as string | null, googleSynced: false, googleWritable: false },
   }
-  const at3 = { event: { ...event.event, startsAt: new Date("2026-12-10T08:00:00Z"), endsAt: new Date("2026-12-10T09:00:00Z") }, icsUrl: null }
+  const at3 = { ...event, event: { ...event.event, startsAt: new Date("2026-12-10T08:00:00Z"), endsAt: new Date("2026-12-10T09:00:00Z") } }
   const weekly = { ...event, event: { ...event.event, recurrenceRule: "FREQ=WEEKLY" } }
 
   it("moves an event: before → after on the card, and Undo restores the old time", async () => {
@@ -147,7 +147,7 @@ describe("edits (AI-3)", () => {
   })
 
   it("refuses imported events, and a repeating event without its occurrence", async () => {
-    rowsTx([{ ...event, icsUrl: "https://calendar.google.com/x.ics" }])
+    rowsTx([{ event: { ...event.event, externalSource: "ics" }, cal: { ...event.cal, icsUrl: "https://calendar.google.com/x.ics" } }])
     expect((await propose("update_event", { eventId: ID, title: "X" })).error).toMatch(/Google Calendar/)
     rowsTx([weekly])
     expect((await propose("update_event", { eventId: ID, title: "X" })).error).toMatch(/repeats/)
@@ -165,7 +165,7 @@ describe("edits (AI-3)", () => {
     rowsTx([weekly], [], [], [weekly], [moved], [])
     const affected = await confirm("update_event", p.input)
     expect(act.updateEvent).toHaveBeenLastCalledWith(ID, expect.objectContaining({ freq: "none" }), "this", originalStart)
-    const log = rowsTx([weekly], [moved], [])
+    const log = rowsTx([weekly], [moved], [], [weekly.event])
     await undo("update_event", affected, p.input)
     expect(log).toEqual(["delete"])
     expect(act.updateEvent).toHaveBeenCalledTimes(1)
