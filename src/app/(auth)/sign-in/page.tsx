@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import Link from "next/link"
 import { Suspense } from "react"
 import { GoogleSignIn } from "./google-sign-in"
 
@@ -37,6 +38,9 @@ export default function SignInPage({ searchParams }: PageProps<"/sign-in">) {
         <SignInNotice searchParams={searchParams} />
       </Suspense>
       <GoogleSignIn />
+      <Link href="/privacy" className="tap relative text-sm text-ink-muted hover:underline">
+        Privacy policy
+      </Link>
     </>
   )
 }

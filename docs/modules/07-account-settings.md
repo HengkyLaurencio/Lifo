@@ -39,6 +39,7 @@ The base module every other module uses: user identity, preferences (theme, time
 | AC-24 | Usage events | First-party events (app opened, + tapped → saved with duration, bill missed, assistant action confirmed/undone) stored in Lifo's own database for the success metrics; no content, no third-party analytics; can be turned off | P2 |
 | AC-25 | Assistant settings | Enter, test, replace or remove your own Gemini API key; turn the Assistant on/off (default off); see what is sent to Google, requests today, and the log of actions it took (see 8. Assistant) | P1 |
 | AC-27 | Google Calendar | Connect or disconnect a Google account, pick its calendars and sync now (AG-11). A permission of its own: sign-in asks for nothing more. The account may differ from the sign-in one | P1 |
+| AC-28 | Privacy policy | `/privacy`, open without signing in and linked from the sign-in page: what is stored, who handles it, Google Calendar and the Assistant. Google requires it to publish the OAuth app. Update it when what Lifo stores or shares changes | P1 |
 | AC-26 | App errors | Server errors of the last 30 days in Settings: kind, code, route and count, from Lifo's own `error_log`. No message, content or user is stored; purged after 90 days | P1 |
 
 ## Security: PIN and biometrics
