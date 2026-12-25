@@ -7,7 +7,7 @@ import { GoogleSync } from "@/components/google-sync"
 import { PhoneActions } from "@/components/shell/page-header"
 import { buttonVariants } from "@/components/ui/button"
 import { withUser } from "@/db"
-import { budgets, debts, goals, googleConnections, subscriptionCharges, subscriptions, taskLists, tasks, transactions } from "@/db/schema"
+import { budgets, debts, goals, googleConnections, habits, subscriptionCharges, subscriptions, taskLists, tasks, transactions } from "@/db/schema"
 import { daysOf, wallClock, weekOf } from "@/lib/agenda"
 import { occurrencesBetween, tasksOf } from "@/lib/agenda-db"
 import { addDays, formatDue, formatDuration, formatTime, timeIn, todayIn, zonedToUtc } from "@/lib/dates"
@@ -23,7 +23,7 @@ import { dueChip, dueOf } from "@/lib/subscriptions"
 import { budgetGoal, percentChange, savingsGoal, weekGoal } from "@/lib/today"
 import { labelNames, withBlocks, withTaskDetails } from "@/lib/todo-db"
 import { cn } from "@/lib/utils"
-import { HabitsCard } from "./habits/habits-client"
+import { FirstHabitCard, HabitsCard } from "./habits/habits-client"
 import { TaskRow } from "./todo/todo-client"
 import { ShowMore } from "./show-more"
 import { type TodayCard, TodayCards } from "./today-cards"
@@ -137,6 +137,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
       occurrences,
       planned: await tasksOf(tx, occurrences),
       habits: (await habitsWithDays(tx, week)).filter((h) => scheduledOn(h, today)),
+      noHabits: !(await tx.select({ id: habits.id }).from(habits).limit(1)).length,
       // with each bill's oldest unpaid charge
       subs: await tx
         .select({ ...getTableColumns(subscriptions), pending: sql<string | null>`min(${subscriptionCharges.dueDate})` })
@@ -468,7 +469,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
       ),
     },
   }
-  // HB-02: hidden on days without one
+  // HB-02: hidden on days without one; before the first habit, a way in. Its own id, so hiding it never hides the real card
   const habitCards: TodayCard[] = d.habits.length
     ? [
         {
@@ -481,7 +482,9 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
           ),
         },
       ]
-    : []
+    : d.noHabits
+      ? [{ id: "first-habit", label: "Add a habit", span: 3, order: 3, dismissible: true, node: <FirstHabitCard /> }]
+      : []
   const extra: TodayCard[] = [
     ...(d.setup.done < d.setup.steps.length || sampleData
       ? [{ id: "start", label: "Getting started", span: 3 as const, dismissible: true, order: 0, node: <GettingStarted steps={d.setup.steps} sample={!!sampleData} /> }]

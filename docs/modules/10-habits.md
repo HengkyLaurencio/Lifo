@@ -14,7 +14,7 @@ To keep the product light it is one card on Today and one page.
 | ID | Feature | Description | Priority |
 | --- | --- | --- | --- |
 | HB-01 | Manage habits | Add, edit, reorder, archive and delete a habit: name, days of the week, green or peach. Deleting asks first, because the history goes too; archiving keeps it | P1 |
-| HB-02 | Tick on Today | A Habits card with the habits planned for today, one tap each; hidden on days without one | P1 |
+| HB-02 | Tick on Today | A Habits card with the habits planned for today, one tap each; hidden on days without one. Before the first habit, a card that offers to add one, with an X to hide it | P1 |
 | HB-03 | Week | `/habits`: a week per habit with its count ("4 of 5 this week") and streak ("6 in a row"); earlier weeks can be opened | P1 |
 | HB-04 | Last 12 weeks | In the habit's detail, one column per week | P1 |
 | HB-05 | Reminder | Optional, at a chosen time on the planned days; none once the habit is done that day | P2 |
@@ -34,7 +34,7 @@ Not built: "3 times a week on any day", amounts and units, breaks, badges, habit
 
 ## Where it opens
 
-The title of the Today card, the command palette, and More in the phone's bottom nav. It is not in the top nav.
+The title of the Today card (or "Add a habit" there before the first one), the command palette, and More in the phone's bottom nav. It is not in the top nav.
 
 ## Data
 

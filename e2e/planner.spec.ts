@@ -98,12 +98,16 @@ test("adds a habit, ticks it on Today and sees it in its week", async ({ page, u
   test.slow() // many pages and pictures
   const { today } = await day(userId)
   const name = `Stretch ${info.project.name}`
-  await page.goto("/habits")
+  // before the first habit, Today offers one
+  await withUser(userId, (tx) => tx.delete(habits))
+  await page.goto("/")
+  await expect(page.getByRole("heading", { name: "Add a habit" })).toBeVisible()
+  await shots(page, info, "first-habit")
   await page.getByRole("button", { name: "New habit" }).click()
   await page.getByLabel("Name").fill(name)
   await page.getByRole("button", { name: "Save", exact: true }).click()
   await expect(page.getByText("Habit added")).toBeVisible()
-  await page.goto("/")
+  await expect(page.getByRole("heading", { name: "Add a habit" })).toBeHidden()
   const tick = page.getByRole("checkbox", { name: `Done today: ${name}` })
   await tick.click()
   await expect(tick).toBeChecked()

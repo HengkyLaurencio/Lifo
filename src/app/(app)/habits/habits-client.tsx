@@ -315,6 +315,21 @@ export function HabitsCard({ habits, today }: { habits: (Pick<HabitView, "id" | 
   )
 }
 
+/** HB-02: on Today until the first habit is made. */
+export function FirstHabitCard() {
+  return (
+    <section aria-labelledby="habits-title" className={cn(card, "flex flex-col items-start gap-3")}>
+      <div className="pr-11">
+        <h2 id="habits-title" className={cardTitle}>
+          Add a habit
+        </h2>
+        <p className="text-sm text-ink-muted">Something small, like reading ten pages. Tick it off here on its days.</p>
+      </div>
+      <NewHabitButton />
+    </section>
+  )
+}
+
 function TodayHabit({ h, today }: { h: React.ComponentProps<typeof HabitsCard>["habits"][number]; today: string }) {
   const [done, toggle] = useTick(h, today, h.done)
   return (
