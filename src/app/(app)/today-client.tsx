@@ -4,6 +4,7 @@ import {
   ArrowRightIcon,
   CheckCircle2Icon,
   CheckIcon,
+  ChevronRightIcon,
   CircleIcon,
   EllipsisVerticalIcon,
   EyeIcon,
@@ -16,7 +17,9 @@ import { useOptimistic, useState, useSyncExternalStore } from "react"
 import { toast } from "sonner"
 import { undoAction, useActionTransition } from "@/components/use-action-transition"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { dayLabel, type SafeToSpend } from "@/lib/cash-flow"
 import { addDays } from "@/lib/dates"
 import { formatIDR } from "@/lib/finance"
 import { OFFLINE_SAVED, orQueue } from "@/lib/offline"
@@ -30,6 +33,7 @@ import { Pop } from "@/components/pop"
 export type MoneySummary = {
   total: number
   delta: number | null
+  safe: SafeToSpend
   spent: number
   budget: { pct: number; over: boolean } | null
   top: { name: string; amount: number }[]
@@ -41,7 +45,7 @@ const plain = (n: number) => formatIDR(n).replace("IDR ", "")
 
 /**
  * TY-04 Money card: balance (AC-17: masked until tapped when "Hide balance" is on), this month's spending with the
- * budget bar and top categories, and the next bill.
+ * budget bar and top categories, and the next bill. FN-27: what is safe to spend, under the balance.
  */
 export function MoneyCard({ m, masked }: { m: MoneySummary; masked: boolean }) {
   const [hidden, setHidden] = useState(masked)
@@ -78,6 +82,7 @@ export function MoneyCard({ m, masked }: { m: MoneySummary; masked: boolean }) {
       >
         <Pop value={total} />
       </p>
+      <SafeToSpendRow s={m.safe} hidden={hidden} className="mb-2 border-b" />
       <p className={row}>
         <span>
           Spent <span className="tabular-nums">{hidden ? "••••" : plain(m.spent)}</span>
@@ -115,6 +120,56 @@ export function MoneyCard({ m, masked }: { m: MoneySummary; masked: boolean }) {
         </Link>
       )}
     </section>
+  )
+}
+
+/** FN-27: one row on an inverse card; a tap shows how the amount is made up, each part linking to its Finance section. */
+export function SafeToSpendRow({ s, hidden = false, className }: { s: SafeToSpend; hidden?: boolean; className?: string }) {
+  const [open, setOpen] = useState(false)
+  const idr = (n: number) => (hidden ? "••••" : formatIDR(n))
+  const until = dayLabel(s.until)
+  const parts = [
+    { href: "/finance/accounts", label: "Money in your accounts", amount: s.money },
+    { href: "/finance/subscriptions", label: `Bills until ${until}`, amount: -s.bills },
+    { href: "/finance/accounts", label: "Owed on credit cards", amount: -s.cards },
+    { href: "/finance/debts", label: `Debts due until ${until}`, amount: -s.debts },
+    { href: "/finance/goals", label: "Saved toward goals", amount: -s.goals },
+  ]
+  const result = !hidden && s.total < 0 ? `Short by ${formatIDR(-s.total)}` : idr(s.total)
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger
+        className={cn("press flex min-h-11 w-full items-center gap-1 border-t border-inverse-line py-2 text-left text-sm text-on-inverse-muted hover:text-on-inverse", className)}
+      >
+        <span className="flex min-w-0 flex-1 flex-wrap justify-between gap-x-3">
+          <span>Safe to spend until {until}</span>{" "}
+          <span className="font-semibold text-on-inverse tabular-nums">{result}</span>
+        </span>
+        <ChevronRightIcon className="size-4 flex-none" strokeWidth={1.75} aria-hidden="true" />
+      </DialogTrigger>
+      <DialogContent>
+        <DialogTitle className="pr-8 text-xl leading-7 font-bold">Safe to spend</DialogTitle>
+        <DialogDescription className="text-sm text-ink-muted">
+          {s.income ? `Until ${until}, when ${s.income} is due to arrive.` : `Until ${until}, the end of the month.`} Before everyday spending.
+        </DialogDescription>
+        <div>
+          <ul aria-label="How it is made up">
+            {parts.map((p) => (
+              <li key={p.label} className="border-b border-line">
+                <Link href={p.href} onClick={() => setOpen(false)} className="flex min-h-11 items-center justify-between gap-3 rounded-sm hover:[&>span:first-child]:underline">
+                  <span>{p.label}</span>
+                  <span className="font-semibold whitespace-nowrap tabular-nums">{idr(p.amount)}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p className="flex min-h-11 items-center justify-between gap-3 text-base font-bold">
+            <span>{!hidden && s.total < 0 ? "Not enough" : "Safe to spend"}</span>
+            <span className={cn("text-right tabular-nums", !hidden && s.total < 0 && "text-negative")}>{result}</span>
+          </p>
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }
 

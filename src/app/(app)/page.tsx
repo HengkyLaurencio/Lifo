@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, getTableColumns, gte, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gte, isNull, lt, lte, or, sql } from "drizzle-orm"
 import { CrosshairIcon, WalletIcon } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
@@ -7,12 +7,14 @@ import { GoogleSync } from "@/components/google-sync"
 import { PhoneActions } from "@/components/shell/page-header"
 import { buttonVariants } from "@/components/ui/button"
 import { withUser } from "@/db"
-import { budgets, debts, goals, googleConnections, habits, subscriptionCharges, subscriptions, taskLists, tasks, transactions } from "@/db/schema"
+import { budgets, goals, googleConnections, habits, taskLists, tasks, transactions } from "@/db/schema"
 import { daysOf, wallClock, weekOf } from "@/lib/agenda"
 import { occurrencesBetween, tasksOf } from "@/lib/agenda-db"
+import { safeToSpend } from "@/lib/cash-flow"
+import { moneyAhead } from "@/lib/cash-flow-db"
 import { addDays, formatDue, formatDuration, formatTime, timeIn, todayIn, zonedToUtc } from "@/lib/dates"
 import { budgetProgress, formatIDR, monthOf } from "@/lib/finance"
-import { debtPaid, goalSaved, spendingByCategory, walletsWithBalance } from "@/lib/finance-db"
+import { goalSaved, spendingByCategory } from "@/lib/finance-db"
 import { eventsSummary, eventWhen } from "@/lib/day-arc"
 import { greeting, hourIn } from "@/lib/format"
 import { scheduledOn, weekCount } from "@/lib/habits"
@@ -131,25 +133,13 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
           .from(transactions)
           .where(and(notDeleted, gte(transactions.occurredOn, month)))
       )[0].n,
-      wallets: await walletsWithBalance(tx),
+      ahead: await moneyAhead(tx),
       byCategory: await spendingByCategory(tx, month),
       budgets: await tx.select({ categoryId: budgets.categoryId, amount: budgets.amount }).from(budgets).where(eq(budgets.month, month)),
       occurrences,
       planned: await tasksOf(tx, occurrences),
       habits: (await habitsWithDays(tx, week)).filter((h) => scheduledOn(h, today)),
       noHabits: !(await tx.select({ id: habits.id }).from(habits).limit(1)).length,
-      // with each bill's oldest unpaid charge
-      subs: await tx
-        .select({ ...getTableColumns(subscriptions), pending: sql<string | null>`min(${subscriptionCharges.dueDate})` })
-        .from(subscriptions)
-        .leftJoin(subscriptionCharges, and(eq(subscriptionCharges.subscriptionId, subscriptions.id), eq(subscriptionCharges.status, "pending")))
-        .where(eq(subscriptions.status, "active"))
-        .groupBy(subscriptions.id),
-      debts: await tx
-        .select({ id: debts.id, person: debts.person, amount: debts.amount, paid: debtPaid, direction: debts.direction, dueDate: debts.dueDate })
-        .from(debts)
-        .where(and(isNull(debts.settledAt), isNotNull(debts.dueDate), lte(debts.dueDate, horizon)))
-        .orderBy(asc(debts.dueDate)),
       savings:
         weeklyGoalKind === "savings" && weeklyGoalRefId
           ? (await tx.select({ name: goals.name, target: goals.targetAmount, saved: goalSaved }).from(goals).where(eq(goals.id, weeklyGoalRefId)))[0]
@@ -166,19 +156,19 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
   const openRows = d.taskRows.filter((t) => t.status === "open")
   const overdue = openRows.filter((t) => t.dueDate! < today || (t.dueDate === today && t.dueTime && t.dueTime.slice(0, 5) < nowTime.slice(0, 5)))
 
-  const openDebts = d.debts.map((x) => ({ ...x, left: Math.max(x.amount - x.paid, 0) }))
+  const openDebts = d.ahead.debts.filter((x) => x.dueDate && x.dueDate <= horizon)
 
   // bills: active expenses due within 7 days or late, nearest first (TY-04, TY-16, TY-17)
-  const due = d.subs
+  const due = d.ahead.items
     .map((s) => {
-      const date = dueOf(s.nextBillingDate, s.pending ? [s.pending] : [])
+      const date = dueOf(s.nextBillingDate, d.ahead.charges.filter((c) => c.subscriptionId === s.id && c.status === "pending").map((c) => c.dueDate))
       return { ...s, date, chip: dueChip(date, today) }
     })
     .filter((s) => s.chip && s.kind === "expense")
     .sort((a, b) => a.date.localeCompare(b.date))
 
   // TY-04
-  const total = d.wallets.reduce((s, w) => s + w.balance, 0)
+  const total = d.ahead.wallets.reduce((s, w) => s + w.balance, 0)
   // shortcut: opening balances of accounts added this month count as last month's money, fine until balance history exists
   const delta = percentChange(total, total - d.monthNet)
   // like Finance → Budgets, only categories with a budget count toward the percent
@@ -188,6 +178,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
   const money = {
     total,
     delta,
+    safe: safeToSpend(d.ahead, today),
     spent: d.byCategory.reduce((s, c) => s + c.amount, 0),
     budget: budget && { pct: budget.pct, over: budget.over },
     top: [...d.byCategory].sort((a, b) => b.amount - a.amount).slice(0, 3).map((c) => ({ name: c.name, amount: c.amount })),
@@ -388,7 +379,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
       id: "money",
       label: "Money",
       order: 2,
-      node: d.wallets.length ? (
+      node: d.ahead.wallets.length ? (
         <MoneyCard m={money} masked={hideBalance} />
       ) : (
         <section className={cn(card, "justify-center")}>

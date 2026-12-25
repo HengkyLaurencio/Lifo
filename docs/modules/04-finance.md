@@ -23,7 +23,7 @@ Finance is a main page (Today, Todo, Agenda, Notes, Finance), also reached with 
 
 | Section | Route | Contents |
 | --- | --- | --- |
-| Overview | `/finance` | Total balance; cards for this month in/out, net worth, budgets, bills due within 7 days and goals, each linking to its section; charts, recent transactions, accounts |
+| Overview | `/finance` | Total balance with safe to spend (FN-27); the next 30 days (FN-29); cards for this month in/out, net worth, budgets, bills due within 7 days and goals, each linking to its section; charts, recent transactions, accounts |
 | Transactions | `/finance/transactions` | History (list or calendar view), filters, search, bulk actions |
 | Budgets | `/finance/budgets` | Monthly budget per category |
 | Bills & Subscriptions | `/finance/subscriptions` | Recurring bills, recurring income and recurring transfers |
@@ -67,6 +67,8 @@ The old `/subscriptions` route redirects to `/finance/subscriptions`.
 | FN-24 | Split transaction | One transaction split across several categories (e.g. a supermarket receipt); budgets count each part | P2 |
 | FN-25 | Bulk actions | Select several transactions → change category (not split ones), account (not transfers) or date, or delete (with Undo) | P2 |
 | FN-26 | Receipt scan (AI) | From a receipt photo, the assistant fills amount, date and payee; the user reviews before saving (see 08 Assistant) | P2 |
+| FN-27 | Safe to spend | Balances of active accounts without credit cards, minus bills until the next recurring income (at most 31 days ahead, otherwise the end of the month), card debt, "I owe" debts due by then and money saved toward goals. A row on Today's Money card and on the overview; a tap shows the parts, each linking to its section. Below zero: "Short by IDR …" | P1 |
+| FN-29 | Cash flow | "Next 30 days" on the overview: the balance per day from recurring items, debts due and card payments, the lowest day marked, and the list of movements. Before everyday spending | P1 |
 
 ### Bills & Subscriptions (recurring)
 
@@ -106,6 +108,9 @@ Every recurring money movement: bills (Spotify, Netflix, rent, internet), recurr
 - Recurring items: each date becomes one `subscription_charges` row with status `pending`, created when it enters the reminder window. The next date is computed from the charge date, not the confirmation date; a charge on the 31st falls on the last day of shorter months. A `pending` charge more than 3 days past is "Overdue" (red chip) and can still be confirmed. Paused or cancelled items are not in the total and create no new charges. A transaction from a charge is linked to it; deleting the transaction returns the charge to `pending`.
 - Goals: progress = sum of contributions (transfers linked to the goal) − withdrawals; reaching the target shows "Goal reached" but does not close the goal automatically. The account of a goal with contributions cannot be changed.
 - Debts: remaining = amount − linked repayments. A debt settles when it is fully repaid and reopens when a repayment is deleted or edited, or its amount changes, so that it no longer is; one marked settled by hand with money still open stays settled; net worth subtracts open "I owe" debts and adds open "Owed to me" debts.
+- Upcoming money (FN-27, FN-29): every unpaid charge of an active item with its own amount (overdue counts today), then every billing date without a charge; a paid or skipped date is not counted again.
+- Safe to spend subtracts bills charged to a card too, and leaves out recurring transfers, expected income and "I owe" debts without a due date. Income that is late or due today does not set the date.
+- Cash flow: a card's current debt leaves on its due day; a card without one is named as not included. Bills charged to a card are not subtracted, transfers between spendable accounts change nothing, and money owed to you is left out.
 - Split transaction: the parts must add up exactly to the transaction amount. The category filter finds a transaction by any of its parts, and the CSV has one line per part.
 
 ## Acceptance criteria
@@ -123,6 +128,7 @@ Every recurring money movement: bills (Spotify, Netflix, rent, internet), recurr
 - [ ] `25k+12.5k` in the amount field saves IDR 37,500.
 - [ ] A split transaction counts each part in its own category budget.
 - [ ] Net worth = total balance − open "I owe" + open "Owed to me".
+- [ ] Safe to spend equals the sum of the parts in its dialog.
 
 ## Data
 

@@ -20,7 +20,7 @@ Today is the first screen after sign-in: one page that summarizes today's tasks,
 | TY-01 | Greeting | "Good morning/afternoon/evening, {name}" by local time (04–12, 12–18, 18–04) and today's date | P0 |
 | TY-02 | Summary line | One line under the greeting: "4 tasks left, 3 events, 1 bill due"; events count down during the day ("1 event to go", "all events done"); each part opens its module (replaces the 4 stat tiles) | P0 |
 | TY-03 | This week's goal | "This week" card: percent, progress bar, an encouraging line and what is left ("18 of 25 tasks done, 2 more to your 80% goal"); the whole card opens the source page | P0 |
-| TY-04 | Money card | Total balance of all accounts with the hide (eye) toggle; spent this month with a budget bar and the top 3 categories; the next bill with its "Today" / "in x days" chip. Merges the former Balance card, Due soon (TY-07) and Spending this month (TY-08) | P0 |
+| TY-04 | Money card | Total balance of all accounts with the hide (eye) toggle; safe to spend until the next income (FN-27), with its parts in a dialog; spent this month with a budget bar and the top 3 categories; the next bill with its "Today" / "in x days" chip. Merges the former Balance card, Due soon (TY-07) and Spending this month (TY-08) | P0 |
 | TY-05 | Tasks | Tasks due today with no time, plus overdue ones; check off right here. "x of y done" in the card title, the first 6 tasks plus "Show all", and an inline "Add a task" row. Timed tasks are on the Schedule (TY-06) | P0 |
 | TY-06 | Schedule | Week strip + one timeline for today: events, timed tasks and bills due today; the item in progress is marked | P0 |
 | TY-07 | Due soon | Merged into the Money card (TY-04) in v1.3 | — |
@@ -66,7 +66,7 @@ Today is the first screen after sign-in: one page that summarizes today's tasks,
 - [ ] Every number matches the number in its source module.
 - [ ] A task due today with a time is on the Schedule and not in the Tasks card; an overdue task is in the Tasks card.
 - [ ] Needs attention shows at most 3 rows plus "Show all"; every row action and "Hide for today" has an Undo; with nothing to show it says "All clear".
-- [ ] The Money card's balance hides with the eye toggle.
+- [ ] The Money card's balance and safe to spend, also in its dialog, hide with the eye toggle and with Hide balance.
 - [ ] Focus mode shows only Needs attention, Schedule and Tasks.
 - [ ] On phones the card order is fixed: Needs attention, Money, Tasks, Schedule, This week, Coming up.
 - [ ] The sky changes at 06:00, 17:00 and 20:00 in the Settings time zone without a flash on load.
@@ -74,4 +74,4 @@ Today is the first screen after sign-in: one page that summarizes today's tasks,
 
 ## Data used
 
-No tables of its own (`user_settings.reviewed_week` marks the last week reviewed). Reads `tasks`, `events`, `transactions`, `wallets`, `budgets`, `subscriptions`, `debts`, `habits` and `user_settings` (see the ERD).
+No tables of its own (`user_settings.reviewed_week` marks the last week reviewed). Reads `tasks`, `events`, `transactions`, `wallets`, `budgets`, `subscriptions`, `subscription_charges`, `debts`, `goals`, `habits` and `user_settings` (see the ERD).
