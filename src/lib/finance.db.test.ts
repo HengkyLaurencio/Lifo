@@ -2,10 +2,12 @@
 import { and, eq } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { db, withUser } from "@/db"
-import { budgets, categories, debts, notifications, subscriptions, transactionSplits, transactions, users, wallets } from "@/db/schema"
-import { categoryInUse, inCategory, netWorthTrend, openDebts, spendingByCategory, spendingByMonth, spentInCategory, statementBalance, transactionRows, walletsWithBalance, withBudgetAlert, withRepaymentCheck } from "./finance-db"
+import { budgets, categories, debts, notifications, payees, subscriptions, transactionSplits, transactions, users, wallets } from "@/db/schema"
+import { categoryInUse, correctBalance, importHints, importRows, inCategory, namedCategory, netWorthTrend, openDebts, spendingByCategory, spendingByMonth, spentInCategory, statementBalance, transactionRows, walletsWithBalance, withBudgetAlert, withRepaymentCheck } from "./finance-db"
 
 let u = ""
+let stranger = "" // another user, whose rows must stay out of reach
+const theirs = { wallet: "", category: "", payee: "" }
 const ids = { cash: "", bank: "", food: "", salary: "" }
 const balances = async () =>
   Object.fromEntries((await withUser(u, (tx) => walletsWithBalance(tx))).map((w) => [w.name, w.balance]))
@@ -33,10 +35,21 @@ beforeAll(async () => {
       .returning()
     Object.assign(ids, { cash: cash.id, bank: bank.id, food: food.id, salary: salary.id })
   })
+  const [other] = await db
+    .insert(users)
+    .values({ name: "Finance stranger", email: `fin-other-${Date.now()}@test.invalid` })
+    .returning({ id: users.id })
+  stranger = other.id
+  await withUser(stranger, async (tx) => {
+    const [w] = await tx.insert(wallets).values({ userId: stranger, name: "Theirs", type: "cash" }).returning()
+    const [c] = await tx.insert(categories).values({ userId: stranger, name: "Theirs", kind: "expense" }).returning()
+    const [p] = await tx.insert(payees).values({ userId: stranger, name: "Theirs" }).returning()
+    Object.assign(theirs, { wallet: w.id, category: c.id, payee: p.id })
+  })
 })
 
 afterAll(async () => {
-  if (u) await db.delete(users).where(eq(users.id, u))
+  for (const id of [u, stranger]) if (id) await db.delete(users).where(eq(users.id, id))
 })
 
 describe("wallet balances", () => {
@@ -243,5 +256,136 @@ describe("FN-18 statement balance (FIN-13)", () => {
       ])
       expect(await statementBalance(tx, card.id, "2027-04-21", "2027-05-20")).toBe(200_000)
     })
+  })
+})
+
+/** An account of its own, so these tests don't move the balances above. */
+const newWallet = async (name: string, type: "bank" | "credit", openingBalance = 0) =>
+  (await withUser(u, (tx) => tx.insert(wallets).values({ userId: u, name, type, openingBalance }).returning({ id: wallets.id })))[0].id
+const inWallet = (id: string) => withUser(u, (tx) => tx.select().from(transactions).where(eq(transactions.walletId, id)))
+
+describe("FN-28 balance check", () => {
+  const today = "2027-06-10"
+  const correct = (walletId: string, realBalance: number, id: string = crypto.randomUUID()) => withUser(u, (tx) => correctBalance(tx, u, { id, walletId, realBalance, today }))
+  const balance = async (name: string) => (await balances())[name]
+
+  it("adjusts down, up and by zero with a transaction in Other", async () => {
+    const w = await newWallet("Checked", "bank", 500_000)
+    expect(await correct(w, 450_000)).toEqual({ difference: -50_000 })
+    expect(await balance("Checked")).toBe(450_000)
+    expect(await correct(w, 470_000)).toEqual({ difference: 20_000 })
+    expect(await correct(w, 470_000)).toEqual({ difference: 0 })
+    const rows = await withUser(u, (tx) => transactionRows(tx, eq(transactions.walletId, w), 10))
+    expect(rows.map((r) => [r.type, r.amount, r.categoryName, r.note, r.occurredOn]).sort()).toEqual([
+      ["expense", 50_000, "Other", "Balance adjustment", today],
+      ["income", 20_000, "Other", "Balance adjustment", today],
+    ])
+  })
+
+  it("works for a card: owing more is spending, and it can be overpaid", async () => {
+    const card = await newWallet("Checked card", "credit", -100_000)
+    expect(await correct(card, -150_000)).toEqual({ difference: -50_000 })
+    expect(await correct(card, 25_000)).toEqual({ difference: 175_000 })
+    expect(await balance("Checked card")).toBe(25_000)
+  })
+
+  it("saves once for a repeated id, also at the same time, and answers the same", async () => {
+    const w = await newWallet("Tapped twice", "bank", 100_000)
+    const id = crypto.randomUUID()
+    expect(await Promise.all([correct(w, 80_000, id), correct(w, 80_000, id)])).toEqual([{ difference: -20_000 }, { difference: -20_000 }])
+    // spending logged in between must not turn the repeat into a second correction
+    await withUser(u, (tx) => tx.insert(transactions).values({ userId: u, walletId: w, type: "expense", amount: 5_000, categoryId: ids.food, occurredOn: today }))
+    expect(await correct(w, 80_000, id)).toEqual({ difference: -20_000 })
+    expect(await inWallet(w)).toHaveLength(2)
+  })
+
+  it("two checks at once end at the real balance", async () => {
+    const w = await newWallet("Two devices", "bank", 100_000)
+    await Promise.all([correct(w, 70_000), correct(w, 70_000)])
+    expect(await balance("Two devices")).toBe(70_000)
+    expect(await inWallet(w)).toHaveLength(1)
+  })
+
+  it("does not claim an undone adjustment is saved", async () => {
+    const w = await newWallet("Undone", "bank", 10_000)
+    const id = crypto.randomUUID()
+    await correct(w, 5_000, id)
+    await withUser(u, (tx) => tx.update(transactions).set({ deletedAt: new Date() }).where(eq(transactions.id, id)))
+    expect(await correct(w, 5_000, id)).toHaveProperty("error")
+  })
+
+  it("refuses another user's account", async () => {
+    expect(await correct(theirs.wallet, 1_000)).toEqual({ error: "Account not found" })
+  })
+
+  it("fires the budget alert, and uses an archived Other", async () => {
+    const w = await newWallet("Budgeted", "bank", 100_000)
+    const sent = await withUser(u, async (tx) => {
+      const other = await namedCategory(tx, u, "Other", "expense")
+      await tx.update(categories).set({ archivedAt: new Date() }).where(eq(categories.id, other))
+      const [b] = await tx.insert(budgets).values({ userId: u, categoryId: other, month: "2027-07-01", amount: 50_000 }).returning()
+      await correctBalance(tx, u, { id: crypto.randomUUID(), walletId: w, realBalance: 55_000, today: "2027-07-05" })
+      await tx.update(categories).set({ archivedAt: null }).where(eq(categories.id, other))
+      return tx.select({ body: notifications.body }).from(notifications).where(eq(notifications.sourceId, b.id))
+    })
+    expect(sent).toEqual([{ body: expect.stringMatching(/80%/) }])
+  })
+})
+
+describe("FN-12 statement import", () => {
+  const format = { date: "Tanggal", amount: "Jumlah", note: "Keterangan", type: null, dateFormat: "DD/MM/YYYY" as const, positiveIsSpending: false }
+  const row = { occurredOn: "2027-08-01", type: "expense" as const, amount: 40_000, note: "Gojek 123" }
+  const run = (walletId: string, rows: Parameters<typeof importRows>[2]["rows"]) =>
+    withUser(u, (tx) => importRows(tx, u, { walletId, expenseCategoryId: ids.food, incomeCategoryId: ids.salary, rows, format }))
+  const hintsOf = (walletId: string) => withUser(u, (tx) => importHints(tx, walletId))
+
+  it("saves each row's category and payee and the format; the same file again adds nothing", async () => {
+    const w = await newWallet("Import", "bank")
+    const [rides, payee, budget] = await withUser(u, async (tx) => {
+      const [c] = await tx.insert(categories).values({ userId: u, name: "Rides", kind: "expense" }).returning()
+      const [p] = await tx.insert(payees).values({ userId: u, name: "Gojek", defaultCategoryId: c.id }).returning()
+      const [b] = await tx.insert(budgets).values({ userId: u, categoryId: c.id, month: "2027-08-01", amount: 40_000 }).returning()
+      return [c.id, p.id, b.id]
+    })
+    const rows = [
+      { ...row, categoryId: rides, payeeId: payee },
+      { ...row, note: "Lunch" },
+      { ...row, type: "income" as const, note: "Pay" },
+    ]
+    expect(await run(w, rows)).toEqual({ added: 3, duplicates: 0 })
+    expect(await run(w, rows.map((r) => ({ ...r, categoryId: undefined, payeeId: undefined })))).toEqual({ added: 0, duplicates: 3 })
+    const saved = await inWallet(w)
+    expect(Object.fromEntries(saved.map((t) => [t.note, [t.categoryId, t.payeeId]]))).toEqual({ "Gojek 123": [rides, payee], Lunch: [ids.food, null], Pay: [ids.salary, null] })
+    // the alert counts the row's own category
+    expect(await withUser(u, (tx) => tx.select({ id: notifications.id }).from(notifications).where(eq(notifications.sourceId, budget)))).toHaveLength(1)
+    expect((await hintsOf(w))?.format).toEqual(format)
+  })
+
+  it("refuses another user's account, category and payee, and a category of the wrong kind, without saving anything", async () => {
+    const w = await newWallet("Refused", "bank")
+    expect(await run(theirs.wallet, [row])).toEqual({ error: "Account not found" })
+    expect(await run(w, [row, { ...row, categoryId: theirs.category }])).toEqual({ error: "Category not found" })
+    expect(await run(w, [{ ...row, type: "income", categoryId: ids.food }])).toEqual({ error: "Category not found" })
+    expect(await run(w, [{ ...row, payeeId: theirs.payee }])).toEqual({ error: "Payee not found" })
+    expect(await inWallet(w)).toEqual([])
+    expect((await hintsOf(w))?.format).toBeNull()
+  })
+
+  it("hints hold the latest category per description, and only the user's own data", async () => {
+    const w = await newWallet("Hints", "bank")
+    const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10)
+    await withUser(u, async (tx) => {
+      const [old] = await tx.insert(categories).values({ userId: u, name: "Old", kind: "expense" }).returning()
+      const base = { userId: u, walletId: w, type: "expense" as const, amount: 1_000 }
+      await tx.insert(transactions).values([
+        { ...base, note: "Hint shop 11", categoryId: old.id, occurredOn: day(20) },
+        { ...base, note: "HINT  shop 12", categoryId: ids.food, occurredOn: day(10) },
+        { ...base, note: "Hint long ago", categoryId: ids.food, occurredOn: day(400) },
+      ])
+    })
+    const hints = await hintsOf(w)
+    expect(hints?.history.filter((h) => h.text.startsWith("hint"))).toEqual([{ text: "hint shop", type: "expense", categoryId: ids.food }])
+    expect(hints?.payees.some((p) => p.id === theirs.payee)).toBe(false)
+    expect(await hintsOf(theirs.wallet)).toBeNull()
   })
 })

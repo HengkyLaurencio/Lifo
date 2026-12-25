@@ -1,11 +1,11 @@
 "use server"
 
-import { and, eq, isNull, sql } from "drizzle-orm"
+import { and, eq, isNull } from "drizzle-orm"
 import { refresh } from "@/lib/refresh"
 import { z } from "zod"
-import { type Tx, withUser } from "@/db"
-import { categories, debts, notifications, transactions } from "@/db/schema"
-import { ownWallet, unsentDebtReminders, withBudgetAlert, withDebtSettlement } from "@/lib/finance-db"
+import { withUser } from "@/db"
+import { debts, notifications, transactions } from "@/db/schema"
+import { namedCategory, ownWallet, unsentDebtReminders, withBudgetAlert, withDebtSettlement } from "@/lib/finance-db"
 import { firstIssue } from "@/lib/result"
 import { requireUnlocked } from "@/lib/session"
 
@@ -57,19 +57,6 @@ export async function deleteDebt(id: string): Promise<Result> {
   return { ok: true }
 }
 
-/** The "Debts" category of a kind, created the first time it is needed. */
-async function debtCategory(tx: Tx, userId: string, kind: "income" | "expense") {
-  const find = () =>
-    tx
-      .select({ id: categories.id })
-      .from(categories)
-      .where(and(eq(categories.kind, kind), sql`lower(${categories.name}) = 'debts'`))
-  const [c] = await find()
-  if (c) return c.id
-  await tx.insert(categories).values({ userId, name: "Debts", kind, icon: "banknote", tone: "peach" }).onConflictDoNothing()
-  return (await find())[0].id
-}
-
 const payInput = z.object({
   amount: z.number().int().min(1, "Enter an amount").max(MAX, "Amount is too large"),
   walletId: z.uuid("Pick an account"),
@@ -86,7 +73,7 @@ export async function recordRepayment(debtId: string, input: z.input<typeof payI
     if (!d) return { ok: false, error: "Debt not found" }
     if (!(await ownWallet(tx, v.data.walletId))) return { ok: false, error: "Account not found", field: "walletId" }
     const type = d.direction === "i_owe" ? ("expense" as const) : ("income" as const)
-    const categoryId = await debtCategory(tx, userId, type)
+    const categoryId = await namedCategory(tx, userId, "Debts", type)
     const row = {
       userId,
       type,

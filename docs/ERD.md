@@ -40,6 +40,11 @@ Not yet in `src/db/schema/`; added when each feature is built. Details in "Plann
 
 - **New table:** `error_log` (Account & Settings): `day`, `kind`, `route`, `name`, `code`, `digest`, `count`, `last_at`; unique per day, kind, route, name and code. No user and no content (AC-26), so no row-level security.
 - **New columns:** `push_devices.session_id` (deleted with its session; null for devices registered before), `events.time_zone`.
+
+## Added Dec 25, 2026 — Next round
+
+- **New columns:** `wallets.statement_format` (FN-12), `user_settings.last_export_at` (AC-30), `extension_tokens.shows_agenda` (XT-13).
+- **`notifications.type`** and `user_settings.notify_prefs` add `backup` (AC-30).
 - **Trigger:** `transactions_relink_charge_on_restore`.
 
 ## Added Dec 24, 2026 — Planning
@@ -119,7 +124,7 @@ The columns `id`, `user_id`, `created_at`, `updated_at` exist on every data tabl
 
 Signing out, Forgot PIN, or 10 wrong PINs delete the session row.
 
-**extension\_tokens** — connection codes of the new tab extension; each opens `/api/newtab` (Todo and Notes) only. No RLS: read before the user is known.
+**extension\_tokens** — connection codes of the new tab extension; each opens `/api/newtab` only: Todo and Notes, plus today's events and habits when `shows_agenda` is on. No RLS: read before the user is known.
 
 | Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
@@ -127,6 +132,7 @@ Signing out, Forgot PIN, or 10 wrong PINs delete the session row.
 | name | text | not null | The browser, named by the user |
 | token\_hash | text | UQ, not null | SHA-256 of the code; the code itself is never stored |
 | last\_used\_at | timestamptz | null | Written at most once a day |
+| shows\_agenda | boolean | not null, default false | XT-13: may also read today's events and habits, and check off habits |
 
 Revoking, Forgot PIN and deleting the account delete the row.
 
@@ -320,6 +326,7 @@ Revoked from Settings or on Forgot PIN = row deleted.
 | name | text | not null | BCA, GoPay, Cash |
 | type | text | check in (cash, bank, ewallet, credit, other) |  |
 | opening\_balance | bigint | default 0 | Balance when the account was created |
+| statement\_format | jsonb | null | FN-12: how the last import read the file: header names of the date, amount, note and type columns, `dateFormat`, `positiveIsSpending` |
 | position | integer |  |  |
 | archived\_at | timestamptz | null |  |
 
@@ -611,6 +618,7 @@ Purged after 13 months by the 3:00 AM job.
 | today\_layout | jsonb | null | Card order and hidden cards (TY-10) |
 | usage\_events\_enabled | boolean | default true | AC-24 |
 | sample\_data | jsonb | null | TY-15: ids of the sample rows per table, so "Remove sample data" deletes exactly them |
+| last\_export\_at | timestamptz | null | AC-30: when the last export started |
 
 **links** — linked items between any two records (CX-09, v1.3). Shared group; RLS like the other tables.
 

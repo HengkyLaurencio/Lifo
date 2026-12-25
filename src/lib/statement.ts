@@ -1,4 +1,7 @@
 // FN-12: bank statement CSV import, the parsing half (pure, runs on the device before upload).
+import type { StatementFormat } from "@/db/schema/finance"
+
+export type { StatementFormat }
 
 /** Rows of cells; the delimiter (comma, semicolon or tab) is taken from the first line. Quotes follow RFC 4180. */
 export function parseCsv(text: string): string[][] {
@@ -107,4 +110,38 @@ export function unseenRows<T extends StatementRow>(existing: (Omit<StatementRow,
     left.set(key(r), n - 1)
     return n <= 0
   })
+}
+
+/** How a file is read: which columns, the date format, and what the sign means. */
+export type Columns = { map: Mapping; dateFormat: DateFormat; positiveIsSpending: boolean }
+
+/** The account's saved format as columns of this file; null unless each saved header is in it exactly once. */
+export function savedColumns(header: string[], f: StatementFormat): Columns | null {
+  const at = (name: string) => (header.indexOf(name) === header.lastIndexOf(name) ? header.indexOf(name) : -1)
+  const map = { date: at(f.date), amount: at(f.amount), note: at(f.note), type: f.type === null ? null : at(f.type) }
+  return Object.values(map).includes(-1) ? null : { map, dateFormat: f.dateFormat, positiveIsSpending: f.positiveIsSpending }
+}
+
+/** What the guesses are made from; `history` holds one entry per cleaned description and type, the most recent one. */
+export type StatementHints = {
+  format: StatementFormat | null
+  payees: { id: string; name: string; categoryId: string | null; kind: "income" | "expense" | null }[]
+  history: { text: string; type: "income" | "expense"; categoryId: string }[]
+}
+
+/** Bank descriptions differ by dates and reference numbers: without digits and extra spaces, in lower case. */
+export const cleanDescription = (text: string) => text.replace(/\d+/g, " ").replace(/\s+/g, " ").trim().toLowerCase()
+
+const words = (text: string) => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `
+
+/** The payee whose whole name is in the description (longest first) and its category, else the last category of the same description. */
+export function guessCategory(description: string, type: "income" | "expense", payees: StatementHints["payees"], history: StatementHints["history"]) {
+  const line = words(description)
+  const payee = payees
+    .filter((p) => words(p.name).trim() && line.includes(words(p.name)))
+    .sort((a, b) => b.name.length - a.name.length)
+    .at(0)
+  const text = cleanDescription(description)
+  const categoryId = payee?.kind === type ? payee.categoryId : (history.find((h) => h.type === type && h.text === text)?.categoryId ?? null)
+  return { categoryId, payeeId: payee?.id ?? null }
 }

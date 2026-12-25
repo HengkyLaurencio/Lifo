@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { guessDateFormat, parseAmount, parseCsv, parseDate, toStatementRows, unseenRows } from "./statement"
+import { cleanDescription, guessCategory, guessDateFormat, parseAmount, parseCsv, parseDate, savedColumns, type StatementHints, toStatementRows, unseenRows } from "./statement"
 
 describe("parseCsv", () => {
   it("reads quoted cells, the delimiter and CRLF", () => {
@@ -74,4 +74,49 @@ describe("unseenRows (FIN-09)", () => {
     expect(unseenRows([coffee, coffee], [coffee, coffee])).toEqual([])
   })
   it("treats a missing note as an empty one", () => expect(unseenRows([{ ...coffee, note: null }], [{ ...coffee, note: "" }])).toEqual([]))
+})
+
+describe("savedColumns (FN-12)", () => {
+  const format = { date: "Tanggal", amount: "Jumlah", note: "Keterangan", type: "DB/CR", dateFormat: "DD/MM/YYYY" as const, positiveIsSpending: false }
+  it("finds the headers in another order", () => {
+    expect(savedColumns(["DB/CR", "Keterangan", "Saldo", "Tanggal", "Jumlah"], format)).toEqual({
+      map: { date: 3, amount: 4, note: 1, type: 0 },
+      dateFormat: "DD/MM/YYYY",
+      positiveIsSpending: false,
+    })
+    expect(savedColumns(["Tanggal", "Keterangan", "Jumlah"], { ...format, type: null })?.map.type).toBeNull()
+  })
+  it("gives up when a header is missing or there twice", () => {
+    expect(savedColumns(["Tanggal", "Keterangan", "Jumlah"], format)).toBeNull()
+    expect(savedColumns(["Tanggal", "Keterangan", "Jumlah", "Jumlah", "DB/CR"], format)).toBeNull()
+  })
+})
+
+describe("guessCategory (FN-12)", () => {
+  const payees: StatementHints["payees"] = [
+    { id: "go", name: "Go", categoryId: "games", kind: "expense" },
+    { id: "gojek", name: "Gojek", categoryId: "transport", kind: "expense" },
+    { id: "gojek-food", name: "Gojek Food", categoryId: "food", kind: "expense" },
+    { id: "new", name: "Alfamart", categoryId: null, kind: null },
+  ]
+  const history: StatementHints["history"] = [
+    { text: cleanDescription("TRSF 0112  Alfamart 88"), type: "expense", categoryId: "shopping" },
+    { text: cleanDescription("Refund 1"), type: "expense", categoryId: "fees" },
+    { text: cleanDescription("Refund 1"), type: "income", categoryId: "other-income" },
+  ]
+  const guess = (text: string, type: "income" | "expense" = "expense") => guessCategory(text, type, payees, history)
+
+  it("matches a payee's whole name, longest first", () => {
+    expect(guess("QRIS GOJEK*123 Jakarta")).toEqual({ categoryId: "transport", payeeId: "gojek" })
+    expect(guess("gojek  food 99")).toEqual({ categoryId: "food", payeeId: "gojek-food" })
+    expect(guess("Good Coffee")).toEqual({ categoryId: null, payeeId: null })
+  })
+  it("uses the same description without its numbers, also for a payee without a category", () => {
+    expect(guess("trsf 0512 Alfamart 91")).toEqual({ categoryId: "shopping", payeeId: "new" })
+    expect(guess("Refund 2027")).toEqual({ categoryId: "fees", payeeId: null })
+  })
+  it("never gives income an expense category", () => {
+    expect(guess("Gojek refund", "income")).toEqual({ categoryId: null, payeeId: "gojek" })
+    expect(guess("Refund 7", "income").categoryId).toBe("other-income")
+  })
 })

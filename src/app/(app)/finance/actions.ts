@@ -8,8 +8,10 @@ import { budgets, categories, payees, transactionSplits, transactionTemplates, t
 import { addMonths, CATEGORY_ICONS, WALLET_TYPES } from "@/lib/finance"
 import { requireUnlocked } from "@/lib/session"
 import { firstIssue } from "@/lib/result"
-import { unseenRows } from "@/lib/statement"
-import { categoryInUse, ownCategory, ownWallet, upsertPayee, withBudgetAlert, withRepaymentCheck } from "@/lib/finance-db"
+import { getSettings } from "@/lib/settings"
+import { todayIn } from "@/lib/dates"
+import { DATE_FORMATS, type StatementHints } from "@/lib/statement"
+import { categoryInUse, correctBalance, importHints, importRows, ownCategory, ownWallet, upsertPayee, withBudgetAlert, withRepaymentCheck } from "@/lib/finance-db"
 
 type Result = { ok: true } | { ok: false; error: string; field?: string }
 
@@ -48,6 +50,22 @@ export async function setWalletArchived(id: string, archived: boolean): Promise<
   await withUser(userId, (tx) => tx.update(wallets).set({ archivedAt: archived ? new Date() : null }).where(eq(wallets.id, id)))
   refresh()
   return { ok: true }
+}
+
+const balanceInput = z.object({ walletId: z.uuid(), realBalance: z.number().int("Whole rupiah only").min(-MAX).max(MAX), id: z.uuid() })
+
+/** FN-28: log the difference between the real balance and Lifo's; `difference` 0 = already right. */
+export async function adjustBalance(walletId: string, realBalance: number, id: string): Promise<Result & { difference?: number }> {
+  const { userId } = await requireUnlocked()
+  const v = balanceInput.safeParse({ walletId, realBalance, id })
+  if (!v.success) return firstIssue(v.error)
+  const today = todayIn((await getSettings(userId)).timezone)
+  return withUser(userId, async (tx) => {
+    const r = await correctBalance(tx, userId, { ...v.data, today })
+    if ("error" in r) return { ok: false, error: r.error }
+    refresh()
+    return { ok: true, difference: r.difference }
+  })
 }
 
 // shortcut: receipts live in the row as a data URL (≈ 200 KB each); move to object storage if they pile up
@@ -400,6 +418,8 @@ export async function copyBudgets(monthStart: string): Promise<Result> {
   return { ok: true }
 }
 
+// a longer header is not worth remembering: cut, it no longer matches and the columns are guessed again
+const header = z.string().transform((s) => s.slice(0, 200))
 const importInput = z.object({
   walletId: z.uuid("Pick an account"),
   expenseCategoryId: z.uuid("Pick a category for spending"),
@@ -411,10 +431,13 @@ const importInput = z.object({
         amount: z.number().int().min(1).max(MAX),
         type: z.enum(["expense", "income"]),
         note: z.string().trim().max(500),
+        categoryId: z.uuid().optional(),
+        payeeId: z.uuid().optional(),
       }),
     )
     .min(1, "No rows to import")
     .max(2000, "At most 2,000 rows at a time"),
+  format: z.object({ date: header, amount: header, note: header, type: header.nullable(), dateFormat: z.enum(DATE_FORMATS), positiveIsSpending: z.boolean() }).optional(),
 })
 
 /**
@@ -425,28 +448,17 @@ export async function importStatement(input: z.input<typeof importInput>): Promi
   const { userId } = await requireUnlocked()
   const v = importInput.safeParse(input)
   if (!v.success) return firstIssue(v.error)
-  const { walletId, expenseCategoryId, incomeCategoryId, rows } = v.data
   return withUser(userId, async (tx) => {
-    if (!(await ownWallet(tx, walletId))) return { ok: false, error: "Account not found" }
-    if ((await ownCategory(tx, expenseCategoryId)) !== "expense" || (await ownCategory(tx, incomeCategoryId)) !== "income")
-      return { ok: false, error: "Category not found" }
-    const dates = rows.map((r) => r.occurredOn).sort()
-    const existing = await tx
-      .select({ occurredOn: transactions.occurredOn, type: transactions.type, amount: transactions.amount, note: transactions.note })
-      .from(transactions)
-      .where(and(eq(transactions.walletId, walletId), isNull(transactions.deletedAt), sql`${transactions.occurredOn} between ${dates[0]} and ${dates.at(-1)}`))
-    const fresh = unseenRows(existing, rows)
-    const values = fresh.map((r) => ({
-      userId,
-      walletId,
-      type: r.type,
-      amount: r.amount,
-      categoryId: r.type === "expense" ? expenseCategoryId : incomeCategoryId,
-      occurredOn: r.occurredOn,
-      note: r.note || null,
-    }))
-    if (values.length) await withBudgetAlert(tx, userId, values, () => tx.insert(transactions).values(values))
+    const r = await importRows(tx, userId, v.data)
+    if ("error" in r) return { ok: false, error: r.error }
     refresh()
-    return { ok: true, added: fresh.length, duplicates: rows.length - fresh.length }
+    return { ok: true, ...r }
   })
+}
+
+/** FN-12: the account's saved format, and what the preview guesses categories from. */
+export async function statementHints(walletId: string): Promise<StatementHints | null> {
+  const { userId } = await requireUnlocked()
+  if (!z.uuid().safeParse(walletId).success) return null
+  return withUser(userId, (tx) => importHints(tx, walletId))
 }

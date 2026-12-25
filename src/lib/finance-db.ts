@@ -4,6 +4,7 @@ import type { Tx } from "@/db"
 import { budgets, categories, debts, notifications, payees, subscriptions, transactionSplits, transactionTemplates, transactions, wallets } from "@/db/schema"
 import { todayIn } from "./dates"
 import { addMonths, budgetLines, crossedThreshold, formatMonth, monthEnd, settlementChange, type SpendingLine } from "./finance"
+import { cleanDescription, type StatementFormat, type StatementHints, type StatementRow, unseenRows } from "./statement"
 
 // "wallets"."id" is written out: drizzle renders ${wallets.id} unqualified, which the subquery would bind to t.id
 /** FN-04: opening balance + income − expenses − transfers out + transfers in (deleted transactions excluded). */
@@ -240,6 +241,21 @@ export async function ownCategory(tx: Tx, id: string) {
   return c?.kind
 }
 
+const NAMED = { Debts: { icon: "banknote", tone: "peach" }, Other: { icon: "ellipsis", tone: "brand" } } as const
+
+/** The "Debts" (FN-23) or "Other" (FN-28) category of a kind, also an archived one; created when it is missing. */
+export async function namedCategory(tx: Tx, userId: string, name: keyof typeof NAMED, kind: "income" | "expense") {
+  const find = () =>
+    tx
+      .select({ id: categories.id })
+      .from(categories)
+      .where(and(eq(categories.kind, kind), sql`lower(${categories.name}) = lower(${name})`))
+  const [c] = await find()
+  if (c) return c.id
+  await tx.insert(categories).values({ userId, name, kind, ...NAMED[name] }).onConflictDoNothing()
+  return (await find())[0].id
+}
+
 /** Anything the database refuses to delete a category under: transactions (also in Trash), split parts, budgets and bills. */
 export async function categoryInUse(tx: Tx, id: string) {
   const [used] = await tx
@@ -350,4 +366,99 @@ export async function withBudgetAlert<T>(tx: Tx, userId: string, lines: Spending
       .onConflictDoNothing()
   }
   return result
+}
+
+/**
+ * FN-28: one transaction in "Other" that brings an account to its real balance. Answers the signed difference that was
+ * saved (0 = already right). The same `id` again saves nothing and answers the first difference.
+ */
+export async function correctBalance(tx: Tx, userId: string, v: { id: string; walletId: string; realBalance: number; today: string }): Promise<{ difference: number } | { error: string }> {
+  // the lock also holds back new transactions of this account: their foreign key needs the row
+  const [w] = await tx.select({ id: wallets.id }).from(wallets).where(eq(wallets.id, v.walletId)).for("update")
+  if (!w) return { error: "Account not found" }
+  const [saved] = await tx
+    .select({ type: transactions.type, amount: transactions.amount })
+    .from(transactions)
+    .where(and(eq(transactions.id, v.id), eq(transactions.walletId, v.walletId), isNull(transactions.deletedAt)))
+  if (saved) return { difference: saved.type === "income" ? saved.amount : -saved.amount }
+  // a statement of its own: it sees what was committed while this one waited for the lock
+  const [{ balance }] = await tx.select({ balance: balanceOf }).from(wallets).where(eq(wallets.id, v.walletId))
+  const difference = v.realBalance - balance
+  if (!difference) return { difference: 0 }
+  const type = difference > 0 ? ("income" as const) : ("expense" as const)
+  const row = {
+    id: v.id,
+    userId,
+    walletId: v.walletId,
+    type,
+    amount: Math.abs(difference),
+    categoryId: await namedCategory(tx, userId, "Other", type),
+    occurredOn: v.today,
+    note: "Balance adjustment",
+  }
+  const done = await withBudgetAlert(tx, userId, [row], () => tx.insert(transactions).values(row).onConflictDoNothing().returning({ id: transactions.id }))
+  // the id belongs to something else, e.g. an adjustment that was undone
+  return done.length ? { difference } : { error: "Couldn't save the adjustment. Try again." }
+}
+
+export type ImportRow = StatementRow & { categoryId?: string; payeeId?: string }
+export type StatementImport = { walletId: string; expenseCategoryId: string; incomeCategoryId: string; rows: ImportRow[]; format?: StatementFormat }
+
+/** FN-12: save the rows the account doesn't have yet, and how the file was read. */
+export async function importRows(tx: Tx, userId: string, v: StatementImport): Promise<{ added: number; duplicates: number } | { error: string }> {
+  if (!(await ownWallet(tx, v.walletId))) return { error: "Account not found" }
+  const defaults = { expense: v.expenseCategoryId, income: v.incomeCategoryId }
+  const categoryIds = [...new Set([...Object.values(defaults), ...v.rows.flatMap((r) => r.categoryId ?? [])])]
+  const kinds = new Map((await tx.select({ id: categories.id, kind: categories.kind }).from(categories).where(inArray(categories.id, categoryIds))).map((c) => [c.id, c.kind]))
+  if (kinds.get(defaults.expense) !== "expense" || kinds.get(defaults.income) !== "income" || v.rows.some((r) => r.categoryId && kinds.get(r.categoryId) !== r.type))
+    return { error: "Category not found" }
+  const payeeIds = [...new Set(v.rows.flatMap((r) => r.payeeId ?? []))]
+  if (payeeIds.length && (await tx.select({ id: payees.id }).from(payees).where(inArray(payees.id, payeeIds))).length !== payeeIds.length)
+    return { error: "Payee not found" }
+
+  const dates = v.rows.map((r) => r.occurredOn).sort()
+  const existing = await tx
+    .select({ occurredOn: transactions.occurredOn, type: transactions.type, amount: transactions.amount, note: transactions.note })
+    .from(transactions)
+    .where(and(eq(transactions.walletId, v.walletId), isNull(transactions.deletedAt), sql`${transactions.occurredOn} between ${dates[0]} and ${dates.at(-1)}`))
+  const fresh = unseenRows(existing, v.rows)
+  const values = fresh.map((r) => ({
+    userId,
+    walletId: v.walletId,
+    type: r.type,
+    amount: r.amount,
+    categoryId: r.categoryId ?? defaults[r.type],
+    payeeId: r.payeeId ?? null,
+    occurredOn: r.occurredOn,
+    note: r.note || null,
+  }))
+  if (values.length) await withBudgetAlert(tx, userId, values, () => tx.insert(transactions).values(values))
+  if (v.format) await tx.update(wallets).set({ statementFormat: v.format }).where(eq(wallets.id, v.walletId))
+  return { added: fresh.length, duplicates: v.rows.length - fresh.length }
+}
+
+/** FN-12: what the import preview guesses with; null when the account isn't the user's. Archived categories are not suggested. */
+export async function importHints(tx: Tx, walletId: string): Promise<StatementHints | null> {
+  const [w] = await tx.select({ format: wallets.statementFormat }).from(wallets).where(eq(wallets.id, walletId))
+  if (!w) return null
+  const ps = await tx
+    .select({ id: payees.id, name: payees.name, categoryId: categories.id, kind: categories.kind })
+    .from(payees)
+    .leftJoin(categories, and(eq(categories.id, payees.defaultCategoryId), isNull(categories.archivedAt)))
+    .orderBy(asc(payees.name))
+    .limit(1000)
+  // shortcut: guesses from the latest 5,000 transactions and 1,000 descriptions; group in SQL when someone logs more in a year
+  const rows = await tx
+    .select({ note: transactions.note, type: categories.kind, categoryId: categories.id })
+    .from(transactions)
+    .innerJoin(categories, and(eq(categories.id, transactions.categoryId), isNull(categories.archivedAt)))
+    .where(and(isNull(transactions.deletedAt), isNotNull(transactions.note), sql`${transactions.occurredOn} >= current_date - interval '12 months'`))
+    .orderBy(desc(transactions.occurredOn), desc(transactions.createdAt))
+    .limit(5000)
+  const history = new Map<string, StatementHints["history"][number]>()
+  for (const { note, type, categoryId } of rows) {
+    const text = cleanDescription(note!)
+    if (text && history.size < 1000 && !history.has(`${type}|${text}`)) history.set(`${type}|${text}`, { text, type, categoryId })
+  }
+  return { format: w.format, payees: ps, history: [...history.values()] }
 }

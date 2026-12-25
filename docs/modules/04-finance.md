@@ -52,7 +52,7 @@ The old `/subscriptions` route redirects to `/finance/subscriptions`.
 | FN-09 | Receipt photo | Attach 1 photo per transaction | P1 |
 | FN-10 | Monthly report | Summary of income, spending, difference, biggest categories; CSV export | P1 |
 | FN-11 | Budget alerts | Notification when a category reaches 80% and 100%, whatever added the spending (form, split part, bill, import, debt repayment, bulk change) | P1 |
-| FN-12 | Statement import | Import a bank statement CSV with column mapping; rows the account already has are skipped, equal rows are counted | P2 |
+| FN-12 | Statement import | Import a bank statement CSV into an account. The account remembers the columns by header name ("Same columns as last time · Change"). Each row gets a category: from a payee named in the description, else the last transaction with the same description apart from its numbers, else the chosen default. The preview shows the first 50 rows; changing a category also changes the rows with the same description. Rows the account already has are skipped, equal rows are counted | P2 |
 | FN-13 | Finance menu | Finance's sections in a side menu on desktop and a scrolling tab row on phones; month switcher + "New transaction" on the page (see Navigation). Replaces the section dropdown (v1.2) | P0 |
 | FN-14 | Calculator keypad | The amount field accepts `25000+12000`, `25k`, `1.5m`, `1.5jt`; the result is shown before saving | P1 |
 | FN-15 | Templates | Save a transaction as a template ("Lunch · 25,000 · Food · Cash"); one tap logs it with today's date | P1 |
@@ -68,6 +68,7 @@ The old `/subscriptions` route redirects to `/finance/subscriptions`.
 | FN-25 | Bulk actions | Select several transactions → change category (not split ones), account (not transfers) or date, or delete (with Undo) | P2 |
 | FN-26 | Receipt scan (AI) | From a receipt photo, the assistant fills amount, date and payee; the user reviews before saving (see 08 Assistant) | P2 |
 | FN-27 | Safe to spend | Balances of active accounts without credit cards, minus bills until the next recurring income (at most 31 days ahead, otherwise the end of the month), card debt, "I owe" debts due by then and money saved toward goals. A row on Today's Money card and on the overview; a tap shows the parts, each linking to its section. Below zero: "Short by IDR …" | P1 |
+| FN-28 | Balance check | "Check balance" in an account's detail: enter the real balance (for a credit card, what you owe) and the difference is saved as an ordinary expense or income in "Other" with the note "Balance adjustment", dated today, with Undo. The opening balance never changes. Not offered for archived accounts | P1 |
 | FN-29 | Cash flow | "Next 30 days" on the overview: the balance per day from recurring items, debts due and card payments, the lowest day marked, and the list of movements. Before everyday spending | P1 |
 
 ### Bills & Subscriptions (recurring)

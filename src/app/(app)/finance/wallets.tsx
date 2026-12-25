@@ -5,8 +5,8 @@ import Link from "next/link"
 import { useState } from "react"
 import { toast } from "sonner"
 import { useOpenParam } from "@/components/use-open-param"
-import { useActionTransition } from "@/components/use-action-transition"
-import { fieldLabel, select } from "@/components/form"
+import { undoAction, useActionTransition } from "@/components/use-action-transition"
+import { fieldLabel, hint, select } from "@/components/form"
 import { DetailAmount, DetailView } from "@/components/detail-view"
 import { LinkedItems } from "@/components/linked-items"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -15,7 +15,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input"
 import { amountValue, formatIDR, groupDigits, typeAmount, WALLET_LABELS, WALLET_TYPES, type WalletType } from "@/lib/finance"
 import { cn } from "@/lib/utils"
-import { saveWallet, setWalletArchived } from "./actions"
+import { adjustBalance, saveWallet, setTransactionDeleted, setWalletArchived } from "./actions"
 import { useAction } from "./finance-client"
 
 export type WalletView = {
@@ -31,26 +31,37 @@ export type WalletView = {
 const ordinal = (n: number) => `${n}${[, "st", "nd", "rd"][(n % 100 >> 3) ^ 1 && n % 10] || "th"}`
 const dayOptions = Array.from({ length: 31 }, (_, i) => i + 1)
 
+const minus = /^\s*[-−]/
+
+/** The text of an amount that may start with a minus; `value` is null while it is empty or unfinished. */
+function useSignedAmount(initial?: number) {
+  const [text, setText] = useState(initial === undefined ? "" : (initial < 0 ? "-" : "") + groupDigits(Math.abs(initial)))
+  const digits = text.replace(minus, "")
+  const amount = /^0+$/.test(digits) ? 0 : amountValue(digits)
+  return {
+    text,
+    empty: !digits,
+    value: amount === null ? null : minus.test(text) ? -amount : amount,
+    change: (next: string) => setText((minus.test(next) ? "-" : "") + typeAmount(digits, next.replace(minus, ""))),
+  }
+}
+
 function WalletForm({ wallet, onDone, onCancel, submit }: { wallet?: WalletView; onDone?: () => void; onCancel?: () => void; submit: string }) {
   const [name, setName] = useState(wallet?.name ?? "")
   const [type, setType] = useState<WalletType>(wallet?.type ?? "bank")
-  const [opening, setOpening] = useState(wallet ? (wallet.openingBalance < 0 ? "-" : "") + groupDigits(Math.abs(wallet.openingBalance)) : "")
+  const opening = useSignedAmount(wallet?.openingBalance)
   const [statementDay, setStatementDay] = useState(wallet?.statementDay ?? null)
   const [dueDay, setDueDay] = useState(wallet?.dueDay ?? null)
   const [error, setError] = useState<string>()
   const [pending, start] = useActionTransition()
-  const sign = /^\s*[-−]/
-  const digits = opening.replace(sign, "")
-  const amount = amountValue(digits)
-  const value = (sign.test(opening) ? -1 : 1) * (amount ?? 0)
   return (
     <form
       className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault()
-        if (amount === null && !/^0*$/.test(digits)) return setError("Enter the balance as a number, e.g. 1.5jt or 1,500,000")
+        if (opening.value === null && !opening.empty) return setError("Enter the balance as a number, e.g. 1.5jt or 1,500,000")
         start(async () => {
-          const r = await saveWallet(wallet?.id ?? null, { name, type, openingBalance: value, statementDay, dueDay })
+          const r = await saveWallet(wallet?.id ?? null, { name, type, openingBalance: opening.value ?? 0, statementDay, dueDay })
           if (!r.ok) return setError(r.error)
           onDone?.()
           toast.success(wallet ? "Account saved" : "Account added")
@@ -75,12 +86,9 @@ function WalletForm({ wallet, onDone, onCancel, submit }: { wallet?: WalletView;
         <span className={fieldLabel}>{wallet ? "Opening balance" : "Current balance"}</span>
         <Input
           inputMode="numeric"
-          value={opening}
+          value={opening.text}
           placeholder="0"
-          onChange={(e) => {
-            const neg = sign.test(e.target.value)
-            setOpening((neg ? "-" : "") + typeAmount(digits, e.target.value.replace(sign, "")))
-          }}
+          onChange={(e) => opening.change(e.target.value)}
         />
         <span className="text-xs leading-4 text-ink-muted">In rupiah. Start with − for a credit card you owe.</span>
       </label>
@@ -123,6 +131,71 @@ function WalletForm({ wallet, onDone, onCancel, submit }: { wallet?: WalletView;
   )
 }
 
+/** FN-28: the real balance of an account; the difference becomes an ordinary transaction. A card is asked for what is owed. */
+function BalanceForm({ wallet, onSaved, onCancel }: { wallet: WalletView; onSaved: () => void; onCancel: () => void }) {
+  const card = wallet.type === "credit"
+  const real = useSignedAmount()
+  // the same id when a save is repeated, a new one for another amount
+  const [id, setId] = useState(() => crypto.randomUUID())
+  const [error, setError] = useState<string>()
+  const [pending, start] = useActionTransition()
+  const off = real.value === null ? null : real.value - (card ? -wallet.balance : wallet.balance)
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        const { value } = real
+        if (value === null) return setError("Enter the balance as a number, e.g. 1.5jt or 1,500,000")
+        start(async () => {
+          const r = await adjustBalance(wallet.id, card ? -value : value, id)
+          if (!r.ok) {
+            setId(crypto.randomUUID())
+            return setError(r.error)
+          }
+          onSaved()
+          if (!r.difference) return void toast.success("Already right")
+          toast.success(`${formatIDR(Math.abs(r.difference))} ${r.difference < 0 ? "expense" : "income"} added`, {
+            duration: 5000,
+            action: { label: "Undo", onClick: () => undoAction(() => setTransactionDeleted(id, true)) },
+          })
+        })
+      }}
+    >
+      <label className="flex flex-col gap-1.5">
+        <span className={fieldLabel}>{card ? "How much do you owe?" : "How much is in it now?"}</span>
+        <Input
+          inputMode="numeric"
+          autoFocus
+          value={real.text}
+          placeholder="0"
+          onChange={(e) => {
+            real.change(e.target.value)
+            setId(crypto.randomUUID())
+            setError(undefined)
+          }}
+        />
+        <span className={hint}>{card ? "In rupiah. Start with − if you paid too much." : "In rupiah, as your bank or wallet shows it."}</span>
+      </label>
+      <p aria-live="polite" className="min-h-5 text-sm leading-5 font-semibold tabular-nums">
+        {off === null ? "" : off ? `${formatIDR(Math.abs(off))} ${off < 0 ? "less" : "more"} than Lifo has` : "The same as Lifo has"}
+      </p>
+      <p className={hint}>The difference is added as a transaction in Other. You can change it later.</p>
+      <p role="alert" className="min-h-4 text-xs text-negative">
+        {error}
+      </p>
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" disabled={pending} onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" variant="primary" disabled={pending || real.empty}>
+          Save
+        </Button>
+      </div>
+    </form>
+  )
+}
+
 /** AC-05 onboarding step: shown on Finance until the first account exists. */
 export function FirstWallet() {
   return (
@@ -143,10 +216,10 @@ export function WalletList({ wallets }: { wallets: WalletView[] }) {
   const [tapped, setTapped] = useState(false)
   const open = tapped || fromLink
   // kept while the dialog closes, so it doesn't change on the way out; id null = a new account
-  const [picked, setItem] = useState<{ id: string | null; mode: "view" | "edit" }>({ id: null, mode: "edit" })
+  const [picked, setItem] = useState<{ id: string | null; mode: "view" | "edit" | "check" }>({ id: null, mode: "edit" })
   const item = fromLink ? { id: linked, mode: "view" as const } : picked
   const setOpen = (o: boolean) => (setItem(item), setTapped(o), clearLinked())
-  const show = (id: string | null, mode: "view" | "edit") => (setOpen(true), setItem({ id, mode }))
+  const show = (id: string | null, mode: "view" | "edit" | "check") => (setOpen(true), setItem({ id, mode }))
   const [pending, run] = useAction()
   const shown = wallets.find((w) => w.id === item.id)
   const archive = (w: WalletView) =>
@@ -192,7 +265,7 @@ export function WalletList({ wallets }: { wallets: WalletView[] }) {
       )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
-          <DialogTitle className="text-xl leading-7 font-bold">{!shown ? "New account" : item.mode === "view" ? shown.name : "Edit account"}</DialogTitle>
+          <DialogTitle className="text-xl leading-7 font-bold">{!shown ? "New account" : item.mode === "view" ? shown.name : item.mode === "check" ? `Check ${shown.name}` : "Edit account"}</DialogTitle>
           {shown && item.mode === "view" ? (
             <DetailView
               hero={<DetailAmount tone={shown.balance < 0 ? "negative" : undefined}>{formatIDR(shown.balance)}</DetailAmount>}
@@ -210,11 +283,21 @@ export function WalletList({ wallets }: { wallets: WalletView[] }) {
               }
               onEdit={() => show(shown.id, "edit")}
             >
-              <Link href={`/finance/transactions?wallet=${shown.id}`} className={cn(buttonVariants({ variant: "soft" }), "self-start")}>
-                See transactions
-              </Link>
+              <div className="flex flex-wrap gap-2">
+                <Link href={`/finance/transactions?wallet=${shown.id}`} className={buttonVariants({ variant: "soft" })}>
+                  See transactions
+                </Link>
+                {!shown.archived && (
+                  <Button type="button" onClick={() => show(shown.id, "check")}>
+                    Check balance
+                  </Button>
+                )}
+              </div>
               <LinkedItems kind="wallet" id={shown.id} />
             </DetailView>
+          ) : shown && item.mode === "check" ? (
+            // closes when saved: an open dialog would keep the toast's Undo out of reach
+            <BalanceForm key={shown.id} wallet={shown} onSaved={() => setOpen(false)} onCancel={() => show(shown.id, "view")} />
           ) : (
             <WalletForm
               key={shown?.id ?? "new"}
