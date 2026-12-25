@@ -71,6 +71,7 @@ export function notificationHref(n: { sourceType: string | null; sourceId: strin
   if (n.sourceType === "summary") return "/todo"
   if (n.sourceType === "review") return "/review"
   if (n.sourceType === "habits") return "/habits"
+  if (n.sourceType === "backup") return "/settings#data"
   const kind = n.sourceType && ITEM[n.sourceType]
   return kind && n.sourceId ? itemHref(kind, n.sourceId, kind === "event" ? n.scheduledFor : undefined) : "/"
 }

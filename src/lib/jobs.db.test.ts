@@ -168,6 +168,38 @@ describe("bills job", () => {
   })
 })
 
+describe("backup reminder (AC-30)", () => {
+  const settings = (v: Partial<typeof userSettings.$inferInsert>) => withUser(u, (tx) => tx.update(userSettings).set(v).where(eq(userSettings.userId, u)))
+  const reminders = async () => (await rows()).filter((n) => n.type === "backup")
+  const daysAgo = (n: number, from = noon) => new Date(from.getTime() - n * 86_400_000)
+
+  it("comes when the last export is over 30 days old, at most every 30 days", async () => {
+    await settings({ lastExportAt: daysAgo(29) })
+    await runBills(noon, [u])
+    expect(await reminders()).toEqual([])
+    await settings({ lastExportAt: daysAgo(31) })
+    await runBills(noon, [u])
+    await runBills(noon, [u])
+    const later = (days: number) => runBills(daysAgo(-days), [u])
+    await later(5)
+    const [n, ...more] = await reminders()
+    expect(more).toEqual([])
+    expect([n.body, n.scheduledFor.toISOString()]).toEqual(["Your last export is over 30 days old. Download a copy in Settings.", "2026-12-09T01:00:00.000Z"])
+    await later(32)
+    expect(await reminders()).toHaveLength(2)
+  })
+  it("counts from the start of the account without an export, and stays quiet when it is off", async () => {
+    await withUser(u, (tx) => tx.delete(notifications))
+    const { notifyPrefs } = await withUser(u, async (tx) => (await tx.select().from(userSettings))[0])
+    await settings({ lastExportAt: null, createdAt: daysAgo(31), notifyPrefs: { ...notifyPrefs, backup: false } })
+    await runBills(noon, [u])
+    expect(await reminders()).toEqual([])
+    await settings({ notifyPrefs })
+    await runBills(noon, [u])
+    expect((await reminders()).map((n) => n.body)).toEqual(["You haven't exported your data yet. Download a copy in Settings."])
+  })
+})
+
 describe("purge job", () => {
   it("clears old notifications and links to deleted records (NTF-08)", async () => {
     const left = await withUser(u, async (tx) => {

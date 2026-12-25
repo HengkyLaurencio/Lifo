@@ -12,7 +12,7 @@ import { deviceLabel } from "@/lib/device"
 import { formatDateTime } from "@/lib/format"
 import { requireUnlocked } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
-import { DeleteAccount, ExportData } from "./data-settings"
+import { DeleteAccount, ExportData, RestoreData } from "./data-settings"
 import { GoogleSettings } from "./google-settings"
 import { NewTabSettings } from "./new-tab-settings"
 import { NotificationSettings } from "./notification-settings"
@@ -147,6 +147,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           </Link>
           <UsageSwitch enabled={settings.usageEventsEnabled} />
           <ExportData />
+          <RestoreData />
           <DeleteAccount />
         </Card>
         <Card title="App errors" className="lg:col-span-2">

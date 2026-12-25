@@ -245,7 +245,7 @@ async function queueSummary(tx: Tx, userId: string, s: typeof userSettings.$infe
       .onConflictDoNothing()
 }
 
-/** Daily: pending charges for bills entering their reminder window (SB rules) + top up event reminders. */
+/** Daily: pending charges for bills entering their reminder window (SB rules), money and backup reminders + top up event reminders. */
 export async function runBills(now = new Date(), only?: string[]) {
   let charges = 0
   for (const u of await activeUsers(only)) {
@@ -257,6 +257,7 @@ export async function runBills(now = new Date(), only?: string[]) {
       const subs = await tx.select().from(subscriptions).where(eq(subscriptions.status, "active")).for("update")
       for (const x of subs) charges += await addDueCharges(tx, x, today, tz)
       await queueMoneyReminders(tx, u.id, today, tz, now)
+      if (s) await queueBackupReminder(tx, s, now)
       // AC-24: a bill still unpaid the day after it was due counts as missed (once: the job runs daily)
       const missed = await tx
         .select({ id: subscriptionCharges.id })
@@ -338,6 +339,33 @@ async function queueMoneyReminders(tx: Tx, userId: string, today: string, tz: st
     })
   }
   if (rows.length) await tx.insert(notifications).values(rows).onConflictDoNothing()
+}
+
+const BACKUP_DAYS = 30
+
+/** AC-30: at the next 8:00 AM when the last export (or the start of the account) is over 30 days old; at most once every 30 days. */
+async function queueBackupReminder(tx: Tx, s: typeof userSettings.$inferSelect, now: Date) {
+  const cutoff = new Date(now.getTime() - BACKUP_DAYS * DAY)
+  if (s.notifyPrefs.backup === false || (s.lastExportAt ?? s.createdAt) > cutoff) return
+  const [recent] = await tx.select({ id: notifications.id }).from(notifications).where(and(eq(notifications.sourceType, "backup"), gte(notifications.scheduledFor, cutoff))).limit(1)
+  if (recent) return
+  // an empty account has nothing to lose
+  const { rows } = await tx.execute<{ any: boolean }>(sql`select exists (select 1 from ${tasks}) or exists (select 1 from ${notes}) or exists (select 1 from ${transactions}) as any`)
+  if (!rows[0].any) return
+  const today = todayIn(s.timezone, now)
+  const at = zonedToUtc(today, "08:00", s.timezone)
+  await tx
+    .insert(notifications)
+    .values({
+      userId: s.userId,
+      type: "backup",
+      sourceType: "backup",
+      sourceId: s.userId,
+      title: "Back up your data",
+      body: `${s.lastExportAt ? "Your last export is over 30 days old" : "You haven't exported your data yet"}. Download a copy in Settings.`,
+      scheduledFor: at > now ? at : zonedToUtc(addDays(today, 1), "08:00", s.timezone),
+    })
+    .onConflictDoNothing()
 }
 
 const LINK_TABLES: Record<LinkKind, string> = { task: "tasks", event: "events", note: "notes", transaction: "transactions", subscription: "subscriptions", goal: "goals", debt: "debts", wallet: "wallets" }

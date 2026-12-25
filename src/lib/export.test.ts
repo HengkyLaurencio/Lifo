@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { inflateRawSync } from "node:zlib"
-import { crc32, photoFile, toCsv, zipStream } from "./export"
+import { photoFile, toCsv, zipStream } from "./export"
+import { crc32 } from "./unzip"
 
 const enc = new TextEncoder()
 const dec = new TextDecoder()

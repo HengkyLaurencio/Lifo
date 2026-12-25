@@ -42,6 +42,7 @@ describe("notificationHref", () => {
   it("opens the page when there is no single item", () => {
     expect(n("budgets")).toBe("/finance/budgets")
     expect(n("summary")).toBe("/todo")
+    expect(n("backup")).toBe("/settings#data")
     expect(n(null)).toBe("/")
   })
 })

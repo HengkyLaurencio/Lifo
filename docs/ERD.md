@@ -52,6 +52,7 @@ Not yet in `src/db/schema/`; added when each feature is built. Details in "Plann
 
 - **New columns:** `wallets.statement_format` (FN-12), `user_settings.last_export_at` (AC-30), `extension_tokens.shows_agenda` (XT-13).
 - **`notifications.type`** and `user_settings.notify_prefs` add `backup` (AC-30).
+- **Export:** `data.json` carries `version: 1`. A new exported table must be added to `PLAN` in `src/lib/restore.ts`, or to `NOT_RESTORED` with a reason (tested).
 
 ## Summary and conventions
 
@@ -183,7 +184,7 @@ Revoked from Settings or on Forgot PIN = row deleted.
 | Column | Type | Constraint | Notes |
 | --- | --- | --- | --- |
 | user\_id | uuid | FK users |  |
-| type | text | check in (task, event, subscription, budget, summary) |  |
+| type | text | check in (task, event, subscription, budget, summary, credit\_card, debt, habit, backup) | `backup`: `source_type = 'backup'`, `source_id` = the user |
 | source\_type | text | null | Source table name: tasks, events, subscription\_charges, budgets |
 | source\_id | uuid | null | Source row ID (polymorphic, no FK) |
 | title, body | text | not null | Displayed text |

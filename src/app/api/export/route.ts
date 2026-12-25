@@ -1,7 +1,7 @@
-import { eq, getTableColumns, sql } from "drizzle-orm"
+import { and, eq, getTableColumns, isNull, sql } from "drizzle-orm"
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core"
 import { db, withUser } from "@/db"
-import { noteImages, transactions, users } from "@/db/schema"
+import { noteImages, notifications, transactions, users, userSettings } from "@/db/schema"
 import { photoFile, toCsv, zipStream } from "@/lib/export"
 import { EXPORT_TABLES } from "@/lib/export-tables"
 import { checkPin } from "@/lib/pin-check"
@@ -26,7 +26,11 @@ export async function POST(req: Request) {
     .from(users)
     .where(eq(users.id, a.user.id))
   const userId = a.user.id
+  const now = new Date()
   const data = await withUser(userId, async (tx) => {
+    // AC-30: from here on the last backup is this one, so a reminder that still waits is out of date
+    await tx.update(userSettings).set({ lastExportAt: now }).where(eq(userSettings.userId, userId))
+    await tx.delete(notifications).where(and(eq(notifications.sourceType, "backup"), isNull(notifications.sentAt)))
     const out: Record<string, Record<string, Record<string, unknown>[]>> = {}
     for (const [module, tables] of Object.entries(EXPORT_TABLES)) {
       out[module] = {}
@@ -41,10 +45,9 @@ export async function POST(req: Request) {
     return out
   })
 
-  const now = new Date()
   const enc = new TextEncoder()
   const texts = [
-    { name: "data.json", data: enc.encode(JSON.stringify({ exportedAt: now.toISOString(), profile, ...data }, null, 2)) },
+    { name: "data.json", data: enc.encode(JSON.stringify({ version: 1, exportedAt: now.toISOString(), profile, ...data }, null, 2)) },
     ...Object.entries(data).flatMap(([module, tables]) =>
       Object.entries(tables).map(([name, rows]) => ({ name: `${module}/${name}.csv`, data: enc.encode(toCsv(rows)) })),
     ),

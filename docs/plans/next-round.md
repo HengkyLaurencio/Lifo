@@ -1,6 +1,6 @@
 # Implementation plan: next round
 
-Clearer money, a backup that can be restored, and saving from the browser. Status: planned, Dec 25, 2026. Nothing here is built yet.
+Clearer money, a backup that can be restored, and saving from the browser. Status: built on branch `feat/next-round`, Dec 25, 2026; not deployed yet.
 
 **Built in one session, by one lead and four agents working at the same time.** The first half of this file says how the work is split; the second half specifies each feature.
 

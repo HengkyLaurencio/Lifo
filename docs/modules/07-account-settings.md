@@ -23,7 +23,7 @@ The base module every other module uses: user identity, preferences (theme, time
 | AC-07 | Theme | Auto (time of day): light by day, dark from 5:00 PM to 6:00 AM in the Settings time zone; Light; Dark; System. Auto is the default for new accounts. The choice follows the account; the sky on Today always follows the time (TY-18) | P0 |
 | AC-08 | Regional | Time zone (default Asia/Jakarta), currency (IDR), start of week (Monday) | P0 |
 | AC-09 | Notification center | List of in-app notifications; mark as read; tap → open its source; kept for 90 days | P0 |
-| AC-10 | Notification preferences | On/off per type (tasks, events, subscriptions, budget, summary, habits); quiet hours (default 10:00 PM–6:00 AM) | P0 |
+| AC-10 | Notification preferences | On/off per type (tasks, events, subscriptions, budget, summary, credit cards, debts, habits, backup); quiet hours (default 10:00 PM–6:00 AM) | P0 |
 | AC-11 | PWA push | Register the device for web push | P0 |
 | AC-12 | Devices & sessions | List of signed-in devices and registered biometrics; sign out a device or revoke biometrics remotely | P0 |
 | AC-13 | Global search | A search button in the top nav (phones: in the header) on every page opens the command palette (AC-19); search across modules, results grouped by module; a result opens the item itself (`?open=<id>`), a repeating event on its next date. Covers tasks, events, notes, transactions, bills, accounts, goals, debts and categories; an amount ("25k") finds money. Up to 50 per group on the Search page | P0 |
@@ -40,6 +40,8 @@ The base module every other module uses: user identity, preferences (theme, time
 | AC-25 | Assistant settings | Enter, test, replace or remove your own Gemini API key; turn the Assistant on/off (default off); see what is sent to Google, requests today, and the log of actions it took (see 8. Assistant) | P1 |
 | AC-27 | Google Calendar | Connect or disconnect a Google account, pick its calendars and sync now (AG-11). A permission of its own: sign-in asks for nothing more. The account may differ from the sign-in one | P1 |
 | AC-28 | Privacy policy | `/privacy`, open without signing in and linked from the sign-in page: what is stored, who handles it, Google Calendar and the Assistant. Google requires it to publish the OAuth app. Update it when what Lifo stores or shares changes | P1 |
+| AC-29 | Restore a backup | Settings → Your data → Restore from a backup: pick the exported ZIP, enter the PIN, see what would be added, then Restore. Adds what is missing; never changes or deletes anything. Data goes in as one transaction, photos one by one after it. Settings, notifications, usage events, the Assistant log and Google calendars are left out. Up to 4.4 MB of compressed data, photos not counted | P1 |
+| AC-30 | Backup reminder | A notification at 8:00 AM when the last export, or the start of the account, is over 30 days old; at most one every 30 days; opens Settings → Your data | P1 |
 | AC-26 | App errors | Server errors of the last 30 days in Settings: kind, code, route and count, from Lifo's own `error_log`. No message, content or user is stored; purged after 90 days | P1 |
 
 ## Security: PIN and biometrics
@@ -49,7 +51,7 @@ The base module every other module uses: user identity, preferences (theme, time
 3. **Back from the background:** unlock again if the app was left for ≥ 1 minute.
 4. **Wrong PIN:** 5 wrong → locked for 5 minutes; 10 wrong → the session on that device ends and the user must sign in with Google again.
 5. **Forgot PIN:** sign in with Google again → create a new PIN; other devices are signed out too and every registered biometric is revoked.
-6. **The PIN must still be typed** (biometrics not accepted) for: change PIN, data export, delete account, and once every 7 days so the PIN isn't forgotten.
+6. **The PIN must still be typed** (biometrics not accepted) for: change PIN, data export, restoring a backup, delete account, and once every 7 days so the PIN isn't forgotten.
 
 ## Notification types
 
@@ -61,11 +63,13 @@ The base module every other module uses: user identity, preferences (theme, time
 | Budget | Category at 80% and 100% | When a transaction is saved |
 | Evening summary | Unfinished tasks + spending today; on the last day of the week, the weekly review | 9:00 PM (configurable) |
 | Habits | A planned habit not done yet | At the habit's reminder time |
+| Backup | Last export over 30 days old | 8:00 AM, at most every 30 days |
 | Credit card due | Credit card due day approaching | 3 days before and on the day at 8:00 AM |
 | Debt due | Debt due date approaching | 1 day before and on the day at 8:00 AM |
 
 ## Business rules
 
+- **Restore** ignores `user_id` in the file and checks every reference under row-level security. A row whose id belongs to another account is skipped, so a backup can't be copied to a second account while the first still has the rows. Parts of an item that is still here (split parts, reminders, exceptions) are left as they are. Links, habit checks, budgets and receipt photos removed since the backup come back, because they look missing.
 - The account is created automatically on first Google sign-in; one Google account = one Lifo user (keyed by the Google `sub`, not the email).
 - The PIN is stored as a hash (argon2id) on the server, never in plain form; the PIN may not be 6 identical digits or a sequence (111111, 123456).
 - PIN checks and the wrong-attempt count happen on the server per user, so they cannot be bypassed by clearing app data.
@@ -91,6 +95,7 @@ The base module every other module uses: user identity, preferences (theme, time
 - [ ] Forgot PIN through a fresh Google sign-in works, signs out other devices and revokes all biometrics.
 - [ ] Changing the theme applies instantly on every screen without reloading.
 - [ ] The export contains all user data and can be read back (valid JSON, UTF-8 CSV).
+- [ ] Export, erase and restore gives the same data back; restoring twice adds nothing.
 - [ ] Notifications turned off per type are never sent.
 - [ ] A notification action (Done, Skip, Snooze) works without opening the app; Paid opens the app and confirms after unlock.
 - [ ] No keyboard shortcut fires while the focus is in a text field.

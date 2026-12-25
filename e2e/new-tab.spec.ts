@@ -80,6 +80,7 @@ test("works without Lifo: clock and settings", async () => {
 })
 
 test("connects with the PIN from Settings", async ({ page }, info) => {
+  test.slow() // Settings is the largest page to compile on the dev server
   await page.goto("/settings")
   await page.getByRole("button", { name: "Connect new tab" }).click()
   await page.getByLabel("Browser name").fill("Playwright")
