@@ -6,17 +6,17 @@ import { createEvent, deleteEvent, type EventInput, updateEvent } from "@/app/(a
 import { deleteDebt, saveDebt } from "@/app/(app)/finance/debts/actions"
 import { bulkSetTransactionsDeleted, createTransaction, setBudget, updateTransaction } from "@/app/(app)/finance/actions"
 import { saveGoal } from "@/app/(app)/finance/goals/actions"
-import { deleteSubscription, saveSubscription } from "@/app/(app)/finance/subscriptions/actions"
+import { deleteSubscription, resolveCharge, saveSubscription, undoCharge } from "@/app/(app)/finance/subscriptions/actions"
 import { setHabitDone } from "@/app/(app)/habits/actions"
 import { saveNote, setNoteDeleted } from "@/app/(app)/notes/actions"
 import { createTask, setTaskDeleted, updateTask } from "@/app/(app)/todo/actions"
 import { type Tx, withUser } from "@/db"
 import type { AiAffected } from "@/db/schema"
-import { budgets, calendars, categories, debts, eventExceptions, eventReminders, events, goals, habits, notes, subscriptions, taskLists, tasks, transactions, wallets } from "@/db/schema"
+import { budgets, calendars, categories, debts, eventExceptions, eventReminders, events, goals, habits, notes, subscriptionCharges, subscriptions, taskLists, tasks, transactions, wallets } from "@/db/schema"
 import { canAddTo, expand, isReadOnly, wallClock, weekOf } from "../agenda"
 import { googleStep, occurrencesBetween, occurrenceState, syncEventReminders } from "../agenda-db"
 import { changeEvents } from "../google-write"
-import { addDays, zonedToUtc } from "../dates"
+import { addDays, todayIn, zonedToUtc } from "../dates"
 import { formatIDR, monthOf } from "../finance"
 import { debtPaid, periodTotals, spendingBetween, spentInCategory, transactionRows, walletsWithBalance } from "../finance-db"
 import { canTick, scheduledOn, streak, weekCount } from "../habits"
@@ -24,7 +24,8 @@ import { habitsWithDays } from "../habits-db"
 import { displayTitle, MAX_BODY } from "../notes"
 import { requireUnlocked } from "../session"
 import { getSettings } from "../settings"
-import { cycleLabel } from "../subscriptions"
+import { canConfirm, cycleLabel } from "../subscriptions"
+import { openDates } from "../subscriptions-db"
 import { markTasksDone, withTaskDetails } from "../todo-db"
 import type { FunctionDeclaration } from "./gemini"
 import { moveEvent } from "./move-event"
@@ -129,7 +130,8 @@ async function taskForm(tx: Tx, id: string) {
   const [t] = await withTaskDetails(tx, await tx.select().from(tasks).where(and(eq(tasks.id, id), isNull(tasks.deletedAt))))
   if (!t) throw new ToolError("Task not found")
   const { title, notes, dueDate, dueTime, priority, listId, reminderMinutes, recurrenceRule, labels } = t
-  return { title, notes, dueDate, dueTime, priority, listId, reminderMinutes, recurrenceRule, labels }
+  // the database gives "14:00:00", the form takes "14:00"
+  return { title, notes, dueDate, dueTime: dueTime?.slice(0, 5) ?? null, priority, listId, reminderMinutes, recurrenceRule, labels }
 }
 
 // ---------- edits ----------
@@ -241,6 +243,18 @@ async function recurringForm(tx: Tx, { id }: { id: string }) {
     trialEndsOn: s.trialEndsOn ?? "",
     billingAnchorDay: s.billingAnchorDay, // not in the form: Undo puts it back
   }
+}
+
+/** A bill as its card shows it, while it still waits for Paid or Skip. */
+async function openBill(tx: Tx, { id, dueDate }: { id: string; dueDate: string }, today: string) {
+  const [s] = await tx.select().from(subscriptions).where(eq(subscriptions.id, id))
+  if (!s || s.status !== "active") throw new ToolError("There is no active recurring item with that id; list them again")
+  const dates = await openDates(tx, s)
+  if (!dates.includes(dueDate)) throw new ToolError(`“${s.name}” has nothing open on ${dueDate}. Open dates: ${dates.join(", ")}`)
+  if (!canConfirm(dueDate, today)) throw new ToolError(`“${s.name}” on ${dueDate} can only be settled from 7 days before`)
+  // an unpaid charge keeps the amount it had then
+  const [c] = await tx.select({ amount: subscriptionCharges.amount }).from(subscriptionCharges).where(and(eq(subscriptionCharges.subscriptionId, id), eq(subscriptionCharges.dueDate, dueDate)))
+  return { name: s.name, kind: s.kind, amount: c?.amount ?? s.amount, walletId: s.walletId, toWalletId: s.toWalletId, categoryId: s.categoryId }
 }
 
 /** Reads the row again, writes only while it still is `expected`, and returns what was saved (null: it couldn't be read back). */
@@ -530,6 +544,64 @@ export const TOOLS: Record<string, Tool> = {
       return [{ table: "tasks", id: r.id! }]
     },
     undo: async (a) => fail(await setTaskDeleted(a[0].id, true)),
+  },
+  update_task: {
+    kind: "write",
+    description: "Propose a change to one task. Pass only what changes; null removes a date, time or reminder. Get the id from list_tasks first. To only change the date of several tasks use move_tasks; to finish tasks use complete_tasks.",
+    args: z.object({
+      taskId: z.uuid(),
+      title: z.string().trim().min(1).max(500).optional(),
+      notes: z.string().max(10_000).optional().describe("Replaces the notes; empty removes them"),
+      dueDate: date.nullable().optional(),
+      dueTime: time.nullable().optional(),
+      priority: z.number().int().min(0).max(3).optional().describe("0 none, 1 low, 2 medium, 3 high"),
+      list: z.string().optional().describe("New list name"),
+      labels: z.array(z.string().trim().min(1).max(30)).max(10).optional().describe("The full new set of labels, replacing the old ones"),
+      reminderMinutes: z.number().int().min(0).max(10_080).nullable().optional().describe("Minutes before the due time"),
+    }),
+    propose: async (tx, a: { taskId: string; title?: string; notes?: string; dueDate?: string | null; dueTime?: string | null; priority?: number; list?: string; labels?: string[]; reminderMinutes?: number | null }, { today }, n) => {
+      const before = await taskForm(tx, a.taskId)
+      const dueTime = a.dueDate === null ? null : a.dueTime === undefined ? before.dueTime : a.dueTime
+      const after = {
+        ...before,
+        title: a.title ?? before.title,
+        notes: a.notes === undefined ? before.notes : a.notes.trim() || null,
+        // a time needs a day; what depends on a removed date or time goes with it, as in the form
+        dueDate: a.dueDate === undefined ? (before.dueDate ?? (dueTime ? today : null)) : a.dueDate,
+        dueTime,
+        priority: a.priority ?? before.priority,
+        listId: a.list === undefined ? before.listId : pick(n.lists, a.list, "list").id,
+        labels: a.labels ?? before.labels,
+        reminderMinutes: !dueTime ? null : a.reminderMinutes === undefined ? before.reminderMinutes : a.reminderMinutes,
+        recurrenceRule: a.dueDate === null ? null : before.recurrenceRule,
+      }
+      if (a.dueDate === null && a.dueTime) throw new ToolError("A time needs a date")
+      if (a.reminderMinutes != null && !dueTime) throw new ToolError("A reminder needs a due time")
+      const remind = (m: number | null) => (m === null ? "none" : `${m} min before`)
+      const level = (p: number) => ["none", "low", "medium", "high"][p]
+      return {
+        summary: `Change task “${before.title}”`,
+        lines: some([
+          ...changed("Title", before.title, after.title),
+          ...changed("Notes", cut(before.notes ?? ""), cut(after.notes ?? "")),
+          // a change past the part shown
+          ...(before.notes !== after.notes && cut(before.notes ?? "") === cut(after.notes ?? "") ? ["Notes: changed further down"] : []),
+          ...changed("Date", before.dueDate ?? "", after.dueDate ?? ""),
+          ...changed("Time", before.dueTime ?? "", after.dueTime ?? ""),
+          ...changed("Priority", level(before.priority), level(after.priority)),
+          ...changed("List", nameOf(n.lists, before.listId), nameOf(n.lists, after.listId)),
+          ...changed("Labels", before.labels.join(", "), after.labels.join(", ")),
+          ...changed("Reminder", remind(before.reminderMinutes), remind(after.reminderMinutes)),
+          ...(before.recurrenceRule && !after.recurrenceRule ? ["It stops repeating"] : []),
+        ]),
+        input: { id: a.taskId, before, after },
+      }
+    },
+    ...edits(
+      "tasks",
+      (tx, { id }: { id: string }) => taskForm(tx, id),
+      ({ id }, f) => updateTask(id, f),
+    ),
   },
   move_tasks: {
     kind: "write",
@@ -969,6 +1041,39 @@ export const TOOLS: Record<string, Tool> = {
         return r
       },
     ),
+  },
+  resolve_bill: {
+    kind: "write",
+    description:
+      "Propose marking one bill as paid (income as received, a transfer as moved), which saves its transaction, or as skipped, which saves none. Get the id and the open date (unpaid or nextDate) from list_recurring first.",
+    args: z.object({ recurringId: z.uuid(), dueDate: date, action: z.enum(["paid", "skipped"]) }),
+    propose: async (tx, a: { recurringId: string; dueDate: string; action: "paid" | "skipped" }, { today }, n) => {
+      const bill = await openBill(tx, { id: a.recurringId, dueDate: a.dueDate }, today)
+      const paid = a.action === "paid"
+      if (paid && !bill.walletId) throw new ToolError(`“${bill.name}” has no account yet. Pick one in Finance first.`)
+      const done = { expense: "paid", income: "received", transfer: "moved" }[bill.kind]
+      const account = nameOf(n.accounts, bill.walletId)
+      return {
+        summary: paid ? `Mark “${bill.name}” as ${done} · ${idr(bill.amount)}` : `Skip “${bill.name}” · ${idr(bill.amount)}`,
+        lines: [`Due ${a.dueDate}`, paid ? (bill.toWalletId ? `${account} → ${nameOf(n.accounts, bill.toWalletId)}` : `${nameOf(n.categories, bill.categoryId)} · ${account}`) : "No transaction is saved"],
+        input: { id: a.recurringId, dueDate: a.dueDate, paid, before: bill },
+      }
+    },
+    execute: async (i: { id: string; dueDate: string; paid: boolean; before: unknown }) => {
+      let chargeId = ""
+      await swap(
+        (tx, tz) => openBill(tx, i, todayIn(tz)),
+        i.before,
+        async () => {
+          const r = await resolveCharge(i.id, i.dueDate, i.paid)
+          if (r.ok) chargeId = r.chargeId!
+          return r
+        },
+        "The bill changed after this card was made. Ask again.",
+      )
+      return [{ table: "subscription_charges", id: chargeId }]
+    },
+    undo: async (a) => fail(await undoCharge(a[0].id)),
   },
   create_goal: {
     kind: "write",
