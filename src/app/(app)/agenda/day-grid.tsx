@@ -21,6 +21,9 @@ const HOUR = 64 // px
 const px = (minutes: number) => (minutes / 60) * HOUR
 const clock = (date: string, m: number) => formatTime(formAt({}, date, m, m).startTime)
 
+/** With text selected on the page, the browser would drag the selection and cancel ours. */
+const noNativeDrag = (e: React.DragEvent) => e.preventDefault()
+
 type Span = { start: number; end: number }
 type Placed = Span & { ev: EventView; whole: boolean }
 
@@ -50,7 +53,8 @@ export function DayPlan({
   const [form, setForm] = useState<{ form: EventForm; calendars: CalendarOption[]; taskId?: string } | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const grid = useRef<HTMLDivElement>(null)
-  const grab = useRef<{ minute: number; from: Span; moved: boolean; resize?: boolean } | null>(null)
+  // `to`: where it would land. A release can come before the last move has rendered, so state may be behind.
+  const grab = useRef<{ minute: number; from: Span; to: Span | null; moved: boolean; resize?: boolean } | null>(null)
   const dragged = useRef(false) // the click that ends a drag opens nothing
   const nudge = useRef<ReturnType<typeof setTimeout>>(undefined)
 
@@ -104,7 +108,7 @@ export function DayPlan({
       e.stopPropagation()
       e.currentTarget.setPointerCapture(e.pointerId)
       dragged.current = false
-      grab.current = { minute: minuteAt(e.clientY), from: p, moved: false, resize }
+      grab.current = { minute: minuteAt(e.clientY), from: p, to: null, moved: false, resize }
     },
     onPointerMove: (e: React.PointerEvent) => {
       const g = grab.current
@@ -112,13 +116,15 @@ export function DayPlan({
       const by = snap(minuteAt(e.clientY) - g.minute)
       if (!by && !g.moved) return
       g.moved = dragged.current = true
-      setDraft({ key: p.ev.key, ...(g.resize ? stretch : shift)(g.from, by) })
+      g.to = (g.resize ? stretch : shift)(g.from, by)
+      setDraft({ key: p.ev.key, ...g.to })
     },
     onPointerUp: () => {
       const g = grab.current
       grab.current = null
-      if (g?.moved && draft) move(p, draft)
+      if (g?.to) move(p, g.to)
     },
+    onDragStart: noNativeDrag,
     onPointerCancel: () => {
       grab.current = null
       setDraft(null)
@@ -143,7 +149,7 @@ export function DayPlan({
       if (e.button || e.pointerType === "touch") return
       e.currentTarget.setPointerCapture(e.pointerId)
       dragged.current = false
-      grab.current = { minute: 0, from: { start: e.clientX, end: e.clientY }, moved: false }
+      grab.current = { minute: 0, from: { start: e.clientX, end: e.clientY }, to: null, moved: false }
     },
     onPointerMove: (e: React.PointerEvent) => {
       const g = grab.current
@@ -152,13 +158,16 @@ export function DayPlan({
       const b = scroller.current!.getBoundingClientRect()
       const over = e.clientX > b.left && e.clientX < b.right && e.clientY > b.top && e.clientY < b.bottom
       const length = task.minutes ?? 60
-      setDrop({ task, x: e.clientX, y: e.clientY, at: over ? shift({ start: 0, end: length }, snap(minuteAt(e.clientY))).start : null })
+      g.to = over ? shift({ start: 0, end: length }, snap(minuteAt(e.clientY))) : null
+      setDrop({ task, x: e.clientX, y: e.clientY, at: g.to && g.to.start })
     },
     onPointerUp: () => {
+      const to = grab.current?.to
       grab.current = null
       setDrop(null)
-      if (drop && drop.at !== null) plan(task, drop.at)
+      if (to) plan(task, to.start)
     },
+    onDragStart: noNativeDrag,
     onPointerCancel: () => {
       grab.current = null
       setDrop(null)

@@ -21,6 +21,8 @@ const addTask = (userId: string, title: string, dueDate: string) =>
     return t.id
   })
 const blockOf = (userId: string, taskId: string) => withUser(userId, (tx) => tx.select().from(events).where(eq(events.taskId, taskId)))
+/** A page takes no presses during a view transition: its entrance, or the refresh after a save. */
+const settled = (page: Page) => page.waitForFunction(() => !document.documentElement.matches(":active-view-transition"))
 /** Both themes, for a look at the layout. */
 async function shots(page: Page, info: TestInfo, name: string) {
   for (const theme of ["light", "dark"]) {
@@ -49,11 +51,11 @@ test("plans a task in the day view, moves it, and ticks it off on Today", async 
   await withUser(userId, (tx) => tx.delete(events).where(eq(events.title, title))) // a repeated run needs the hour free
   const id = await addTask(userId, title, today)
   await page.goto("/agenda?view=day")
-  await page.waitForLoadState("networkidle") // the page's entrance animation takes no taps
   const grid = page.getByTestId("day-grid")
   const scroller = grid.locator("..")
   // the page scrolls to the working day once it is ready
   await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  await settled(page)
   await scroller.evaluate((el) => (el.scrollTop = 0)) // midnight on top: 64 px an hour
   const box = (await scroller.boundingBox())!
   const at = (minute: number) => box.y + (minute / 60) * 64
@@ -78,6 +80,8 @@ test("plans a task in the day view, moves it, and ticks it off on Today", async 
   await expect(page.getByRole("button", { name: `${title}, 1:15 AM – 1:45 AM` }).or(page.getByRole("button", { name: `${title}, 1:15 AM – 2:00 AM` }))).toBeVisible()
   await expect.poll(async () => (await blockOf(userId, id)).map((b) => (b.endsAt.getTime() - b.startsAt.getTime()) / 60_000)).toEqual([45])
   if (info.project.name === "desktop") {
+    await expect(page.getByText(`${title}: 1:15 AM – 2:00 AM`)).toBeVisible() // the save is back on the page
+    await settled(page)
     const b = (await page.getByRole("button", { name: `${title}, 1:15 AM – 2:00 AM` }).boundingBox())!
     await page.mouse.move(b.x + 60, b.y + 20)
     await page.mouse.down()

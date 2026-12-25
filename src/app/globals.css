@@ -238,7 +238,7 @@ html[data-typing] .hide-when-typing {
 
 /* View transitions (template.tsx, page header, active pills): navigations and loading handoffs morph instead of jumping */
 ::view-transition {
-  pointer-events: none; /* taps during the 220ms still reach the page */
+  pointer-events: none; /* taps reach what is not in the transition; the page and its named parts take none until it ends */
 }
 ::view-transition-group(*) {
   animation-duration: 220ms;

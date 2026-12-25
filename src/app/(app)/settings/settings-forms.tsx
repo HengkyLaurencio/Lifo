@@ -55,6 +55,7 @@ export function NicknameForm({ nickname }: { nickname: string }) {
 }
 
 export function ThemeForm({ theme, timezone }: { theme: string; timezone: string }) {
+  const [, start] = useActionTransition()
   return (
     <div className="flex flex-col gap-1.5">
       <span className={fieldLabel}>Theme</span>
@@ -62,10 +63,10 @@ export function ThemeForm({ theme, timezone }: { theme: string; timezone: string
         saved={theme}
         timezone={timezone}
         onChange={(t) =>
-          void saveTheme(t).then(
-            (r) => r.ok || toast.error(r.error),
-            () => toast.error("Couldn't save the theme"),
-          )
+          start(async () => {
+            const r = await saveTheme(t)
+            if (!r.ok) toast.error(r.error)
+          })
         }
       />
       <p className={hint}>Auto is light by day and dark from 5:00 PM to 6:00 AM in your time zone. The sky on Today always follows the time.</p>

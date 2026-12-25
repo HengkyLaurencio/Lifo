@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Switch } from "@/components/ui/switch"
+import { useActionTransition } from "@/components/use-action-transition"
 import { cardOrder } from "@/lib/today"
 import { moveItem } from "@/lib/todo"
 import { cn } from "@/lib/utils"
@@ -23,13 +24,14 @@ type Layout = { main: string[]; side: string[]; hidden: string[] }
 export function TodayCards({ cards, saved: initial, children }: { cards: TodayCard[]; saved: Layout | null; children?: ReactNode }) {
   const [saved, setSaved] = useState(initial)
   const [open, setOpen] = useState(false)
+  const [, start] = useActionTransition()
   const layout: Layout = { main: cardOrder(cards.map((c) => c.id), saved), side: [], hidden: saved?.hidden ?? [] }
   const save = (next: Layout | null) => {
     setSaved(next)
-    void saveTodayLayout(next).then(
-      (r) => r.ok || toast.error(r.error),
-      () => toast.error("Couldn't save the layout"),
-    )
+    start(async () => {
+      const r = await saveTodayLayout(next)
+      if (!r.ok) toast.error(r.error)
+    })
   }
   const byId = new Map(cards.map((c) => [c.id, c]))
   const hide = (c: TodayCard) => {

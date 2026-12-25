@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useTransition } from "react"
+import { addTransitionType, startTransition, useCallback, useTransition } from "react"
 import { toast } from "sonner"
 import { failureMessage } from "@/lib/failure"
 
@@ -19,6 +19,7 @@ export function useActionTransition() {
   const run = useCallback(
     (fn: () => unknown) =>
       start(async () => {
+        addTransitionType("save") // no page crossfade when it refreshes (template.tsx)
         try {
           await fn()
         } catch (e) {
@@ -31,11 +32,14 @@ export function useActionTransition() {
 }
 
 /** The Undo button of a toast: runs the action and says so when it fails, instead of failing silently. */
-export async function undoAction(fn: () => unknown) {
-  try {
-    const r = (await fn()) as { ok?: boolean; error?: string } | undefined | void
-    if (r && r.ok === false) toast.error(r.error ?? "Couldn't undo. Try again.")
-  } catch (e) {
-    report(e)
-  }
+export function undoAction(fn: () => unknown) {
+  startTransition(async () => {
+    addTransitionType("save")
+    try {
+      const r = (await fn()) as { ok?: boolean; error?: string } | undefined | void
+      if (r && r.ok === false) toast.error(r.error ?? "Couldn't undo. Try again.")
+    } catch (e) {
+      report(e)
+    }
+  })
 }
