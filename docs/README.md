@@ -14,6 +14,7 @@ Markdown copy of the "Lifo — PRD & ERD" document (original source: https://cla
   - [09 New tab extension](modules/09-new-tab.md) — browser extension: install, sync rules
   - [10 Habits](modules/10-habits.md) — habits ticked off on Today
 - [plans/new-tab-extension.md](plans/new-tab-extension.md) — implementation plan for the Lifo New Tab browser extension
+- [plans/next-round.md](plans/next-round.md) — planned, not built: clearer money, restore, saving from the browser; one session with parallel agents
 - Plans built on Dec 24, 2026 (decisions and what was left out):
   - [plans/google-calendar.md](plans/google-calendar.md) — read and write Google Calendar; the setup in Google Cloud
   - [plans/time-blocking.md](plans/time-blocking.md) — reserve time for a task in Agenda
