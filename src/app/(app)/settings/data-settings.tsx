@@ -239,7 +239,7 @@ export function RestoreData() {
       <Dialog
         open={open}
         onOpenChange={(o) => {
-          if (pending) return // a restore goes on until it is done
+          if (pending && !o) return // a restore goes on until it is done
           setOpen(o)
           reset()
         }}
