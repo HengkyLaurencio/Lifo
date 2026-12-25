@@ -47,7 +47,7 @@ The arc across the mountains is your day from 6:00 AM to 8:00 PM. The sun is now
 
 ### On every new tab
 
-An optional extension for Chromium browsers puts the sky, a clock, search, the weather, today's tasks and a note on your new tab. Tasks and notes sync with Lifo. [How to install it](docs/modules/09-new-tab.md#install).
+An optional extension for Chromium browsers puts the sky, a clock, search, the weather, today's tasks and a note on your new tab. It can also show today's events and habits, and save any page as a task or note. Tasks and notes sync with Lifo. [How to install it](docs/modules/09-new-tab.md#install).
 
 ### Made for your phone
 
@@ -60,7 +60,7 @@ Install it from the browser. You get push reminders with action buttons, app-ico
 ### Private by design
 
 - Sign in with Google, limited to the emails you allow.
-- A 6-digit PIN (or fingerprint or face) every time the app opens. It locks again after a minute in the background. Only a new tab extension you connected yourself shows tasks and notes without it.
+- A 6-digit PIN (or fingerprint or face) every time the app opens. It locks again after a minute in the background. Only a new tab extension you connected yourself shows tasks and notes, and today's events and habits if you allow it, without it.
 - PostgreSQL row-level security keeps each user's data separate.
 - Export everything as JSON and CSV, or delete your account, at any time.
 - No third-party analytics.

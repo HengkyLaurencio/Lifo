@@ -39,7 +39,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
     .orderBy(desc(sessions.lastSeenAt))
 
   const connections = await db
-    .select({ id: extensionTokens.id, name: extensionTokens.name, lastUsedAt: extensionTokens.lastUsedAt, createdAt: extensionTokens.createdAt })
+    .select({ id: extensionTokens.id, name: extensionTokens.name, lastUsedAt: extensionTokens.lastUsedAt, showsAgenda: extensionTokens.showsAgenda, createdAt: extensionTokens.createdAt })
     .from(extensionTokens)
     .where(eq(extensionTokens.userId, userId))
     .orderBy(desc(extensionTokens.createdAt))
@@ -139,7 +139,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           <SignOutButton />
         </Card>
         <Card title="New tab extension" id="new-tab" className="lg:col-span-2">
-          <NewTabSettings connections={connections.map((c) => ({ id: c.id, name: c.name, lastUsed: c.lastUsedAt && formatDateTime(c.lastUsedAt, settings.timezone) }))} />
+          <NewTabSettings connections={connections.map((c) => ({ id: c.id, name: c.name, showsAgenda: c.showsAgenda, lastUsed: c.lastUsedAt && formatDateTime(c.lastUsedAt, settings.timezone) }))} />
         </Card>
         <Card title="Your data" id="data" className="lg:col-span-2">
           <Link href="/trash" className={cn(buttonVariants({ variant: "default" }), "self-start")}>

@@ -3,7 +3,11 @@ import { createHash, randomBytes } from "node:crypto"
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm"
 import { db, type Tx } from "@/db"
 import { allowedEmails, extensionTokens, notes, taskLists, tasks, users, userSettings } from "@/db/schema"
-import { todayIn, zonedToUtc } from "./dates"
+import { daysOf } from "./agenda"
+import { occurrencesBetween } from "./agenda-db"
+import { addDays, todayIn, zonedToUtc } from "./dates"
+import { scheduledOn } from "./habits"
+import { habitsWithDays } from "./habits-db"
 import type { Snapshot } from "./newtab"
 import { displayTitle } from "./notes"
 
@@ -11,9 +15,9 @@ const DAY = 24 * 60 * 60_000
 const hash = (code: string) => createHash("sha256").update(code).digest("hex")
 
 /** XT-01: a new connection code. Only its hash is kept, so it can't be shown again. */
-export async function createCode(userId: string, name: string) {
+export async function createCode(userId: string, name: string, showsAgenda = false) {
   const code = `lifo_nt_${randomBytes(32).toString("base64url")}`
-  await db.insert(extensionTokens).values({ userId, name, tokenHash: hash(code) })
+  await db.insert(extensionTokens).values({ userId, name, tokenHash: hash(code), showsAgenda })
   return code
 }
 
@@ -22,7 +26,7 @@ export async function readCode(header: string | null) {
   const code = /^Bearer (lifo_nt_[\w-]{43})$/.exec(header ?? "")?.[1]
   if (!code) return null
   const [c] = await db
-    .select({ id: extensionTokens.id, lastUsedAt: extensionTokens.lastUsedAt, userId: users.id, name: users.name, nickname: users.nickname })
+    .select({ id: extensionTokens.id, lastUsedAt: extensionTokens.lastUsedAt, showsAgenda: extensionTokens.showsAgenda, userId: users.id, name: users.name, nickname: users.nickname })
     .from(extensionTokens)
     .innerJoin(users, eq(users.id, extensionTokens.userId))
     .innerJoin(allowedEmails, eq(allowedEmails.email, sql`lower(${users.email})`))
@@ -30,7 +34,7 @@ export async function readCode(header: string | null) {
   if (!c) return null
   if (!c.lastUsedAt || Date.now() - c.lastUsedAt.getTime() > DAY)
     await db.update(extensionTokens).set({ lastUsedAt: new Date() }).where(eq(extensionTokens.id, c.id))
-  return { id: c.id, userId: c.userId, name: c.nickname ?? c.name.split(" ")[0] }
+  return { id: c.id, userId: c.userId, showsAgenda: c.showsAgenda, name: c.nickname ?? c.name.split(" ")[0] }
 }
 
 export async function timezoneOf(tx: Tx, userId: string) {
@@ -38,8 +42,22 @@ export async function timezoneOf(tx: Tx, userId: string) {
   return s?.tz ?? "Asia/Jakarta"
 }
 
-/** Overdue, due today and checked off today (as on Today), plus the notes the new tab shows. */
-export async function snapshot(tx: Tx, user: { userId: string; name: string }, noteIds: string[], version: string | null): Promise<Snapshot> {
+/** XT-13: today's events in visible calendars and today's habits, as on Today. No places or descriptions. */
+async function agendaOf(tx: Tx, day: string, tz: string): Promise<NonNullable<Snapshot["agenda"]>> {
+  const events = await occurrencesBetween(tx, zonedToUtc(day, "00:00", tz), zonedToUtc(addDays(day, 1), "00:00", tz), tz)
+  return {
+    events: events
+      .filter((o) => daysOf(o, tz).includes(day))
+      .sort((a, b) => a.start.getTime() - b.start.getTime())
+      .slice(0, 100)
+      .map((o) => ({ title: o.title, start: o.start.toISOString(), end: o.end.toISOString(), allDay: o.allDay })),
+    habits: (await habitsWithDays(tx, day)).filter((h) => scheduledOn(h, day)).map((h) => ({ id: h.id, name: h.name, done: h.done.includes(day) })),
+  }
+}
+
+/** Overdue, due today and checked off today (as on Today), plus the notes the new tab shows. Events and habits only when asked for and allowed (XT-13). */
+export async function snapshot(tx: Tx, user: { userId: string; name: string; showsAgenda: boolean }, want: { noteIds: string[]; agenda?: boolean }, version: string | null): Promise<Snapshot> {
+  const { noteIds } = want
   const timezone = await timezoneOf(tx, user.userId)
   const day = todayIn(timezone)
   const rows = await tx
@@ -69,6 +87,7 @@ export async function snapshot(tx: Tx, user: { userId: string; name: string }, n
     name: user.name,
     tasks: rows.map(({ status, ...t }) => ({ ...t, done: status === "done" })),
     notes: shown.map((n) => ({ ...n, updatedAt: n.updatedAt.toISOString() })),
+    agenda: want.agenda ? (user.showsAgenda ? await agendaOf(tx, day, timezone) : null) : undefined,
   }
 }
 

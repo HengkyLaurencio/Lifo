@@ -106,6 +106,20 @@ export async function ownList(tx: Tx, listId: string) {
   return l?.id
 }
 
+async function inboxOf(tx: Tx) {
+  const [inbox] = await tx.select({ id: taskLists.id }).from(taskLists).where(eq(taskLists.isInbox, true))
+  return inbox.id
+}
+
+/** XT-11: a task saved from a web page. Its text is never read as quick add, so a page can't set a date or make a label. */
+export async function addPlainTask(tx: Tx, userId: string, { id, title, notes }: { id: string; title: string; notes: string }) {
+  const listId = await inboxOf(tx)
+  await tx
+    .insert(tasks)
+    .values({ id, userId, listId, title, notes: notes || null, position: await nextPosition(tx, listId) })
+    .onConflictDoNothing()
+}
+
 const clientAdd = z.object({ id: z.uuid(), at: z.number().int() })
 
 /** TD-01 core, shared by the Todo action and the new tab (XT-03). */
@@ -134,10 +148,7 @@ export async function addQuickTask(
   if (!title) return { ok: false, error: "Add a title" }
   if (title.length > 500) return { ok: false, error: "At most 500 characters" }
   list ??= listId ? await ownList(tx, listId) : undefined
-  if (!list) {
-    const [inbox] = await tx.select({ id: taskLists.id }).from(taskLists).where(eq(taskLists.isInbox, true))
-    list = inbox.id
-  }
+  list ??= await inboxOf(tx)
   const dueDate = p.dueDate ?? (day === "today" ? today : day === "tomorrow" ? addDays(today, 1) : null)
   const [t] = await tx
     .insert(tasks)

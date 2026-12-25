@@ -2,8 +2,8 @@
 import { eq, inArray } from "drizzle-orm"
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { db, withUser } from "@/db"
-import { allowedEmails, extensionTokens, notes, taskLists, tasks, users, userSettings } from "@/db/schema"
-import { addDays, todayIn } from "@/lib/dates"
+import { allowedEmails, calendars, events, extensionTokens, habitChecks, habits, notes, taskLists, tasks, users, userSettings } from "@/db/schema"
+import { addDays, todayIn, zonedToUtc } from "@/lib/dates"
 import type { Snapshot } from "@/lib/newtab"
 
 // the marker in memory: the tests never touch the real one in Redis
@@ -109,6 +109,16 @@ describe("tasks", () => {
     expect((await call({ ...add, id: uuid(), text: " " })).status).toBe(400)
   })
 
+  it("a task from a web page goes to the Inbox once, unread and not among today's (XT-11)", async () => {
+    const save = { op: "save-task", id: uuid(), title: "Buy tomorrow #work", notes: "https://example.com/" }
+    await call(save)
+    const { status, body } = await call(save)
+    expect(status).toBe(200)
+    expect(body.tasks.some((t) => t.id === save.id)).toBe(false)
+    const rows = await withUser(people[0].id, (tx) => tx.select().from(tasks).where(eq(tasks.title, save.title)))
+    expect(rows).toMatchObject([{ id: save.id, notes: save.notes, dueDate: null, listId: people[0].list }])
+  })
+
   it("checking off a repeating task creates the next one", async () => {
     const id = uuid()
     await call({ op: "add-task", id, at: Date.now(), text: "Stretch every day" })
@@ -167,5 +177,73 @@ describe("notes", () => {
     const [n] = await allNotes()
     expect(n.body).toBe("fresh")
     expect(n.deletedAt).not.toBeNull()
+  })
+})
+
+describe("events and habits (XT-13)", () => {
+  let allowed = ""
+  const habitId = uuid()
+  const at = (day: string, time: string) => zonedToUtc(day, time, "Asia/Jakarta")
+  const checks = () => withUser(people[0].id, (tx) => tx.select().from(habitChecks))
+
+  beforeAll(async () => {
+    const userId = people[0].id
+    allowed = await createCode(userId, "Agenda", true)
+    await withUser(userId, async (tx) => {
+      const [shown, hidden] = await tx
+        .insert(calendars)
+        .values([{ userId, name: "Mine" }, { userId, name: "Hidden", isVisible: false }])
+        .returning()
+      const event = (title: string, startsAt: Date, endsAt: Date, more: object = {}) => ({ userId, calendarId: shown.id, title, startsAt, endsAt, ...more })
+      await tx.insert(events).values([
+        event("Night shift", at(addDays(today, -1), "22:00"), at(today, "02:00")),
+        event("Party", at(today, "23:00"), at(addDays(today, 1), "01:00"), { location: "Secret place" }),
+        event("Yesterday", at(addDays(today, -1), "08:00"), at(addDays(today, -1), "09:00")),
+        event("Until midnight", at(addDays(today, -1), "20:00"), at(today, "00:00")),
+        event("Tomorrow", at(addDays(today, 1), "08:00"), at(addDays(today, 1), "09:00")),
+        event("Hidden", at(today, "08:00"), at(today, "09:00"), { calendarId: hidden.id }),
+      ])
+      await tx.insert(habits).values([
+        { id: habitId, userId, name: "Read", days: ["SU", "MO", "TU", "WE", "TH", "FR", "SA"], startsOn: addDays(today, -3), position: 0 },
+        { userId, name: "Not yet", days: ["SU", "MO", "TU", "WE", "TH", "FR", "SA"], startsOn: addDays(today, 1), position: 1 },
+      ])
+    })
+  })
+
+  it("an old extension gets the answer it knows", async () => {
+    for (const code of [people[0].code, allowed]) expect(Object.keys((await sync({}, code)).body).sort()).toEqual(["day", "name", "notes", "tasks", "timezone", "version"])
+  })
+
+  it("without permission nothing is read or ticked, and the answer says so", async () => {
+    const { status, body } = await sync({ agenda: true })
+    expect([status, body.agenda]).toEqual([200, null])
+    expect(JSON.stringify(body)).not.toMatch(/Party|Read/)
+    const tick = await call({ op: "set-habit", id: habitId, day: today, done: true, agenda: true })
+    expect(tick.status).toBe(400)
+    expect(tick.body.error).toContain("doesn't include habits")
+    expect(await checks()).toEqual([])
+  })
+
+  it("shows today's events, also over midnight, without places, hidden calendars or habits of other days", async () => {
+    const { body } = await sync({ agenda: true }, allowed)
+    expect(body.agenda).toEqual({
+      events: [
+        { title: "Night shift", start: at(addDays(today, -1), "22:00").toISOString(), end: at(today, "02:00").toISOString(), allDay: false },
+        { title: "Party", start: at(today, "23:00").toISOString(), end: at(addDays(today, 1), "01:00").toISOString(), allDay: false },
+      ],
+      habits: [{ id: habitId, name: "Read", done: false }],
+    })
+  })
+
+  it("a tick sent twice counts once and can be undone; another user's habit is out of reach", async () => {
+    const tick = { op: "set-habit", id: habitId, day: today, done: true, agenda: true }
+    await call(tick, allowed)
+    expect((await call(tick, allowed)).body.agenda?.habits).toEqual([{ id: habitId, name: "Read", done: true }])
+    expect(await checks()).toHaveLength(1)
+    expect((await call({ ...tick, done: false }, allowed)).body.agenda?.habits[0].done).toBe(false)
+    expect(await checks()).toEqual([])
+    expect((await call({ ...tick, day: addDays(today, 1) }, allowed)).status).toBe(400)
+    const other = await createCode(people[1].id, "B", true)
+    expect((await call(tick, other)).status).toBe(400)
   })
 })

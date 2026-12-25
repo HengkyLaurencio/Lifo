@@ -1,11 +1,14 @@
 import { todayIn } from "@/lib/dates"
-import { MAX_SENT, type NewTabNote, type NewTabTask, type Snapshot } from "@/lib/newtab"
+import { MAX_SENT, type NewTabHabit, type NewTabNote, type NewTabTask, type Snapshot } from "@/lib/newtab"
 import { parseQuickAdd } from "@/lib/quick-add"
 
 /** A change made here that Lifo has not confirmed yet. `key` changes whenever its content does. */
 export type Change =
   | { op: "add-task"; key: string; id: string; at: number; text: string }
   | { op: "set-done"; key: string; id: string; done: boolean }
+  /** XT-11: from a web page, so its text is never read as quick add */
+  | { op: "save-task"; key: string; id: string; title: string; notes: string }
+  | { op: "set-habit"; key: string; id: string; day: string; done: boolean }
   | { op: "save-note"; key: string; id: string; at: number; base: string | null; copyId: string; title: string; body: string; sent?: { title: string; body: string }[] }
 export type SaveNote = Extract<Change, { op: "save-note" }>
 
@@ -45,6 +48,7 @@ export type ShownNote = Omit<NewTabNote, "updatedAt"> & { updatedAt: string | nu
 export function applyQueue(s: Snapshot, q: Change[]) {
   let tasks: ShownTask[] = s.tasks
   let notes: ShownNote[] = s.notes
+  let habits: NewTabHabit[] = s.agenda?.habits ?? []
   for (const c of q) {
     if (c.op === "add-task") {
       const p = parseQuickAdd(c.text, todayIn(s.timezone, new Date(c.at)))
@@ -52,11 +56,13 @@ export function applyQueue(s: Snapshot, q: Change[]) {
       if (due <= s.day && p.title && !tasks.some((t) => t.id === c.id))
         tasks = [...tasks, { id: c.id, title: p.title, dueDate: due, dueTime: p.dueTime, priority: p.priority ?? 0, done: false, waiting: true }]
     } else if (c.op === "set-done") tasks = tasks.map((t) => (t.id === c.id ? { ...t, done: c.done } : t))
-    else {
+    else if (c.op === "set-habit") habits = c.day === s.day ? habits.map((h) => (h.id === c.id ? { ...h, done: c.done } : h)) : habits
+    else if (c.op === "save-note") {
       const text = { id: c.id, title: c.title, body: c.body }
       const old = notes.find((n) => n.id === c.id)
       notes = old ? notes.map((n) => (n === old ? { ...n, ...text } : n)) : [...notes, { ...text, updatedAt: c.base }]
     }
+    // save-task goes to the Inbox without a date, so it isn't one of today's
   }
-  return { tasks, notes }
+  return { tasks, notes, habits }
 }

@@ -228,6 +228,9 @@ function Options({ w }: { w: Widget }) {
           <textarea value={w.text} maxLength={500} rows={3} onChange={(e) => edit({ text: e.target.value })} className={`${select} h-auto py-2.5`} />
         </label>
       )
+    case "agenda":
+    case "habits":
+      return <p className={hint}>Shown when the connection was made with events and habits allowed.</p>
     case "quote":
       return <p className={hint}>A new proverb every day.</p>
   }

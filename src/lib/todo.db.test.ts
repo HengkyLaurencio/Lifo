@@ -2,10 +2,10 @@
 import { and, asc, eq, isNull } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { db, withUser } from "@/db"
-import { notifications, taskLists, tasks, users } from "@/db/schema"
+import { labels, notifications, taskLists, tasks, users } from "@/db/schema"
 import { addDays, todayIn } from "./dates"
 import { purgeUser } from "./jobs"
-import { markTasksDone, markTaskDone, syncReminders } from "./todo-db"
+import { addPlainTask, markTasksDone, markTaskDone, syncReminders } from "./todo-db"
 
 const tz = "Asia/Jakarta"
 const today = todayIn(tz)
@@ -26,6 +26,16 @@ afterAll(async () => {
 })
 
 const open = () => withUser(u, (tx) => tx.select().from(tasks).where(and(eq(tasks.status, "open"), isNull(tasks.parentTaskId))).orderBy(asc(tasks.title)))
+
+it("text from a web page stays text: no date, label, list or priority, and once on a replay (XT-11)", async () => {
+  const task = { id: crypto.randomUUID(), title: "Pay tomorrow 2pm #work !3 every day", notes: "https://example.com/" }
+  for (let i = 0; i < 2; i++) await withUser(u, (tx) => addPlainTask(tx, u, task))
+  const all = await open()
+  expect(all).toHaveLength(1)
+  expect(all[0]).toMatchObject({ ...task, listId: list, dueDate: null, dueTime: null, priority: 0, recurrenceRule: null })
+  expect(await withUser(u, (tx) => tx.select().from(labels))).toEqual([])
+  await withUser(u, (tx) => tx.delete(tasks).where(eq(tasks.id, task.id)))
+})
 
 describe("finishing tasks", () => {
   it("a late repeating task goes to the first date after today with its subtasks; Undo removes both", async () => {

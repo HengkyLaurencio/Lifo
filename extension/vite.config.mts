@@ -12,12 +12,15 @@ export default defineConfig(({ mode }) => {
   const manifest = {
     manifest_version: 3,
     name: "Lifo New Tab",
-    version: "1.0.0",
+    version: "1.1.0",
     description: "Your new tab: the sky, the time, and your Lifo tasks and notes.",
     icons: { 192: "icon-192.png", 512: "icon-512.png" },
     chrome_url_overrides: { newtab: "index.html" },
     // favicon: site icons for quick links come from the browser's own cache
-    permissions: ["storage", "favicon"],
+    // activeTab: the title of the page the menu was opened on, nothing else of it (XT-11)
+    permissions: ["storage", "favicon", "contextMenus", "activeTab", "notifications"],
+    background: { service_worker: "background.js", type: "module" },
+    omnibox: { keyword: "lifo" },
     host_permissions: [`${origin}/*`],
   }
   return {
@@ -26,7 +29,18 @@ export default defineConfig(({ mode }) => {
     publicDir: false,
     resolve: { alias: { "@": path("../src") } },
     define: { __LIFO_URL__: JSON.stringify(origin) },
-    build: { outDir: process.env.EXT_OUT ?? "dist", emptyOutDir: true, target: "chrome120", modulePreload: false, rolldownOptions: { onwarn: (w, warn) => w.code !== "MODULE_LEVEL_DIRECTIVE" && warn(w) } },
+    build: {
+      outDir: process.env.EXT_OUT ?? "dist",
+      emptyOutDir: true,
+      target: "chrome120",
+      modulePreload: false,
+      rolldownOptions: {
+        input: { index: path("index.html"), background: path("src/background.ts") },
+        // the manifest names the worker, so it can't carry a hash
+        output: { entryFileNames: (c) => (c.name === "background" ? "background.js" : "assets/[name]-[hash].js") },
+        onwarn: (w, warn) => w.code !== "MODULE_LEVEL_DIRECTIVE" && warn(w),
+      },
+    },
     plugins: [
       tailwindcss(),
       {

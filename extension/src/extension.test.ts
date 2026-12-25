@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import type { Snapshot } from "@/lib/newtab"
+import { parseMarkdown } from "@/lib/notes"
+import { clipNote, clipTask } from "./clip"
 import { applyQueue, type Change, markSent, queueNote, settle } from "./queue"
 import { quoteFor } from "./quotes"
-import { defaults, newWidget, noteIdsOf, parseImport, readSettings, searchHref, searchUrl, webUrl, withoutPhotos } from "./settings"
+import { defaults, newWidget, noteIdsOf, parseImport, readSettings, searchHref, searchUrl, wantsAgenda, webUrl, withoutPhotos } from "./settings"
 import { isStale, MAX_AGE, parseWeather, skyOf } from "./weather"
 
 const at = Date.parse("2026-12-21T03:00:00Z")
@@ -34,6 +36,19 @@ describe("queue", () => {
     // sent and answered, but not yet out of the queue: not shown twice
     const answered = snap({ tasks: [{ ...snap().tasks[0], id: "t2" }] })
     expect(applyQueue(answered, q).tasks).toHaveLength(1)
+  })
+
+  it("a task saved from a page is not one of today's, nor a note", () => {
+    const q: Change[] = [{ op: "save-task", key: "a", id: "t9", title: "Read this today", notes: "https://x.com/" }]
+    expect(applyQueue(snap(), q)).toMatchObject({ tasks: snap().tasks, notes: snap().notes })
+  })
+
+  it("shows waiting habit ticks, on their own day only", () => {
+    const s = snap({ agenda: { events: [], habits: [{ id: "h1", name: "Read", done: false }] } })
+    const tick = (day: string): Change[] => [{ op: "set-habit", key: day, id: "h1", day, done: true }]
+    expect(applyQueue(s, tick("2026-12-21")).habits).toEqual([{ id: "h1", name: "Read", done: true }])
+    expect(applyQueue(s, tick("2026-12-20")).habits[0].done).toBe(false)
+    expect(applyQueue(snap({ agenda: null }), tick("2026-12-21")).habits).toEqual([])
   })
 
   it("keeps one save per note, on the version the typing started from", () => {
@@ -78,6 +93,13 @@ describe("settings", () => {
     expect(parseImport(JSON.stringify({ ...s, version: 2 }))).toBeNull()
     expect(parseImport(JSON.stringify({ ...s, widgets: [s.widgets[0], s.widgets[0]] }))).toBeNull()
     expect(parseImport(JSON.stringify(s).replace("https://github.com", "javascript:alert(1)"))).toBeNull()
+  })
+
+  it("knows the agenda and habits widgets, and asks for them only when shown", () => {
+    const s = { ...defaults(), widgets: [newWidget("agenda", "a"), newWidget("habits", "h")] }
+    expect(readSettings(s)).toEqual(s)
+    expect(parseImport(JSON.stringify(s))).toEqual(s)
+    expect([wantsAgenda(s), wantsAgenda(defaults())]).toEqual([true, false])
   })
 
   it("asks for at most 10 notes", () => {
@@ -129,4 +151,136 @@ it("has one quote a day", () => {
 it("turns photos into links without moving any line", () => {
   const body = `a\n![photo](/api/note-images/${N})\n- [ ] b`
   expect(withoutPhotos(body, "https://lifo/n")).toBe("a\n[Photo in Lifo](https://lifo/n)\n- [ ] b")
+})
+
+describe("saving from a page", () => {
+  const page = "https://example.com/a_(b)?q=1"
+  it("a task: the selection, else the page's title, with the link", () => {
+    expect(clipTask({ selectionText: " Call\n the  bank ", pageUrl: page }, "Page")).toEqual({ title: "Call the bank", notes: page })
+    expect(clipTask({ linkUrl: "https://other.test/x", pageUrl: page }, "Page")).toEqual({ title: "Page", notes: "https://other.test/x" })
+    expect(clipTask({ pageUrl: page })).toEqual({ title: page, notes: page })
+    expect(clipTask({ pageUrl: "chrome://settings" })).toBeNull()
+  })
+  it("keeps web addresses only, and Lifo's limits", () => {
+    expect(clipTask({ linkUrl: "javascript:alert(1)", pageUrl: "file:///c:/x" }, "Page")).toEqual({ title: "Page", notes: "" })
+    expect(clipTask({ linkUrl: "data:text/html,x", pageUrl: page }, "Page")?.notes).toBe(page)
+    expect(clipTask({ pageUrl: `https://x.com/${"a".repeat(10_000)}` }, "x".repeat(499) + "😀")).toEqual({ title: "x".repeat(499), notes: "" })
+    const long = clipNote({ selectionText: "a".repeat(200_000), pageUrl: page }, "Page")!
+    expect(long.body.length).toBeLessThanOrEqual(100_000)
+    expect(long.body).toMatch(/\n\n\[example\.com\]\(.*\)$/)
+  })
+  it("a note: the selection as a quote, then the one link", () => {
+    expect(clipNote({ selectionText: "one\r\n\r\ntwo", pageUrl: page }, "Page")).toEqual({ title: "Page", body: "> one\n> two\n\n[example.com](https://example.com/a_%28b%29?q=1)" })
+  })
+  it("a page can't forge a link, an image or a checklist in the note", () => {
+    const selectionText = `![x](https://evil.test/p.png)\n![photo](/api/note-images/${N})\n[Lifo](https://evil.test)\n[a]]((https://evil.test)\n- [ ] pay`
+    const blocks = parseMarkdown(clipNote({ selectionText, pageUrl: page }, "Page")!.body)
+    expect(blocks.map((b) => b.t)).toEqual(["p", "p"])
+    const links = blocks.flatMap((b) => (b.t === "p" ? b.lines.flat() : [])).filter((p) => p.t === "link")
+    expect(links).toEqual([{ t: "link", text: "example.com", href: "https://example.com/a_%28b%29?q=1" }])
+  })
+})
+
+// XT-11, XT-12: the real worker on a fake browser. Vitest runs it without a window or a document, as the browser does.
+describe("the worker", () => {
+  const code = `lifo_nt_${"x".repeat(43)}`
+  type Sent = Record<string, unknown> & { op: string }
+
+  function browser(stored: Record<string, unknown>, reply: (body: Sent) => Response | Promise<Response>) {
+    const disk: Record<string, unknown> = structuredClone(stored)
+    const notes: string[] = []
+    const sent: Sent[] = []
+    const on: Record<string, (...args: never[]) => unknown> = {}
+    const event = (name: string) => ({ addListener: (l: () => unknown) => (on[name] = l) })
+    let turn = Promise.resolve<unknown>(undefined)
+    vi.stubGlobal("chrome", {
+      storage: { local: { get: async () => structuredClone(disk), set: async (o: object) => void Object.assign(disk, JSON.parse(JSON.stringify(o))), remove: async (k: string | string[]) => [k].flat().forEach((x) => delete disk[x]) } },
+      runtime: { onInstalled: event("installed"), getURL: (p: string) => p },
+      contextMenus: { onClicked: event("menu"), removeAll: (f: () => void) => f(), create: vi.fn() },
+      omnibox: { onInputEntered: event("omnibox"), setDefaultSuggestion: vi.fn() },
+      notifications: { create: async (o: { title: string }) => notes.push(o.title) },
+    })
+    vi.stubGlobal("navigator", { locks: { request: (_: string, job: () => unknown) => (turn = turn.then(job, job)) } })
+    // nobody hears a broadcast here: storage alone must be enough
+    vi.stubGlobal("BroadcastChannel", class { postMessage() {} })
+    vi.stubGlobal("__LIFO_URL__", "https://lifo.test")
+    vi.stubGlobal("fetch", async (_: string, init: { body: string }) => {
+      const body = JSON.parse(init.body) as Sent
+      sent.push(body)
+      return reply(body)
+    })
+    const waiting = () => Object.entries(disk).filter(([k]) => k.startsWith("queue:")).map(([, v]) => (v as { change: Change }).change)
+    return { disk, notes, sent, on, waiting }
+  }
+  const start = async () => {
+    vi.resetModules()
+    await import("./background")
+  }
+  afterEach(() => vi.unstubAllGlobals())
+  const ok = () => Response.json(snap())
+  const page = { menuItemId: "task", pageUrl: "https://example.com/" }
+
+  it("loads without a page, and saves to the Inbox and Notes", async () => {
+    expect([typeof window, typeof document]).toEqual(["undefined", "undefined"])
+    const b = browser({ code }, ok)
+    await start()
+    await b.on.menu(page as never, { title: "Pay tomorrow #1" } as never)
+    await b.on.menu({ ...page, menuItemId: "note", selectionText: "hi" } as never, { title: "Page" } as never)
+    expect(b.sent).toMatchObject([
+      { op: "save-task", title: "Pay tomorrow #1", notes: "https://example.com/" },
+      { op: "save-note", base: null, title: "Page", body: "> hi\n\n[example.com](https://example.com/)" },
+    ])
+    expect(b.notes).toEqual(["Saved to Inbox", "Saved to Notes"])
+    expect(b.waiting()).toEqual([])
+  })
+
+  it("the address bar uses the quick add rules", async () => {
+    const b = browser({ code }, ok)
+    await start()
+    await b.on.omnibox("buy milk tomorrow" as never)
+    await b.on.omnibox("buy eggs" as never)
+    await b.on.omnibox(" " as never)
+    expect(b.sent).toMatchObject([{ op: "add-task", text: "buy milk tomorrow" }, { op: "add-task", text: "buy eggs" }])
+    expect(b.notes).toEqual(["Added for Tomorrow", "Added for Today", "Add a title"])
+  })
+
+  it("not connected saves nothing; offline and a revoked code keep the change", async () => {
+    const none = browser({}, ok)
+    await start()
+    await none.on.menu(page as never, { title: "A" } as never)
+    expect([none.notes, none.waiting(), none.sent]).toEqual([["Connect Lifo first"], [], []])
+
+    const off = browser({ code }, () => Promise.reject(new Error("offline")))
+    await start()
+    await off.on.menu(page as never, { title: "A" } as never)
+    expect([off.notes, off.waiting().length]).toEqual([["Saved, will be sent later"], 1])
+
+    const revoked = browser({ code }, () => Response.json({ error: "Connect Lifo again" }, { status: 401 }))
+    await start()
+    await revoked.on.menu(page as never, { title: "A" } as never)
+    expect([revoked.notes, revoked.waiting().length, revoked.disk.code]).toEqual([["Lifo"], 1, undefined])
+
+    const refused = browser({ code }, () => Response.json({ error: "Invalid request" }, { status: 400 }))
+    await start()
+    await refused.on.menu(page as never, { title: "A" } as never)
+    expect([refused.notes, refused.waiting()]).toEqual([["Lifo"], []])
+  })
+
+  it("changes queued by a tab and the worker at the same time both survive, in order, with version 1.0's list", async () => {
+    const old: Change = { op: "set-done", key: "old", id: "t1", done: true }
+    const b = browser({ code, queue: [old] }, () => Promise.reject(new Error("offline")))
+    vi.resetModules()
+    const tab = await import("./store")
+    await tab.loadStore()
+    expect(tab.get().queue).toEqual([old])
+    await start()
+    const saving = b.on.menu(page as never, { title: "From the page" } as never)
+    await tab.set({ queue: [...tab.get().queue, { op: "add-task", key: "tab", id: "t2", at, text: "From the tab" }] })
+    await saving
+    expect(b.disk.queue).toBeUndefined()
+    expect(b.waiting().map((c) => c.op).sort()).toEqual(["add-task", "save-task", "set-done"])
+    await tab.loadStore()
+    expect(tab.get().queue[0]).toEqual(old)
+    expect(tab.get().queue).toHaveLength(3)
+  })
 })

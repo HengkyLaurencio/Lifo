@@ -10,9 +10,10 @@ import { PinInput } from "@/components/pin-input"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { Switch } from "@/components/ui/switch"
 import { connectNewTab, disconnectNewTab } from "./actions"
 
-type Connection = { id: string; name: string; lastUsed: string | null }
+type Connection = { id: string; name: string; lastUsed: string | null; showsAgenda?: boolean }
 
 /** XT-01: browsers whose new tab shows Todo and Notes. */
 export function NewTabSettings({ connections }: { connections: Connection[] }) {
@@ -20,7 +21,7 @@ export function NewTabSettings({ connections }: { connections: Connection[] }) {
   return (
     <>
       <div className="flex flex-wrap items-center gap-3">
-        <p className={`${hint} min-w-0 flex-1`}>Shows Todo and Notes on your browser&apos;s new tab without a PIN. It can&apos;t open anything else in Lifo.</p>
+        <p className={`${hint} min-w-0 flex-1`}>Shows Todo and Notes on your browser&apos;s new tab without a PIN, and today&apos;s events and habits if you allow it. It can&apos;t open anything else in Lifo.</p>
         <Connect />
       </div>
       {connections.length > 0 && (
@@ -33,6 +34,7 @@ export function NewTabSettings({ connections }: { connections: Connection[] }) {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold">{c.name}</p>
                 <p className={hint}>{c.lastUsed ? `Last used around ${c.lastUsed}` : "Not used yet"}</p>
+                {c.showsAgenda && <p className={hint}>Also shows today&apos;s events and habits</p>}
               </div>
               <Button
                 size="sm"
@@ -59,6 +61,7 @@ export function NewTabSettings({ connections }: { connections: Connection[] }) {
 function Connect() {
   const [open, setOpen] = useState(false)
   const [name, setName] = useState("")
+  const [agenda, setAgenda] = useState(false)
   const [pin, setPin] = useState("")
   const [code, setCode] = useState<string>()
   const [error, setError] = useState<string>()
@@ -68,14 +71,14 @@ function Connect() {
   const submit = (value: string) =>
     start(async () => {
       setPin("")
-      const r = await connectNewTab(name, value)
+      const r = await connectNewTab(name, value, agenda)
       if (r.ok) return (setError(undefined), setCode(r.code))
       if (r.signedOut) return router.replace("/sign-in")
       setError(r.error)
     })
 
   return (
-    <Dialog open={open} onOpenChange={(o) => (setOpen(o), setError(undefined), setPin(""), setCode(undefined), setName(""))}>
+    <Dialog open={open} onOpenChange={(o) => (setOpen(o), setError(undefined), setPin(""), setCode(undefined), setName(""), setAgenda(false))}>
       <DialogTrigger render={<Button />}>
         <PlusIcon /> Connect new tab
       </DialogTrigger>
@@ -84,7 +87,7 @@ function Connect() {
         <DialogDescription className="text-sm text-ink-muted">
           {code
             ? "Paste it in the extension's settings. It is shown only once; treat it like a password."
-            : "Anyone using that browser can then read and change your tasks and notes."}
+            : `Anyone using that browser can then read and change your tasks and notes${agenda ? ", see today's events and tick today's habits" : ""}.`}
         </DialogDescription>
         {code ? (
           <>
@@ -106,6 +109,10 @@ function Connect() {
             <label className="flex flex-col gap-1.5">
               <span className={fieldLabel}>Browser name</span>
               <Input value={name} maxLength={40} placeholder="Helium on my laptop" onChange={(e) => setName(e.target.value)} />
+            </label>
+            <label className="flex min-h-11 items-center justify-between gap-3 text-sm font-semibold">
+              Also show today&apos;s events and habits, without a PIN
+              <Switch checked={agenda} disabled={pending} onCheckedChange={setAgenda} />
             </label>
             <PinInput label="PIN" value={pin} onChange={setPin} onComplete={submit} error={error} disabled={pending} autoFocus={false} />
           </>

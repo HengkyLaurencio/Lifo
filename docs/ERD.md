@@ -40,11 +40,6 @@ Not yet in `src/db/schema/`; added when each feature is built. Details in "Plann
 
 - **New table:** `error_log` (Account & Settings): `day`, `kind`, `route`, `name`, `code`, `digest`, `count`, `last_at`; unique per day, kind, route, name and code. No user and no content (AC-26), so no row-level security.
 - **New columns:** `push_devices.session_id` (deleted with its session; null for devices registered before), `events.time_zone`.
-
-## Added Dec 25, 2026 — Next round
-
-- **New columns:** `wallets.statement_format` (FN-12), `user_settings.last_export_at` (AC-30), `extension_tokens.shows_agenda` (XT-13).
-- **`notifications.type`** and `user_settings.notify_prefs` add `backup` (AC-30).
 - **Trigger:** `transactions_relink_charge_on_restore`.
 
 ## Added Dec 24, 2026 — Planning
@@ -52,6 +47,11 @@ Not yet in `src/db/schema/`; added when each feature is built. Details in "Plann
 - **New tables:** `google_connections` (Agenda), `habits`, `habit_checks` (Habits).
 - **New columns:** the `google_*`, `sync_token` and `channel_*` columns of `calendars`; `events.etag`, `google_link`, `google_locked`, `task_id`; `tasks.estimate_minutes`; `user_settings.reviewed_week`.
 - **`notifications.type`** also takes `habit`.
+
+## Added Dec 25, 2026 — Next round
+
+- **New columns:** `wallets.statement_format` (FN-12), `user_settings.last_export_at` (AC-30), `extension_tokens.shows_agenda` (XT-13).
+- **`notifications.type`** and `user_settings.notify_prefs` add `backup` (AC-30).
 
 ## Summary and conventions
 

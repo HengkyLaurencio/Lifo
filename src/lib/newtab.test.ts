@@ -21,4 +21,8 @@ it("accepts only the known operations", () => {
   expect(newTabRequest.safeParse({ op: "list-notes" }).success).toBe(true)
   expect(newTabRequest.safeParse({ op: "transactions" }).success).toBe(false)
   expect(newTabRequest.safeParse({ op: "set-done", id: "1", done: true, noteIds: [] }).success).toBe(false)
+  const save = { op: "save-task", id: crypto.randomUUID(), title: "a", notes: "", noteIds: [] }
+  expect(newTabRequest.safeParse(save).success).toBe(true) // agenda is optional: version 1.0 never sends it
+  for (const bad of [{ title: " " }, { title: "a".repeat(501) }, { notes: "a".repeat(10_001) }]) expect(newTabRequest.safeParse({ ...save, ...bad }).success).toBe(false)
+  expect(newTabRequest.safeParse({ op: "set-habit", id: save.id, day: "today", done: true, noteIds: [] }).success).toBe(false)
 })

@@ -65,14 +65,14 @@ export async function revokeSession(sessionId: string): Promise<Result> {
   return { ok: true }
 }
 
-/** XT-01: the PIN confirms it, because the new tab then shows Todo and Notes without one. The code is shown once. */
-export async function connectNewTab(name: string, pin: string): Promise<PinResult & { code?: string }> {
+/** XT-01: the PIN confirms it, because the new tab then shows Todo and Notes (and events and habits, XT-13) without one. The code is shown once. */
+export async function connectNewTab(name: string, pin: string, showsAgenda = false): Promise<PinResult & { code?: string }> {
   const { userId, sessionId } = await requireUnlocked()
   const v = z.string().trim().min(1, "Name this browser").max(40, "At most 40 characters").safeParse(name)
   if (!v.success) return { ok: false, error: v.error.issues[0].message }
   const r = await checkPin(userId, sessionId, pin)
   if (!r.ok) return r
-  const code = await createCode(userId, v.data)
+  const code = await createCode(userId, v.data, showsAgenda === true)
   refresh()
   return { ok: true, code }
 }

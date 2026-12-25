@@ -39,6 +39,8 @@ const widget = z.discriminatedUnion("type", [
     place: z.object({ name: z.string(), lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180) }).nullable(),
     unit: z.enum(["celsius", "fahrenheit"]),
   }),
+  z.object({ ...base, type: z.literal("agenda") }),
+  z.object({ ...base, type: z.literal("habits") }),
   z.object({ ...base, type: z.literal("quote") }),
   z.object({ ...base, type: z.literal("message"), text: z.string().max(500) }),
 ])
@@ -55,6 +57,8 @@ export const LABELS: Record<WidgetType, string> = {
   greeting: "Greeting",
   todo: "Todo",
   note: "Note",
+  agenda: "Agenda",
+  habits: "Habits",
   search: "Search",
   links: "Quick links",
   weather: "Weather",
@@ -80,6 +84,8 @@ export function newWidget(type: WidgetType, id: string = crypto.randomUUID()): W
       return make({ ...b, type, links: [] })
     case "weather":
       return make({ ...b, type, at: "top-left", place: null, unit: "celsius" })
+    case "agenda":
+    case "habits":
     case "quote":
       return make({ ...b, type, at: "bottom-center" })
     case "message":
@@ -111,6 +117,9 @@ export function parseImport(text: string): Settings | null {
 }
 
 export const noteIdsOf = (s: Settings, all = false) => [...new Set(s.widgets.flatMap((w) => (w.type === "note" && w.noteId ? [w.noteId] : [])))].slice(0, all ? undefined : MAX_NOTES)
+
+/** XT-13: events and habits are only asked for when a widget shows them. */
+export const wantsAgenda = (s: Settings) => s.widgets.some((w) => w.type === "agenda" || w.type === "habits")
 
 /** Photos need a Lifo session, so each one becomes a link to the note; the lines stay the same for the checklist. */
 export const withoutPhotos = (body: string, href: string) =>

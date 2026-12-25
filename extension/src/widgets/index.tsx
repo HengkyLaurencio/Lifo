@@ -1,5 +1,6 @@
 import { Component, type ReactNode } from "react"
 import { LABELS, type Widget } from "../settings"
+import { Agenda, Habits } from "./agenda"
 import { Clock, Greeting, Message, Quote } from "./basics"
 import { Links } from "./links"
 import { Note } from "./note"
@@ -26,6 +27,10 @@ function pick(w: Widget) {
       return <Todo w={w} />
     case "note":
       return <Note w={w} />
+    case "agenda":
+      return <Agenda w={w} />
+    case "habits":
+      return <Habits w={w} />
     case "search":
       return <Search w={w} />
     case "links":

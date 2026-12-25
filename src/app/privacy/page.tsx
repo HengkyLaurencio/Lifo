@@ -29,6 +29,13 @@ const SECTIONS: { title: string; text: string[] }[] = [
     ],
   },
   {
+    title: "The new tab extension",
+    text: [
+      "If you connect the new tab extension, that browser shows your tasks and notes without a PIN and keeps a copy of them. It shows today's events, including those from Google Calendar, and habits only if you allow it when connecting.",
+      "When you choose Add to Lifo on a page, the extension saves the text you selected, the page's title and its link. It reads nothing else on the pages you visit.",
+    ],
+  },
+  {
     title: "Who else handles your data",
     text: [
       "Vercel runs the app, Neon hosts the database, and your browser's push service delivers notifications. They handle data only to provide these services.",
@@ -51,7 +58,7 @@ export default function PrivacyPage() {
       <Logo markSize={32} />
       <div className="flex flex-col gap-2">
         <h1 className="font-display text-[30px] leading-[34px] font-light tracking-[-0.04em]">Privacy policy</h1>
-        <p className="text-sm text-ink-muted">Lifo is a personal dashboard for tasks, agenda, money and notes. Last updated December 24, 2026.</p>
+        <p className="text-sm text-ink-muted">Lifo is a personal dashboard for tasks, agenda, money and notes. Last updated December 25, 2026.</p>
       </div>
       {SECTIONS.map((s) => (
         <section key={s.title} className="flex flex-col gap-2 rounded-lg bg-surface p-5 shadow-card">
