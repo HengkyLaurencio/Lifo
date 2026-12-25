@@ -75,6 +75,8 @@ export const extensionTokens = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     name: text().notNull(),
     tokenHash: text().notNull().unique(),
+    // XT-13: the user allowed today's events and habits too when connecting
+    showsAgenda: boolean().notNull().default(false),
     lastUsedAt: ts(),
     createdAt: ts().notNull().defaultNow(),
   },

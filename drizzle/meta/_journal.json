@@ -134,6 +134,13 @@
       "when": 1798109674733,
       "tag": "0018_drop_ics_url",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798194924961,
+      "tag": "0019_next_round",
+      "breakpoints": true
     }
   ]
 }

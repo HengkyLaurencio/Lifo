@@ -12,6 +12,7 @@ export const PUSH_TYPES = [
   ["debt", "Debts", "When money you owe or are owed is due"],
   ["habit", "Habits", "At the time you set for a habit"],
   ["budget", "Budget", "When a category reaches 80% and 100%"],
+  ["backup", "Backup", "When your last export is over 30 days old"],
   ["summary", "Evening summary", "Unfinished tasks and today's spending"],
 ] as const
 

@@ -108,6 +108,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
               credit_card: settings.notifyPrefs.credit_card ?? true,
               debt: settings.notifyPrefs.debt ?? true,
               habit: settings.notifyPrefs.habit ?? true,
+              backup: settings.notifyPrefs.backup ?? true,
               quietStart: settings.quietStart.slice(0, 5),
               quietEnd: settings.quietEnd.slice(0, 5),
               summaryTime: settings.dailySummaryTime.slice(0, 5),
@@ -140,7 +141,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
         <Card title="New tab extension" id="new-tab" className="lg:col-span-2">
           <NewTabSettings connections={connections.map((c) => ({ id: c.id, name: c.name, lastUsed: c.lastUsedAt && formatDateTime(c.lastUsedAt, settings.timezone) }))} />
         </Card>
-        <Card title="Your data" className="lg:col-span-2">
+        <Card title="Your data" id="data" className="lg:col-span-2">
           <Link href="/trash" className={cn(buttonVariants({ variant: "default" }), "self-start")}>
             <Trash2Icon /> Open Trash
           </Link>

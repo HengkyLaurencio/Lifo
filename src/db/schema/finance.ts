@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm"
-import { bigint, boolean, check, date, index, integer, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core"
+import { bigint, boolean, check, date, index, integer, jsonb, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core"
 import { deletedAt, id, ownerPolicy, timestamps } from "./_common"
 import { users } from "./auth"
 
@@ -9,6 +9,9 @@ const userId = () =>
     .references(() => users.id, { onDelete: "cascade" })
 /** Whole rupiah, always positive; safe in a Number up to 9 quadrillion. */
 const money = () => bigint({ mode: "number" })
+
+/** FN-12: the columns of the bank's CSV, by header name. */
+export type StatementFormat = { date: string; amount: string; note: string; type: string | null; dateFormat: "YYYY-MM-DD" | "DD/MM/YYYY" | "MM/DD/YYYY"; positiveIsSpending: boolean }
 
 /** Wallets/finance accounts (original ERD: `accounts`, renamed because Better Auth uses it). */
 export const wallets = pgTable(
@@ -22,6 +25,8 @@ export const wallets = pgTable(
     // FN-18: credit cards only
     statementDay: smallint(),
     dueDay: smallint(),
+    // FN-12: how the last statement import read the file
+    statementFormat: jsonb().$type<StatementFormat>(),
     position: integer().notNull().default(0),
     archivedAt: timestamp({ withTimezone: true }),
     ...timestamps,
