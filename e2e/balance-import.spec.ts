@@ -3,7 +3,10 @@ import type { Page } from "@playwright/test"
 import { and, eq, inArray } from "drizzle-orm"
 import { withUser } from "@/db"
 import { categories, payees, transactions, wallets } from "@/db/schema"
-import { expect, test } from "./fixtures"
+import { expect as base, test } from "./fixtures"
+
+// the first save compiles it on the dev server
+const expect = base.configure({ timeout: 15_000 })
 
 let made: string[] = []
 

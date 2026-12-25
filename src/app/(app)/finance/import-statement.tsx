@@ -172,7 +172,7 @@ export function ImportStatementButton({ options }: { options: Options }) {
               type="file"
               accept=".csv,text/csv"
               onChange={(e) => e.target.files?.[0] && read(e.target.files[0])}
-              className="text-sm file:mr-3 file:h-11 file:rounded-full file:border-0 file:bg-brand-soft file:px-4 file:font-semibold file:text-brand-ink"
+              className="w-full min-w-0 text-sm file:mr-3 file:h-11 file:rounded-full file:border-0 file:bg-brand-soft file:px-4 file:font-semibold file:text-brand-ink"
             />
           </label>
           {file && columns && parsed && (
@@ -270,7 +270,7 @@ export function ImportStatementButton({ options }: { options: Options }) {
                   ))}
                 </ul>
               </section>
-              <div className="sticky bottom-0 -mx-6 -mb-6 flex items-center justify-end gap-3 border-t border-line bg-popover px-6 py-3">
+              <div className="sticky -bottom-6 -mx-6 -mb-6 flex items-center justify-end gap-3 border-t border-line bg-popover px-6 py-3">
                 {loading && (
                   <p role="status" className={hint}>
                     Checking what this account remembers…
